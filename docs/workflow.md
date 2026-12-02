@@ -15,12 +15,12 @@
 
 ## 2. 角色分工与模型约定
 
-| 角色 | 职责边界 | 默认模型与兜底 |
+| 角色 | 职责边界 | 固定模型 |
 | --- | --- | --- |
-| **Main Agent** | 唯一业务代码与测试编写者；执行构建、单测与实机自验；过审后勾选 `TASKS.md` 并 commit/push | `antigravity/gemini-4-neon-high` |
-| **UI/UX Polish Agent** | **凡涉及 Web 或 Android 界面/交互的任务必经环节**：专门打磨视觉层次、玻璃材质、留白、动效过渡、空态/错误态与手势微交互，打磨后复跑实机验证 | **`claude/claude-opus-5-5`（`--effort high`）** |
-| **Read-Only Reviewer** | 严格只读审查完整 `git diff` 与实机证据，绝不改文件/提 commit；只审真实 Bug、安全/契约漏洞、假通过与 PRD 漏项，不以优化建议或风格偏好打回 | 优先 `codex/gpt-6.2-sol`（`high`）；额度受限时自动切 `claude/claude-opus-5-5`（`xhigh`） |
-| **Read-Only Advisor** | 严格只读顾问，仅在 4 个硬检查点介入，每次提供自包含完整上下文 | `antigravity/gemini-4-carbon-high` |
+| **Main Agent** | 唯一业务代码与测试编写者；执行构建、单测与实机自验；过审后勾选 `TASKS.md` 并以英文 Conventional Commits 提交推送 | **`antigravity/gemini-4-neon-xhigh`** |
+| **UI/UX Polish Agent** | **凡涉及 Web 或 Android 界面/交互/动效的任务必经环节**：严格对照 Ryugi 蓝白设计系统与 [animation-spec.md](./animation-spec.md) 打磨视觉、留白、不透明展开层与连续动效，打磨后复跑实机验证 | **`claude/claude-opus-5-5`（`--effort high`）** |
+| **Read-Only Reviewer** | 严格只读审查完整 `git diff` 与实机截图/报告，绝不改文件/提 commit；**除正确性与安全外，必须严抓 UI/UX 与动效连续性质量，界面粗糙、浮层透字或动效跳帧一律 `REJECT`** | **`claude/claude-opus-5-5`（`--effort xhigh`）** |
+| **Read-Only Advisor** | 严格只读顾问，仅在 4 个硬检查点介入，每次提供自包含完整上下文 | **`claude/claude-fable-5-2`（`--effort high`）** |
 
 ---
 
@@ -43,7 +43,7 @@
 3. **只读 Reviewer 终审**：
    - 审完整 `git diff` 与验证证据，首行输出 `VERDICT: PASS` 或 `VERDICT: REJECT`；
    - 每条任务最多 **5 轮**，若第 5 轮仍未过则在 `TASKS.md` 标 `[!]` 记录阻塞后进入下一条。
-4. **提交与推进**：`VERDICT: PASS` 后由 Main 勾选 `[x]`、使用中文 Conventional Commits 提交（不加 `Co-Authored-By: Claude`）并推送。
+4. **提交与推进**：`VERDICT: PASS` 后由 Main 勾选 `[x]`、使用**英文 Conventional Commits** 提交（严禁添加 `Co-Authored-By` 等署名前缀）并推送。
 
 ### Advisor 的 4 个硬介入节点
 - **(a) 开工前**：审 `PRD.md` + `TechStack.md` + `TASKS.md`；
