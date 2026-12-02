@@ -4,7 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { ErrorState } from '../components/ErrorState';
 import { LibraryShell } from '../components/LibraryShell';
+import { MasonryGrid } from '../components/MasonryGrid';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useAdminGate } from './useAdminGate';
 
 export function LibraryCollectionPage() {
@@ -121,15 +123,27 @@ export function LibraryCollectionPage() {
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <section aria-label={current?.name ?? '合集图片'} className="shizuku-masonry">
-            {items.map((item) => (
-              <div key={item.id} className="shizuku-masonry-item">
+          <MasonryGrid
+            items={items}
+            maxColumns={4}
+            ariaLabel={current?.name ?? '合集图片'}
+            testId="library-collection-masonry"
+            renderItem={(item) => {
+              const placeholderUrl = decodeThumbHashDataUrl(item.thumbhash);
+              return (
                 <Link
                   to={`/m/${encodeURIComponent(item.id)}`}
                   className="shizuku-tile-frame block w-full"
                   style={{
                     aspectRatio: `${item.width} / ${item.height}`,
                     backgroundColor: item.dominantColor ?? '#F5F5F7',
+                    ...(placeholderUrl
+                      ? {
+                          backgroundImage: `url("${placeholderUrl}")`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }
+                      : {}),
                   }}
                 >
                   <img
@@ -142,9 +156,9 @@ export function LibraryCollectionPage() {
                     className="block h-full w-full object-contain"
                   />
                 </Link>
-              </div>
-            ))}
-          </section>
+              );
+            }}
+          />
         ) : !loading ? (
           <div className="flex min-h-[48vh] items-center justify-center text-[14px] text-[#6A6A6A]">
             该合集暂无图片

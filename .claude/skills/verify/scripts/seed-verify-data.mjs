@@ -14,24 +14,57 @@ const requireFromServer = createRequire(SERVER_PKG_JSON);
 const sharp = requireFromServer('sharp');
 
 function buildArtworkSvg(spec) {
-  const { width, height, bg, accent, accent2, frame, shapes } = spec;
+  const { width, height, bg, accent, accent2, shapes } = spec;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <rect width="${width}" height="${height}" fill="${bg}" />
-  ${frame ? `<rect x="40" y="40" width="${width - 80}" height="${height - 80}" rx="20" fill="none" stroke="${frame}" stroke-width="2" />` : ''}
   ${shapes
     .map((shape) => {
+      const fill =
+        shape.fill === 'accent' ? accent : shape.fill === 'accent2' ? accent2 : shape.fill;
       if (shape.kind === 'circle') {
-        return `<circle cx="${shape.cx}" cy="${shape.cy}" r="${shape.r}" fill="${shape.fill === 'accent' ? accent : shape.fill === 'accent2' ? accent2 : shape.fill}" />`;
+        return `<circle cx="${shape.cx}" cy="${shape.cy}" r="${shape.r}" fill="${fill}" />`;
       }
-      return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" rx="${shape.rx ?? 0}" fill="${shape.fill === 'accent' ? accent : shape.fill === 'accent2' ? accent2 : shape.fill}" />`;
+      return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" rx="${shape.rx ?? 0}" fill="${fill}" />`;
     })
     .join('\n  ')}
 </svg>`;
 }
 
+async function buildAnimatedGifBuffer(width, height) {
+  const frameOffsets = [220, 400, 580];
+  const rawFrames = [];
+
+  for (const cx of frameOffsets) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <rect width="${width}" height="${height}" fill="#F3F6FD" />
+  <rect x="80" y="100" width="${width - 160}" height="${height - 200}" rx="24" fill="#FFFFFF" />
+  <rect x="140" y="294" width="${width - 280}" height="12" rx="6" fill="#DBEAFE" />
+  <circle cx="${cx}" cy="300" r="84" fill="#1D4ED8" />
+</svg>`;
+    const raw = await sharp(Buffer.from(svg, 'utf8')).ensureAlpha().raw().toBuffer();
+    rawFrames.push(raw);
+  }
+
+  const combined = Buffer.concat(rawFrames);
+  return sharp(combined, {
+    raw: {
+      width,
+      height: height * frameOffsets.length,
+      channels: 4,
+      pageHeight: height,
+    },
+  })
+    .gif({
+      delay: [360, 360, 360],
+      loop: 0,
+    })
+    .toBuffer();
+}
+
 const SAMPLE_ARTWORKS = [
   {
     id: '01JSHIZUKUPUB0000000000001',
+    mediaType: 'image',
     visibility: 'public',
     title: 'Cobalt Window Light',
     note: 'SECRET_VERIFY_NOTE_ONLY_ADMIN',
@@ -44,7 +77,6 @@ const SAMPLE_ARTWORKS = [
     bg: '#F3F6FD',
     accent: '#1D4ED8',
     accent2: '#DBEAFE',
-    frame: null,
     shapes: [
       { kind: 'rect', x: 140, y: 160, w: 620, h: 520, rx: 24, fill: 'accent2' },
       { kind: 'circle', cx: 560, cy: 360, r: 150, fill: 'accent' },
@@ -53,6 +85,7 @@ const SAMPLE_ARTWORKS = [
   },
   {
     id: '01JSHIZUKUPUB0000000000002',
+    mediaType: 'image',
     visibility: 'public',
     title: 'White Paper Study',
     note: 'PRIVATE_NOTE_WHITE_PAPER',
@@ -65,7 +98,6 @@ const SAMPLE_ARTWORKS = [
     bg: '#FFFFFF',
     accent: '#1D4ED8',
     accent2: '#F5F5F7',
-    frame: null,
     shapes: [
       { kind: 'rect', x: 160, y: 200, w: 680, h: 640, rx: 16, fill: 'accent2' },
       { kind: 'circle', cx: 500, cy: 520, r: 96, fill: 'accent' },
@@ -73,6 +105,7 @@ const SAMPLE_ARTWORKS = [
   },
   {
     id: '01JSHIZUKUPUB0000000000003',
+    mediaType: 'image',
     visibility: 'public',
     title: 'Horizon Line',
     note: 'PRIVATE_NOTE_HORIZON',
@@ -85,7 +118,6 @@ const SAMPLE_ARTWORKS = [
     bg: '#EEF2FA',
     accent: '#1D4ED8',
     accent2: '#BFDBFE',
-    frame: null,
     shapes: [
       { kind: 'rect', x: 0, y: 540, w: 1440, h: 420, rx: 0, fill: 'accent2' },
       { kind: 'circle', cx: 1020, cy: 330, r: 130, fill: 'accent' },
@@ -94,6 +126,7 @@ const SAMPLE_ARTWORKS = [
   },
   {
     id: '01JSHIZUKUPUB0000000000004',
+    mediaType: 'image',
     visibility: 'public',
     title: 'Square Porcelain',
     note: 'PRIVATE_NOTE_SQUARE',
@@ -106,7 +139,6 @@ const SAMPLE_ARTWORKS = [
     bg: '#F5F5F7',
     accent: '#1E40AF',
     accent2: '#FFFFFF',
-    frame: null,
     shapes: [
       { kind: 'circle', cx: 540, cy: 540, r: 340, fill: 'accent2' },
       { kind: 'circle', cx: 540, cy: 540, r: 140, fill: 'accent' },
@@ -114,6 +146,7 @@ const SAMPLE_ARTWORKS = [
   },
   {
     id: '01JSHIZUKUPRV0000000000005',
+    mediaType: 'image',
     visibility: 'private',
     title: 'CONFIDENTIAL_PRIVATE_DROP',
     note: 'CONFIDENTIAL_NOTE_TOKEN_777',
@@ -126,8 +159,41 @@ const SAMPLE_ARTWORKS = [
     bg: '#E8EEF9',
     accent: '#181818',
     accent2: '#FFFFFF',
-    frame: null,
     shapes: [{ kind: 'rect', x: 200, y: 260, w: 560, h: 680, rx: 24, fill: 'accent2' }],
+  },
+  {
+    id: '01JSHIZUKUPUB0000000000006',
+    mediaType: 'image',
+    visibility: 'public',
+    title: 'Gallery Atrium',
+    note: 'PRIVATE_NOTE_ATRIUM',
+    ocrText: '',
+    agentSummary: '',
+    tags: ['architecture', 'minimal'],
+    collections: ['col_pub_quiet'],
+    width: 920,
+    height: 1320,
+    bg: '#F7F8FA',
+    accent: '#1D4ED8',
+    accent2: '#E2E8F0',
+    shapes: [
+      { kind: 'rect', x: 120, y: 120, w: 680, h: 420, rx: 20, fill: '#FFFFFF' },
+      { kind: 'rect', x: 120, y: 580, w: 320, h: 620, rx: 20, fill: 'accent2' },
+      { kind: 'rect', x: 480, y: 580, w: 320, h: 400, rx: 20, fill: 'accent' },
+    ],
+  },
+  {
+    id: '01JSHIZUKUGIF0000000000007',
+    mediaType: 'gif',
+    visibility: 'public',
+    title: 'Cobalt Pulse Loop',
+    note: 'PRIVATE_NOTE_GIF_ONLY',
+    ocrText: 'VERIFY_SECRET_GIF_OCR',
+    agentSummary: 'Animated cobalt dot study',
+    tags: ['cobalt', 'gif'],
+    collections: ['col_pub_cobalt'],
+    width: 800,
+    height: 600,
   },
 ];
 
@@ -214,21 +280,31 @@ async function main() {
 
     for (let index = 0; index < SAMPLE_ARTWORKS.length; index += 1) {
       const art = SAMPLE_ARTWORKS[index];
-      const svg = buildArtworkSvg(art);
-      const pngBuffer = await sharp(Buffer.from(svg, 'utf8')).png().toBuffer();
-      const sha256 = createHash('sha256').update(pngBuffer).digest('hex');
+      const isGif = art.mediaType === 'gif';
+      const rawBuffer = isGif
+        ? await buildAnimatedGifBuffer(art.width, art.height)
+        : await sharp(Buffer.from(buildArtworkSvg(art), 'utf8')).png().toBuffer();
 
-      const processed = await processImageBuffer(pngBuffer, {
-        mediaType: 'image',
-        mimeType: 'image/png',
-        extension: 'png',
-      });
+      const sha256 = createHash('sha256').update(rawBuffer).digest('hex');
+      const signature = isGif
+        ? { mediaType: 'gif', mimeType: 'image/gif', extension: 'gif' }
+        : { mediaType: 'image', mimeType: 'image/png', extension: 'png' };
 
-      const originalKey = `originals/2026/12/${art.id}.png`;
+      const processed = await processImageBuffer(rawBuffer, signature);
+
+      const originalKey = `originals/2026/12/${art.id}.${signature.extension}`;
       const thumbKey = `thumbs/2026/12/${art.id}_640.webp`;
-      const displayKey = `display/2026/12/${art.id}_1920.webp`;
+      const displayKey = isGif
+        ? `display/2026/12/${art.id}.gif`
+        : `display/2026/12/${art.id}_1920.webp`;
 
-      await storage.putObject('private', originalKey, pngBuffer, 'image/png', 'private, max-age=3600');
+      await storage.putObject(
+        'private',
+        originalKey,
+        rawBuffer,
+        signature.mimeType,
+        'private, max-age=3600',
+      );
       await storage.putObject(
         'private',
         thumbKey,
@@ -253,7 +329,7 @@ async function main() {
             dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
             ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
           ) VALUES (
-            ?, ?, 'image', 'image/png', ?, ?, ?, NULL,
+            ?, ?, ?, ?, ?, ?, ?, NULL,
             ?, ?, ?, NULL, 0, ?,
             ?, ?, ?, 'https://example.com/shizuku-study', 'web', 'upload', ?,
             'done', ?, '{}', ?, ?, ?, NULL
@@ -262,7 +338,9 @@ async function main() {
         .run(
           art.id,
           sha256,
-          pngBuffer.byteLength,
+          signature.mediaType,
+          signature.mimeType,
+          rawBuffer.byteLength,
           processed.width,
           processed.height,
           originalKey,
@@ -307,12 +385,17 @@ async function main() {
       adminPasswordHash,
       sessionSecret,
       publicMediaIds: SAMPLE_ARTWORKS.filter((a) => a.visibility === 'public').map((a) => a.id),
+      gifMediaId: '01JSHIZUKUGIF0000000000007',
       privateMediaId: '01JSHIZUKUPRV0000000000005',
       publicCollectionSlugs: ['cobalt-study', 'quiet-frames'],
       privateCollectionSlug: 'private-vault',
       privateCollectionName: 'CONFIDENTIAL_VAULT_COLLECTION',
       privateMediaTitle: 'CONFIDENTIAL_PRIVATE_DROP',
       privateSecretNote: 'SECRET_VERIFY_NOTE_ONLY_ADMIN',
+      privateSecretOcr: 'VERIFY_SECRET_OCR_ALPHA',
+      publicSearchKeyword: 'Horizon',
+      publicSearchExpectedId: '01JSHIZUKUPUB0000000000003',
+      publicTag: 'cobalt',
     };
 
     await writeFile(path.join(verifyDir, 'seed.json'), JSON.stringify(seedManifest, null, 2), 'utf8');

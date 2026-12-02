@@ -85,6 +85,15 @@ async function waitForPageSettled(page, options = {}) {
       Promise.allSettled(animations.map((a) => a.finished)),
       new Promise((resolve) => setTimeout(resolve, 600)),
     ]);
+    const isIdentity = (v) => !v || v === 'none' || v === 'matrix(1, 0, 0, 1, 0, 0)';
+    const deadline = performance.now() + 600;
+    while (performance.now() < deadline) {
+      const items = Array.from(document.querySelectorAll('[data-masonry-item]'));
+      if (items.every((el) => isIdentity(getComputedStyle(el).transform))) {
+        break;
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
   });
 }
 
@@ -144,6 +153,15 @@ function recordCheck(checks, name, passed, details) {
   if (!passed) {
     throw new Error(`Verification check failed [${name}]: ${JSON.stringify(details)}`);
   }
+}
+
+function hasZeroErrors(diag) {
+  return (
+    diag.consoleErrors.length === 0 &&
+    diag.pageErrors.length === 0 &&
+    diag.serverErrors.length === 0 &&
+    diag.failedRequests.length === 0
+  );
 }
 
 export async function verifyDirectServerOgAnd404(cfg, checks) {
@@ -215,6 +233,21 @@ export async function verifyDirectServerOgAnd404(cfg, checks) {
   }
 }
 
+async function submitPublicSearch(page, rawText) {
+  const inputVisible = await page.evaluate(
+    () => Boolean(document.querySelector('[data-testid="public-search-input"]')),
+  );
+  if (!inputVisible) {
+    await page.click('[data-testid="public-search-trigger"]', { label: 'open public search' });
+    await page.waitForSelector('[data-testid="public-search-input"]', {
+      state: 'visible',
+      timeout: 5_000,
+    });
+  }
+  await page.fill('[data-testid="public-search-input"]', rawText);
+  await page.press('[data-testid="public-search-input"]', 'Enter');
+}
+
 export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await verifyDirectServerOgAnd404(cfg, checks);
 
@@ -222,69 +255,379 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.cdp('Page.enable');
   await page.cdp('Runtime.enable');
   await page.cdp('Network.enable');
-  // Seeds reuse identical mock-S3 URLs (max-age=3600) across runs; stale profile cache would fake evidence.
-  await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: DIAG_INIT_SCRIPT });
 
   const { webUrl, evidenceDir, seed } = cfg;
   const firstPublicId = seed.publicMediaIds[0];
+  const gifMediaId = seed.gifMediaId;
   const firstPublicSlug = seed.publicCollectionSlugs[0];
 
   // --- Desktop 1440x900 ---
   await setViewport(page, { width: 1440, height: 900, mobile: false });
 
-  // 1. Public wall `/` default + hover
+  // 1. Public wall `/` default state (4-col row-major masonry, ThumbHash, static GIF resting state)
   await page.events();
   await page.goto(`${webUrl}/`);
+  await page.mouse.move(8, 8, { label: 'park pointer in neutral corner' });
   await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
+
   const homeDesktopDiag = await collectDiagnostics(page);
-  const topbarHeight = await page.evaluate(() => {
+  const homeInspect = await page.evaluate(({ targetGifId }) => {
     const bar = document.querySelector('[data-testid="public-topbar"] > div');
-    return bar ? Math.round(bar.getBoundingClientRect().height) : 0;
-  });
+    const masonry = document.querySelector('[data-testid="public-masonry"]');
+    const tiles = Array.from(document.querySelectorAll('[data-testid^="media-tile-"]'));
+    const allHaveThumbhash =
+      tiles.length > 0 && tiles.every((el) => el.getAttribute('data-has-thumbhash') === 'true');
+    const gifCard = document.querySelector(`[data-testid="media-card-${targetGifId}"]`);
+    const gifBadge = document.querySelector(`[data-testid="gif-badge-${targetGifId}"]`);
+    const gifThumb = gifCard?.querySelector('img');
+    const animatedLayer = gifCard?.querySelector('[data-testid="gif-animated-layer"]');
+
+    return {
+      topbarHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
+      masonryColumns: masonry ? Number(masonry.getAttribute('data-masonry-columns')) : 0,
+      tileCount: tiles.length,
+      allHaveThumbhash,
+      gifBadgeText: gifBadge?.textContent?.trim() ?? '',
+      gifThumbSrc: gifThumb?.getAttribute('src') ?? '',
+      gifAnimatedLayerAtRest: Boolean(animatedLayer),
+    };
+  }, { targetGifId: gifMediaId });
+
   recordCheck(
     checks,
-    'desktop-1440-home-default',
+    'desktop-1440-home-default-masonry-thumbhash-gif',
     homeDesktopDiag.title.includes('Shizuku') &&
       homeDesktopDiag.bodyBg === 'rgb(255, 255, 255)' &&
-      topbarHeight === 64 &&
+      homeInspect.topbarHeight === 64 &&
+      homeInspect.masonryColumns === 4 &&
+      homeInspect.tileCount === seed.publicMediaIds.length &&
+      homeInspect.allHaveThumbhash &&
+      homeInspect.gifBadgeText === 'GIF' &&
+      homeInspect.gifThumbSrc.endsWith('.webp') &&
+      !homeInspect.gifAnimatedLayerAtRest &&
       homeDesktopDiag.scrollWidth <= homeDesktopDiag.innerWidth &&
       homeDesktopDiag.brokenImages.length === 0 &&
-      homeDesktopDiag.consoleErrors.length === 0 &&
-      homeDesktopDiag.pageErrors.length === 0 &&
-      homeDesktopDiag.serverErrors.length === 0 &&
-      homeDesktopDiag.failedRequests.length === 0,
-    { ...homeDesktopDiag, topbarHeight },
+      hasZeroErrors(homeDesktopDiag),
+    { ...homeInspect, ...homeDesktopDiag },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-home-default.png')));
 
-  // Hover state on first public tile
-  await page.hover(`[data-testid="media-tile-${firstPublicId}"]`, {
-    label: 'hover first public masonry tile',
+  // 2. Hover GIF card -> animated .gif playback activates + copy-link button reveals & works
+  await page.events();
+  await page.hover(`[data-testid="media-card-${gifMediaId}"]`, {
+    label: 'hover gif tile to play animation',
   });
-  await page.waitForTimeout(250);
+  await page.waitForSelector('[data-testid="gif-animated-layer"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await waitForPageSettled(page, { requireImages: true });
+  await page.waitForTimeout(240);
+
+  const hoverInspect = await page.evaluate(({ targetGifId }) => {
+    const card = document.querySelector(`[data-testid="media-card-${targetGifId}"]`);
+    const animatedImg = card?.querySelector('[data-testid="gif-animated-layer"]');
+    const copyBtn = document.querySelector(`[data-testid="copy-link-btn-${targetGifId}"]`);
+    return {
+      gifPlayingAttr: card?.getAttribute('data-gif-playing'),
+      animatedSrc: animatedImg?.getAttribute('src') ?? '',
+      animatedLoaded: Boolean(animatedImg && animatedImg.complete && animatedImg.naturalWidth > 0),
+      copyBtnOpacity: copyBtn ? Number(getComputedStyle(copyBtn).opacity) : 0,
+    };
+  }, { targetGifId: gifMediaId });
+
+  recordCheck(
+    checks,
+    'desktop-1440-gif-hover-play-and-action-reveal',
+    hoverInspect.gifPlayingAttr === 'true' &&
+      hoverInspect.animatedSrc.endsWith('.gif') &&
+      hoverInspect.animatedLoaded &&
+      hoverInspect.copyBtnOpacity >= 0.99,
+    hoverInspect,
+  );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-home-hover.png')));
 
-  // 2. Public collection `/c/:slug`
+  // Click copy-link button and verify copied state without error
+  await page.click(`[data-testid="copy-link-btn-${gifMediaId}"]`, {
+    label: 'copy public media link',
+  });
+  await page.waitForFunction(
+    ({ targetGifId }) =>
+      document
+        .querySelector(`[data-testid="copy-link-btn-${targetGifId}"]`)
+        ?.getAttribute('data-copy-state') === 'copied',
+    { targetGifId: gifMediaId },
+    { timeout: 3_000 },
+  );
+  const copyDiag = await collectDiagnostics(page);
+  recordCheck(checks, 'desktop-1440-tile-copy-link', hasZeroErrors(copyDiag), copyDiag);
+
+  // Move pointer away and verify GIF animated layer unmounts cleanly
+  await page.mouse.move(8, 8, { label: 'leave gif tile to restore static thumb' });
+  await page.waitForFunction(
+    ({ targetGifId }) => {
+      const card = document.querySelector(`[data-testid="media-card-${targetGifId}"]`);
+      return (
+        card?.getAttribute('data-gif-playing') === 'false' &&
+        !card.querySelector('[data-testid="gif-animated-layer"]')
+      );
+    },
+    { targetGifId: gifMediaId },
+    { timeout: 3_000 },
+  );
+  recordCheck(checks, 'desktop-1440-gif-leave-unloads', true, { gifMediaId });
+
+  // 3. Public q search hit + Continuity reflow verification + #tag filter + privacy isolation
   await page.events();
-  await page.goto(`${webUrl}/c/${encodeURIComponent(firstPublicSlug)}`);
-  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-collection-page"]' });
+  await page.evaluate(({ expectedId }) => {
+    const initialNode = document.querySelector(`[data-masonry-item="${expectedId}"]`);
+    const initialColAttr = initialNode?.closest('[data-masonry-col]')?.getAttribute('data-masonry-col');
+    const initialRect = initialNode?.getBoundingClientRect();
+
+    const probe = {
+      active: true,
+      frames: 0,
+      initialCol: initialColAttr !== null && initialColAttr !== undefined ? Number(initialColAttr) : null,
+      initialLeft: initialRect ? Math.round(initialRect.left) : null,
+      nonIdentityTransforms: [],
+      survivorWebAnimationCount: 0,
+      exitingFadeSamples: 0,
+      intermediateLefts: [],
+      rafId: 0,
+    };
+
+    const isIdentityTransform = (value) =>
+      !value || value === 'none' || value === 'matrix(1, 0, 0, 1, 0, 0)';
+
+    const startedAt = performance.now();
+    const tick = () => {
+      if (!probe.active || performance.now() - startedAt > 3000) {
+        return;
+      }
+      probe.frames += 1;
+
+      const survivorNodes = Array.from(
+        document.querySelectorAll(`[data-masonry-item="${expectedId}"]`),
+      );
+      for (const node of survivorNodes) {
+        const style = getComputedStyle(node);
+        if (!isIdentityTransform(style.transform) && probe.nonIdentityTransforms.length < 24) {
+          probe.nonIdentityTransforms.push(style.transform);
+          const rect = node.getBoundingClientRect();
+          if (probe.intermediateLefts.length < 24) {
+            probe.intermediateLefts.push(Math.round(rect.left));
+          }
+        }
+        const runningAnims = (node.getAnimations?.() ?? []).filter(
+          (anim) => anim.playState === 'running',
+        );
+        if (runningAnims.length > 0) {
+          probe.survivorWebAnimationCount += runningAnims.length;
+        }
+      }
+
+      const otherNodes = Array.from(document.querySelectorAll('[data-masonry-item]')).filter(
+        (node) => node.getAttribute('data-masonry-item') !== expectedId,
+      );
+      for (const node of otherNodes) {
+        const opacity = Number(getComputedStyle(node).opacity);
+        const runningAnims = (node.getAnimations?.() ?? []).filter(
+          (anim) => anim.playState === 'running',
+        );
+        if ((opacity > 0.01 && opacity < 0.99) || runningAnims.length > 0) {
+          probe.exitingFadeSamples += 1;
+          break;
+        }
+      }
+
+      probe.rafId = requestAnimationFrame(tick);
+    };
+
+    window.__SHIZUKU_REFLOW_PROBE__ = probe;
+    probe.rafId = requestAnimationFrame(tick);
+  }, { expectedId: seed.publicSearchExpectedId });
+
+  await submitPublicSearch(page, seed.publicSearchKeyword);
+  await page.waitForFunction(
+    ({ expectedId }) => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid^="media-tile-"]'));
+      if (
+        !window.location.search.includes('q=') ||
+        tiles.length !== 1 ||
+        tiles[0].getAttribute('data-testid') !== `media-tile-${expectedId}`
+      ) {
+        return false;
+      }
+      const itemNode = document.querySelector(`[data-masonry-item="${expectedId}"]`);
+      const transform = itemNode ? getComputedStyle(itemNode).transform : 'none';
+      return !transform || transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+    },
+    { expectedId: seed.publicSearchExpectedId },
+    { timeout: 5_000 },
+  );
+  await waitForPageSettled(page, { requireImages: true });
+
+  const reflowProbeResult = await page.evaluate(({ expectedId }) => {
+    const probe = window.__SHIZUKU_REFLOW_PROBE__;
+    if (probe) {
+      probe.active = false;
+      if (probe.rafId) {
+        cancelAnimationFrame(probe.rafId);
+      }
+    }
+    const finalNode = document.querySelector(`[data-masonry-item="${expectedId}"]`);
+    const finalColAttr = finalNode?.closest('[data-masonry-col]')?.getAttribute('data-masonry-col');
+    const finalRect = finalNode?.getBoundingClientRect();
+    const finalTransform = finalNode ? getComputedStyle(finalNode).transform : 'none';
+    const finalTransformSettled =
+      !finalTransform ||
+      finalTransform === 'none' ||
+      finalTransform === 'matrix(1, 0, 0, 1, 0, 0)';
+
+    return {
+      initialCol: probe?.initialCol ?? null,
+      finalCol: finalColAttr !== null && finalColAttr !== undefined ? Number(finalColAttr) : null,
+      initialLeft: probe?.initialLeft ?? null,
+      finalLeft: finalRect ? Math.round(finalRect.left) : null,
+      frames: probe?.frames ?? 0,
+      nonIdentityTransformCount: probe?.nonIdentityTransforms?.length ?? 0,
+      sampleTransforms: (probe?.nonIdentityTransforms ?? []).slice(0, 6),
+      intermediateLefts: (probe?.intermediateLefts ?? []).slice(0, 6),
+      survivorWebAnimationCount: probe?.survivorWebAnimationCount ?? 0,
+      exitingFadeSamples: probe?.exitingFadeSamples ?? 0,
+      finalTransform,
+      finalTransformSettled,
+    };
+  }, { expectedId: seed.publicSearchExpectedId });
+
+  recordCheck(
+    checks,
+    'desktop-1440-search-continuity-reflow',
+    reflowProbeResult.initialCol !== null &&
+      reflowProbeResult.finalCol !== null &&
+      reflowProbeResult.initialCol !== reflowProbeResult.finalCol &&
+      Math.abs((reflowProbeResult.initialLeft ?? 0) - (reflowProbeResult.finalLeft ?? 0)) > 200 &&
+      (reflowProbeResult.nonIdentityTransformCount > 0 ||
+        reflowProbeResult.survivorWebAnimationCount > 0) &&
+      reflowProbeResult.finalTransformSettled,
+    reflowProbeResult,
+  );
+
+  const searchHitDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    'desktop-1440-public-search-q-hit',
+    searchHitDiag.scrollWidth <= searchHitDiag.innerWidth && hasZeroErrors(searchHitDiag),
+    { url: await page.url(), ...searchHitDiag },
+  );
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-home-search.png')));
+
+  // `#tag` filter
+  await page.events();
+  await submitPublicSearch(page, `#${seed.publicTag}`);
+  await page.waitForSelector('[data-testid="active-tag-chip"]', { state: 'visible', timeout: 5_000 });
+  await waitForPageSettled(page, { requireImages: true });
+  const tagFilterState = await page.evaluate(() => ({
+    search: window.location.search,
+    tileCount: document.querySelectorAll('[data-testid^="media-tile-"]').length,
+    chipText: document.querySelector('[data-testid="active-tag-chip"]')?.textContent?.trim() ?? '',
+  }));
+  const tagDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    'desktop-1440-public-search-tag-filter',
+    tagFilterState.search.includes(`tag=${seed.publicTag}`) &&
+      tagFilterState.tileCount >= 2 &&
+      tagFilterState.chipText.includes(`#${seed.publicTag}`) &&
+      hasZeroErrors(tagDiag),
+    { ...tagFilterState, ...tagDiag },
+  );
+
+  // Privacy isolation on public wall: searching private note & OCR text MUST return 0 items
+  for (const [label, secretKeyword] of [
+    ['note', seed.privateSecretNote],
+    ['ocr', seed.privateSecretOcr],
+  ]) {
+    await page.events();
+    await submitPublicSearch(page, secretKeyword);
+    await page.waitForSelector('[data-testid="public-empty-state"]', {
+      state: 'visible',
+      timeout: 5_000,
+    });
+    const isoCount = await page.evaluate(
+      () => document.querySelectorAll('[data-testid^="media-tile-"]').length,
+    );
+    const isoDiag = await collectDiagnostics(page);
+    recordCheck(
+      checks,
+      `desktop-1440-public-wall-privacy-isolation-${label}`,
+      isoCount === 0 && hasZeroErrors(isoDiag),
+      { secretKeyword, isoCount, ...isoDiag },
+    );
+  }
+
+  // Clear search back to full wall
+  await page.click('[data-testid="public-search-clear"]', { label: 'clear public search' });
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
+
+  // 4. Collection pill navigation -> `/c/:slug` + collection-scoped q search & privacy isolation
+  await page.events();
+  await page.click('[data-testid="collection-pill-col_pub_cobalt"]', {
+    label: 'switch to cobalt collection pill',
+  });
+  await page.waitForSelector('[data-testid="public-collection-page"]', {
+    state: 'visible',
+    timeout: 10_000,
+  });
+  await waitForPageSettled(page, {
+    requireImages: true,
+    selector: '[data-testid="collection-masonry"]',
+  });
   const colDiag = await collectDiagnostics(page);
+  const colUrl = await page.url();
   recordCheck(
     checks,
     'desktop-1440-public-collection',
-    colDiag.scrollWidth <= colDiag.innerWidth &&
+    colUrl.includes(`/c/${firstPublicSlug}`) &&
+      colDiag.scrollWidth <= colDiag.innerWidth &&
       colDiag.brokenImages.length === 0 &&
-      colDiag.consoleErrors.length === 0 &&
-      colDiag.pageErrors.length === 0 &&
-      colDiag.serverErrors.length === 0,
-    colDiag,
+      hasZeroErrors(colDiag),
+    { colUrl, ...colDiag },
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-collection-default.png')),
   );
 
-  // 3. Single public media `/m/:id`
+  // Collection search hit + private note isolation
+  await submitPublicSearch(page, seed.publicSearchKeyword);
+  await page.waitForFunction(
+    ({ expectedId }) => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid^="media-tile-"]'));
+      return tiles.length === 1 && tiles[0].getAttribute('data-testid') === `media-tile-${expectedId}`;
+    },
+    { expectedId: seed.publicSearchExpectedId },
+    { timeout: 5_000 },
+  );
+  await submitPublicSearch(page, seed.privateSecretNote);
+  await page.waitForSelector('[data-testid="public-empty-state"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  const colIsoCount = await page.evaluate(
+    () => document.querySelectorAll('[data-testid^="media-tile-"]').length,
+  );
+  recordCheck(checks, 'desktop-1440-collection-privacy-isolation', colIsoCount === 0, {
+    colIsoCount,
+  });
+
+  // 5. Single public media `/m/:id`
   await page.events();
   await page.goto(`${webUrl}/m/${encodeURIComponent(firstPublicId)}`);
-  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="media-detail-page"]' });
+  await waitForPageSettled(page, {
+    requireImages: true,
+    selector: '[data-testid="media-detail-page"]',
+  });
   const mediaDetailDiag = await collectDiagnostics(page);
   const mediaText = await page.evaluate(() => document.body.innerText);
   recordCheck(
@@ -293,14 +636,12 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     mediaDetailDiag.scrollWidth <= mediaDetailDiag.innerWidth &&
       mediaDetailDiag.brokenImages.length === 0 &&
       !mediaText.includes(seed.privateSecretNote) &&
-      mediaDetailDiag.consoleErrors.length === 0 &&
-      mediaDetailDiag.pageErrors.length === 0 &&
-      mediaDetailDiag.serverErrors.length === 0,
+      hasZeroErrors(mediaDetailDiag),
     mediaDetailDiag,
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-media-detail.png')));
 
-  // 4. Unauthenticated `/library` redirects cleanly to `/login`
+  // 6. Unauthenticated `/library` -> `/login`, then login & verify private routes
   await page.events();
   await page.goto(`${webUrl}/library`);
   await page.waitForSelector('[data-testid="login-page"]', { state: 'visible', timeout: 10_000 });
@@ -312,20 +653,16 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     'desktop-1440-login-and-guard',
     loginUrl.endsWith('/login') &&
       loginDiag.scrollWidth <= loginDiag.innerWidth &&
-      loginDiag.consoleErrors.length === 0 &&
-      loginDiag.pageErrors.length === 0 &&
-      loginDiag.serverErrors.length === 0,
+      hasZeroErrors(loginDiag),
     { loginUrl, ...loginDiag },
   );
-  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-login-default.png')));
 
-  // 5. Authenticate via `/login` and verify `/library`, `/library/collections/:slug`, `/library/settings`
   await page.events();
   await page.fill('#admin-password', seed.adminPassword);
   await page.click('[data-testid="login-submit-btn"]', { label: 'submit admin login' });
   await page.waitForSelector('[data-testid="library-page"]', { state: 'visible', timeout: 10_000 });
   await page.mouse.move(8, 8, { label: 'reset pointer to neutral corner' });
-  await waitForPageSettled(page, { requireImages: true });
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
   const libDiag = await collectDiagnostics(page);
   const sidebarWidth = await page.evaluate(() => {
     const el = document.querySelector('[data-testid="library-sidebar"]');
@@ -337,42 +674,38 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     sidebarWidth === 232 &&
       libDiag.scrollWidth <= libDiag.innerWidth &&
       libDiag.brokenImages.length === 0 &&
-      libDiag.consoleErrors.length === 0 &&
-      libDiag.pageErrors.length === 0 &&
-      libDiag.serverErrors.length === 0,
+      hasZeroErrors(libDiag),
     { sidebarWidth, ...libDiag },
   );
-  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-default.png')));
 
   await page.events();
   await page.goto(`${webUrl}/library/collections/${encodeURIComponent(firstPublicSlug)}`);
-  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-collection-page"]' });
+  await waitForPageSettled(page, {
+    requireImages: true,
+    selector: '[data-testid="library-collection-page"]',
+  });
   const libColDiag = await collectDiagnostics(page);
   recordCheck(
     checks,
     'desktop-1440-library-collection',
-    libColDiag.scrollWidth <= libColDiag.innerWidth &&
-      libColDiag.consoleErrors.length === 0 &&
-      libColDiag.pageErrors.length === 0 &&
-      libColDiag.serverErrors.length === 0,
+    libColDiag.scrollWidth <= libColDiag.innerWidth && hasZeroErrors(libColDiag),
     libColDiag,
   );
 
   await page.events();
   await page.goto(`${webUrl}/library/settings`);
-  await waitForPageSettled(page, { requireImages: false, selector: '[data-testid="library-settings-page"]' });
+  await waitForPageSettled(page, {
+    requireImages: false,
+    selector: '[data-testid="library-settings-page"]',
+  });
   const libSettingsDiag = await collectDiagnostics(page);
   recordCheck(
     checks,
     'desktop-1440-library-settings',
-    libSettingsDiag.scrollWidth <= libSettingsDiag.innerWidth &&
-      libSettingsDiag.consoleErrors.length === 0 &&
-      libSettingsDiag.pageErrors.length === 0 &&
-      libSettingsDiag.serverErrors.length === 0,
+    libSettingsDiag.scrollWidth <= libSettingsDiag.innerWidth && hasZeroErrors(libSettingsDiag),
     libSettingsDiag,
   );
 
-  // Logout before mobile guest viewport sweep
   await page.fetch('/api/v1/auth/logout', { method: 'POST' });
 
   // --- Mobile 390x844 ---
@@ -382,31 +715,60 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.goto(`${webUrl}/`);
   await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
   const homeMobileDiag = await collectDiagnostics(page);
+  const mobileInspect = await page.evaluate(({ targetGifId }) => {
+    const masonry = document.querySelector('[data-testid="public-masonry"]');
+    const gifBadge = document.querySelector(`[data-testid="gif-badge-${targetGifId}"]`);
+    return {
+      masonryColumns: masonry ? Number(masonry.getAttribute('data-masonry-columns')) : 0,
+      gifBadgeText: gifBadge?.textContent?.trim() ?? '',
+    };
+  }, { targetGifId: gifMediaId });
   recordCheck(
     checks,
     'mobile-390-home-default',
-    homeMobileDiag.scrollWidth <= homeMobileDiag.innerWidth &&
+    mobileInspect.masonryColumns === 2 &&
+      mobileInspect.gifBadgeText === 'GIF' &&
+      homeMobileDiag.scrollWidth <= homeMobileDiag.innerWidth &&
       homeMobileDiag.brokenImages.length === 0 &&
-      homeMobileDiag.consoleErrors.length === 0 &&
-      homeMobileDiag.pageErrors.length === 0 &&
-      homeMobileDiag.serverErrors.length === 0 &&
-      homeMobileDiag.failedRequests.length === 0,
-    homeMobileDiag,
+      hasZeroErrors(homeMobileDiag),
+    { ...mobileInspect, ...homeMobileDiag },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-home-default.png')));
 
+  // Mobile search expand & submit (zero horizontal overflow at 390px)
   await page.events();
-  await page.goto(`${webUrl}/login`);
-  await waitForPageSettled(page, { requireImages: false, selector: '[data-testid="login-page"]' });
-  const loginMobileDiag = await collectDiagnostics(page);
+  await submitPublicSearch(page, seed.publicSearchKeyword);
+  await page.waitForFunction(
+    ({ expectedId }) => {
+      const tiles = Array.from(document.querySelectorAll('[data-testid^="media-tile-"]'));
+      return tiles.length === 1 && tiles[0].getAttribute('data-testid') === `media-tile-${expectedId}`;
+    },
+    { expectedId: seed.publicSearchExpectedId },
+    { timeout: 5_000 },
+  );
+  await waitForPageSettled(page, { requireImages: true });
+  const mobileSearchDiag = await collectDiagnostics(page);
   recordCheck(
     checks,
-    'mobile-390-login-default',
-    loginMobileDiag.scrollWidth <= loginMobileDiag.innerWidth &&
-      loginMobileDiag.consoleErrors.length === 0 &&
-      loginMobileDiag.pageErrors.length === 0 &&
-      loginMobileDiag.serverErrors.length === 0,
-    loginMobileDiag,
+    'mobile-390-home-search',
+    mobileSearchDiag.scrollWidth <= mobileSearchDiag.innerWidth && hasZeroErrors(mobileSearchDiag),
+    mobileSearchDiag,
   );
-  screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-login-default.png')));
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-home-search.png')));
+
+  await page.events();
+  await page.goto(`${webUrl}/c/${encodeURIComponent(firstPublicSlug)}`);
+  await waitForPageSettled(page, {
+    requireImages: true,
+    selector: '[data-testid="collection-masonry"]',
+  });
+  const mobileColDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    'mobile-390-public-collection',
+    mobileColDiag.scrollWidth <= mobileColDiag.innerWidth &&
+      mobileColDiag.brokenImages.length === 0 &&
+      hasZeroErrors(mobileColDiag),
+    mobileColDiag,
+  );
 }

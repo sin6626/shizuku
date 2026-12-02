@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { NotFoundPage } from './NotFoundPage';
 
 function formatBytes(bytes: number): string {
@@ -26,6 +27,7 @@ export function MediaDetailPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,15 +59,13 @@ export function MediaDetailPage() {
   }
 
   const handleCopyLink = async () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) {
-      return;
-    }
+    setCopyError(null);
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await copyTextToClipboard(window.location.href);
       setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 1800);
-    } catch {
-      // Ignore clipboard permission failures cleanly
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch (err: unknown) {
+      setCopyError(err instanceof Error ? err.message : '复制链接失败，请手动复制');
     }
   };
 
@@ -120,6 +120,12 @@ export function MediaDetailPage() {
                 <Icon icon={copiedLink ? Check : Link2} />
                 <span>{copiedLink ? '已复制链接' : '复制公开链接'}</span>
               </button>
+
+              {copyError && (
+                <p role="alert" className="text-[14px] text-[#DC2626]">
+                  {copyError}
+                </p>
+              )}
 
               {media.sourceUrl && (
                 <a

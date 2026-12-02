@@ -3,9 +3,11 @@ import { Link } from 'react-router';
 export interface BrandMarkProps {
   readonly to?: string;
   readonly size?: 'sm' | 'md';
+  /** Collapse to the icon below md (e.g. while the 390px search field owns the top bar). */
+  readonly compactOnMobile?: boolean;
 }
 
-export function BrandMark({ to = '/', size = 'sm' }: BrandMarkProps) {
+export function BrandMark({ to = '/', size = 'sm', compactOnMobile = false }: BrandMarkProps) {
   const iconSize = size === 'md' ? 'h-9 w-9 rounded-[10px]' : 'h-7 w-7 rounded-[8px]';
   const labelClass =
     size === 'md'
@@ -21,7 +23,7 @@ export function BrandMark({ to = '/', size = 'sm' }: BrandMarkProps) {
         height={size === 'md' ? 36 : 28}
         className={`${iconSize} shrink-0 block`}
       />
-      <span className={labelClass}>Shizuku</span>
+      <span className={`${labelClass} ${compactOnMobile ? 'hidden md:inline' : ''}`}>Shizuku</span>
     </span>
   );
 

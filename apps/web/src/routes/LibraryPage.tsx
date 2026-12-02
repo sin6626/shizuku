@@ -6,7 +6,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { LibraryShell, type LibraryVisibilityFilter } from '../components/LibraryShell';
+import { MasonryGrid } from '../components/MasonryGrid';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useAdminGate } from './useAdminGate';
 
 export function LibraryPage() {
@@ -141,15 +143,27 @@ export function LibraryPage() {
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <section aria-label="私人图库" className="shizuku-masonry">
-            {items.map((item) => (
-              <div key={item.id} className="shizuku-masonry-item">
+          <MasonryGrid
+            items={items}
+            maxColumns={4}
+            ariaLabel="私人图库"
+            testId="library-masonry"
+            renderItem={(item) => {
+              const placeholderUrl = decodeThumbHashDataUrl(item.thumbhash);
+              return (
                 <Link
                   to={`/m/${encodeURIComponent(item.id)}`}
                   className="group shizuku-tile-frame block w-full focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
                   style={{
                     aspectRatio: `${item.width} / ${item.height}`,
                     backgroundColor: item.dominantColor ?? '#F5F5F7',
+                    ...(placeholderUrl
+                      ? {
+                          backgroundImage: `url("${placeholderUrl}")`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }
+                      : {}),
                   }}
                 >
                   <img
@@ -163,7 +177,7 @@ export function LibraryPage() {
                   />
 
                   {item.visibility === 'public' && (
-                    <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-[#FFFFFF] px-3 py-1 text-[12px] font-medium text-[#181818] shadow-[0_2px_8px_rgba(24,24,24,0.08)]">
+                    <span className="pointer-events-none absolute top-3 left-3 z-[3] inline-flex items-center gap-2 rounded-full bg-[#FFFFFF] px-3 py-1 text-[12px] font-medium text-[#181818] shadow-[0_2px_8px_rgba(24,24,24,0.08)]">
                       <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" />
                       <span>已公开</span>
                     </span>
@@ -173,9 +187,9 @@ export function LibraryPage() {
                     <Icon icon={MoreHorizontal} />
                   </span>
                 </Link>
-              </div>
-            ))}
-          </section>
+              );
+            }}
+          />
         ) : !loading ? (
           <div className="flex min-h-[48vh] items-center justify-center text-[14px] text-[#6A6A6A]">
             当前视图暂无图片

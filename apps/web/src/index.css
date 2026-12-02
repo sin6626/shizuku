@@ -97,6 +97,12 @@
     font: inherit;
   }
 
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
@@ -116,40 +122,6 @@
   display: none;
 }
 
-/* Breakpoint masonry columns: strictly static jumps with zero resize transition */
-.shizuku-masonry {
-  columns: 2;
-  column-gap: var(--gallery-gap-mobile);
-}
-
-.shizuku-masonry-item {
-  break-inside: avoid;
-  margin-bottom: var(--gallery-gap-mobile);
-}
-
-@media (min-width: 768px) {
-  .shizuku-masonry {
-    columns: 3;
-    column-gap: var(--gallery-gap);
-  }
-
-  .shizuku-masonry-item {
-    margin-bottom: var(--gallery-gap);
-  }
-}
-
-@media (min-width: 1280px) {
-  .shizuku-masonry {
-    columns: 4;
-  }
-}
-
-@media (min-width: 1920px) {
-  .shizuku-masonry {
-    columns: 5;
-  }
-}
-
 /* Hairline ring for pure-white artwork against pure-white canvas */
 .shizuku-tile-frame {
   position: relative;
@@ -165,6 +137,7 @@
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px var(--color-separator);
   pointer-events: none;
+  z-index: 2;
 }
 
 /* Intent-revealed tile action: 32px solid white chip, 8px radius, hairline edge; transform/opacity only */
@@ -172,11 +145,15 @@
   position: absolute;
   top: 12px;
   right: 12px;
+  z-index: 10;
   display: inline-flex;
   width: 32px;
   height: 32px;
   align-items: center;
   justify-content: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
   border-radius: var(--radius-control);
   background-color: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-separator);
@@ -186,13 +163,34 @@
   transform: translateY(-4px) scale(0.96);
   transition:
     opacity 200ms var(--motion-curve),
-    transform 200ms var(--motion-curve);
+    transform 200ms var(--motion-curve),
+    color 160ms var(--motion-curve),
+    background-color 160ms var(--motion-curve);
+}
+
+.shizuku-tile-action:hover {
+  color: var(--color-accent);
+}
+
+.shizuku-tile-action[data-copy-state="copied"] {
+  color: var(--color-success);
+}
+
+.shizuku-tile-action[data-copy-state="error"] {
+  color: var(--color-danger);
 }
 
 .group:hover .shizuku-tile-action,
-.group:focus-visible .shizuku-tile-action {
+.group:focus-within .shizuku-tile-action,
+.shizuku-tile-action[data-pinned="true"] {
   opacity: 1;
   transform: none;
+  pointer-events: auto;
+}
+
+.shizuku-tile-action:active {
+  transform: scale(0.92);
+  transition-duration: 80ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

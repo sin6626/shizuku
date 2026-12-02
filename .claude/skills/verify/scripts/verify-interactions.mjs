@@ -145,12 +145,17 @@ async function main() {
     seed: {
       adminPassword: seedData.adminPassword,
       publicMediaIds: seedData.publicMediaIds,
+      gifMediaId: seedData.gifMediaId,
       privateMediaId: seedData.privateMediaId,
       publicCollectionSlugs: seedData.publicCollectionSlugs,
       privateCollectionSlug: seedData.privateCollectionSlug,
       privateCollectionName: seedData.privateCollectionName,
       privateMediaTitle: seedData.privateMediaTitle,
       privateSecretNote: seedData.privateSecretNote,
+      privateSecretOcr: seedData.privateSecretOcr,
+      publicSearchKeyword: seedData.publicSearchKeyword,
+      publicSearchExpectedId: seedData.publicSearchExpectedId,
+      publicTag: seedData.publicTag,
     },
   };
 

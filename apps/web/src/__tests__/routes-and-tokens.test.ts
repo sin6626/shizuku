@@ -182,8 +182,6 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     }
 
     const pagesRequiringErrorState = [
-      'PublicWallPage.tsx',
-      'PublicCollectionPage.tsx',
       'MediaDetailPage.tsx',
       'LoginPage.tsx',
       'LibraryPage.tsx',
@@ -194,6 +192,21 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
       const source = readFileSync(path.join(routesDir, pageFile), 'utf8');
       expect(source, `${pageFile} must render ErrorState with retry`).toContain('<ErrorState');
       expect(source, `${pageFile} must wire onRetry`).toContain('onRetry=');
+    }
+
+    const galleryContentSource = readFileSync(
+      path.join(WEB_ROOT, 'src/components/PublicGalleryContent.tsx'),
+      'utf8',
+    );
+    expect(galleryContentSource).toContain('<ErrorState');
+    expect(galleryContentSource).toContain('onRetry=');
+
+    for (const publicPage of ['PublicWallPage.tsx', 'PublicCollectionPage.tsx']) {
+      const source = readFileSync(path.join(routesDir, publicPage), 'utf8');
+      expect(source, `${publicPage} must render PublicGalleryContent with retry`).toContain(
+        '<PublicGalleryContent',
+      );
+      expect(source, `${publicPage} must wire onRetryMain`).toContain('onRetryMain=');
     }
 
     const gateSource = readFileSync(path.join(routesDir, 'useAdminGate.ts'), 'utf8');
