@@ -58,14 +58,14 @@ Read [features/README.md](./features/README.md) and the matching feature cards b
 - [Public Gallery, Lightbox & Dynamic OG](./features/public-gallery-and-lightbox.md)
 - [Privacy, Auth & R2 Isolation](./features/privacy-and-auth-isolation.md)
 - [Private Library, Uploads, Search & Trash](./features/private-library-and-search.md)
-- [Dark Glass Overlays & Responsive Sweep](./features/overlays-and-glass-chrome.md)
+- [Light-Only Solid Overlays, Continuity Motion & Responsive Sweep](./features/overlays-and-glass-chrome.md)
 - [Android Native Verification](./features/android-native-verify.md)
 
 Mandatory driving rules (applicable once `scripts/` are landed in M2):
 1. **Single entry script & single browser session**: `scripts/verify-interactions.mjs` owns the browser task space and `report.json`, dispatching domain sub-suites (`verify-public-wall.mjs`, `verify-private-admin.mjs`) via `--suite smoke|all|<domain>`. Never open duplicate task spaces or short-circuit `--suite all` to `smoke`.
 2. **Literal config injection**: when executing inside sandboxed `ego-browser nodejs` (which does not inherit shell `process.env` or `cwd`), inject `globalThis.__SHIZUKU_VERIFY_CONFIG = { ... }` as a literal preamble and pass absolute evidence paths.
 3. **Diagnostic hygiene**: clear error buffers *before* navigation (never after `goto`), collect console errors/warnings, uncaught page errors, and 4xx/5xx network responses on every route and viewport.
-4. **No false passes**: wait for CSS transitions / FLIP animations (`getAnimations()`) to settle before asserting styles or capturing screenshots; never silently skip a required feature check with `if (exists)`.
+4. **No false passes**: wait for CSS transitions / FLIP animations (`getAnimations()`) to settle before asserting styles or capturing screenshots; verify dynamic OpenGraph tags, private-route `404`s, production SPA shells, and unknown-path `404`s directly against `http://127.0.0.1:${API_PORT}` (`4190`) rather than letting the Vite dev fallback mask HTTP status codes; never silently skip a required feature check with `if (exists)`.
 5. **Browser isolation**: never touch the developer's daily Chrome browser; always tear down the task space inside `finally` (`await task.finish({ keep: [] })`).
 
 ---
@@ -74,7 +74,7 @@ Mandatory driving rules (applicable once `scripts/` are landed in M2):
 
 Write all proof artifacts to `${EVIDENCE_DIR}` (`/tmp/shizuku-verify-${RUN_ID}/evidence/`), outside the repository so `git status` stays clean:
 - `report.json`: structured pass/fail log recording action + observed before/after state per check, console/network error counts, and viewport dimensions.
-- PNG screenshots: desktop wide (`1440×900`) and mobile (`390×844`) captures of the public gallery, open lightbox, open glass menus/popups, and private library states.
+- PNG screenshots: desktop wide (`1440×900`) and mobile (`390×844`) captures (default + hover states) of the Light-only blue-and-white public gallery (`64px` top bar), open FLIP lightbox, open `#FFFFFF` opaque menus/popups/bottom bars, and private library states.
 - **Human/coordinator eye check**: inspect every saved screenshot directly rather than trusting `PASS` exit codes alone.
 
 ---

@@ -1,0 +1,185 @@
+# Shizuku（雫）串行开发任务清单（TASKS）
+
+> 执行原则：严格单线串行 `T01 → T17`，全部由 Main 编码自验。
+> **UI/UX 与连续动效第一原则门禁**：凡标注 **[UI/UX 门禁]** 的任务，Main 自验后必须严格对照 [DESIGN.md](./DESIGN.md)（Light-only 蓝白纯浅色体系）与 [docs/animation-spec.md](./docs/animation-spec.md) 经过 **`Claude Opus 5.5 (high)` UI/UX 专项打磨 + 复跑实机验证与默认态/hover 态截图目检**，再提交只读 Reviewer（`Claude Opus 5.5 xhigh`）终审。
+> 仅在 Reviewer 输出 `VERDICT: PASS` 后勾选 `[x]`，并使用**英文 Conventional Commits**（不加 `Co-Authored-By`）提交并推送。
+> **M4（上线部署与外部 Agent 联调）** 留待项目所有者放行，不纳入本轮自动上线执行。
+
+---
+
+## Milestone 1 · 工程基建、后端核心与 R2 双桶闭环（`packages/shared` + `apps/server`）
+
+- [ ] **T01 · 初始化 pnpm Monorepo 基建（Node 24/pnpm 12 兼容）、`@shizuku/shared` 公共契约包与静态质量守卫**
+  - **交付内容**：
+    - 创建 `pnpm-workspace.yaml`（显式配置 pnpm 11/12 规范的 `allowBuilds: { better-sqlite3: true, sharp: true, esbuild: true }`，防止 pnpm 12 拦截原生依赖编译）、根 `package.json`、`tsconfig.base.json`、`.env.example` 与基础 `.github/workflows/ci.yml`（`on.push.branches` 含 `main` 与 `ci/android-*`，并启用 `pull_request`）。
+    - 创建 `scripts/check-file-lines.mjs`（`pnpm check:loc`）：校验全仓源码与脚本单文件 `<= 1000` 行，并阻断 `npm`/`npx` 违纪调用。
+    - 落地 `packages/shared`：公开/私密严格隔离的 Zod Schema 与 TS 类型（`PublicMediaDTO` 白名单显式包含 `sizeBytes` 且彻底剔除 `note`/`ocrText`/`ocrStatus`/`agentSummary`/`originalKey`/`visibility`/`deletedAt`、`PublicCollectionDTO`、`AdminMediaDTO`、公开检索参数 `q`/`tag`/`cursor`/`limit`、合集/标签/Token/上传/检索/批量操作契约、统一错误结构与常量 `MAX_UPLOAD_BYTES = 25MB`）。
+  - **验证门禁**：在 Node 24 + pnpm 12 下 `pnpm install` 退出码 `0` 且 `pnpm ignored-builds` 为空，`pnpm typecheck && pnpm test && pnpm check:loc` 全绿。
+  - **对应验收**：`AC-2`, `AC-14`
+
+- [ ] **T02 · 搭建 `apps/server` SQLite WAL + Drizzle Schema、FTS5 trigram 与公私隔离中英文检索引擎**
+  - **交付内容**：
+    - 初始化 `apps/server` 工程，使用 `better-sqlite3 ^12.0.0`（支持 Node 24 ABI 137）建立数据库连接层（开启 `WAL`、`foreign_keys = ON`、`busy_timeout = 5000`、`cache_size = -16000`）。
+    - 定义 Drizzle 表结构与幂等迁移：`media`（含 V2 `media_type`/`duration_ms`/`poster_key`/`ingest_source` 预留字段）、`collections`、`collection_media`、`tags`、`media_tags`、`api_tokens`、`sessions`、`uploads`（`id`, `sha256`, `size_bytes`, `mime_type`, `meta_json`, `created_at`, `expires_at` 及索引 `idx_uploads_expires`）及 `media_fts`（`tokenize='trigram'`）。
+    - 实现事务内幂等 `rebuildMediaFts` 与双口径中英文检索引擎：
+      - 管理员全字段检索：1~2 字走参数化 `LIKE`、3 字+ 走 FTS5 `trigram`（含标点转义），默认排除回收站；
+      - 公开只读检索：1~2 字仅 `LIKE` 查公开 `title`/`tags_text`，3 字+ 走 FTS5 列限定 `{title tags_text} : "..."`，**严禁碰及私有 `note`、`ocr_text`、`agent_summary`**。
+  - **验证门禁**：SQLite 迁移（含 `uploads` 表）与检索单测全绿（1 字/2 字/3 字+ 中文、英文、标点、多词 AND、回收站隔离，以及公开检索搜私有 `note`/`ocr_text` 关键词返回 0 条的自动化隔离测试）。
+  - **对应验收**：`AC-2`, `AC-7`
+
+- [ ] **T03 · 实现 R2 私有/公开双桶存储抽象（签名 `ContentLength`、有界缓存与 CORS）、本地 S3 Mock 与幂等 `syncPublicObjects`**
+  - **交付内容**：
+    - 定义 `StorageAdapter` 接口，实现生产版 `R2StorageAdapter`（AWS SDK v3，预签名 PUT 显式传入 `signableHeaders: new Set(['content-length', 'content-type'])` 强制签入 `content-length <= 25MB` 与 `content-type`；`copyPrivateToPublic` 通过 `MetadataDirective: 'REPLACE'` 将公开桶对象覆写为有界缓存 **`Cache-Control: public, max-age=3600`**）与测试/实机版 `LocalS3MockAdapter`（HTTP HMAC 签名校验 `ContentLength`/`ContentType`、接收超 25MB 立即断流返回 `413`、公私双目录与完整 CORS 响应头含 `OPTIONS` 预检，支持浏览器直传与 `fetch` 复制图片）。
+    - 提供生产 R2 双桶 CORS 配置说明与校验契约（私有桶支持站点源 PUT/GET/HEAD；公开桶支持 GET/HEAD 与前端 `fetch` 复制展示图）。
+    - 实现单一幂等同步函数 `syncPublicObjects(mediaId)`：按有效公开状态（单图公开或属于任一公开合集且未软删）将 `thumb_key` 与 `display_key` 同步至公开桶或即时清除（原件永留私有桶）；**取消公开时仅在 R2 公开副本删除成功后才将 `public_synced` 置 `0`**，删除失败则保留 `1` 并抛错供重试/每日补偿任务收敛。
+  - **验证门禁**：双桶与 CORS 集成单测全绿（断言预签名 URL 的 `X-Amz-SignedHeaders` 同时含 `content-length` 与 `content-type`、公开副本 `Cache-Control: public, max-age=3600`、删除公开副本失败时不将 `public_synced` 误置 `0`、Mock 25MB 断流、`OPTIONS`/CORS 响应头、单图与多合集公私切换、软删除即时回收、重复调用幂等）。
+  - **对应验收**：`AC-3`, `AC-6`
+
+- [ ] **T04 · 实现管理员 Session 鉴权、分权可吊销 API Token 与权限中间件**
+  - **交付内容**：
+    - 实现 `crypto.scrypt` 密码校验、轻量防爆破限流、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/me`（`HttpOnly; SameSite=Lax` Cookie + SQLite `sessions` 表）。
+    - 实现 `GET/POST/DELETE /api/v1/tokens`（严格仅限管理员 Web Session 访问；创建时仅返回一次明文 Token，库内仅存 SHA-256 与脱敏前缀；删除即刻写 `revoked_at` 吊销）。
+    - 实现 `requireAuth(scope)` 与 `requireAdminSession` 中间件，保障未登录返回 `401`、`read` Token 调写接口返回 `403`、已吊销 Token 立刻返回 `401`。
+  - **验证门禁**：鉴权、作用域越权拦截与即时吊销单测全绿。
+  - **对应验收**：`AC-1`, `AC-4`
+
+- [ ] **T05 · 实现上传入库安全闭环（`uploads` 会话表、流式 25MB 断流、服务端实算 `sha256`、`sharp ^0.34` 防像素炸弹与 EXIF 纠偏）与 V2 占位路由**
+  - **交付内容**：
+    - 实现 `POST /api/v1/uploads/init`：参数拦截 `> 25MB` 返回 `413`；`sha256` 命中正常记录复用并合并合集/标签/非空元数据（`deduplicated`）；命中回收站记录自动恢复并合并（`restored`）；新图写入 `uploads` 会话表（记录 `id`, `sha256`, `size_bytes`, `mime_type`, `meta_json`, `expires_at`）并签发绑定 `content-length` 与 `content-type` 的私有桶暂存 Presigned PUT（`upload_required`）。
+    - 实现 `POST /api/v1/uploads/complete`：
+      - 查 `uploads` 会话表校验 `uploadId` 存在且未过期；
+      - 流式读取暂存对象，累计超过 `25MB` **立即断流中止并删除暂存与会话返回 `413`**；
+      - 流式同步**实算真实 `sha256`** 并与 `uploads.sha256` 复核（不一致立即清理暂存返回 `400 SHA256_MISMATCH` 防伪造；并发冲突按实算 `sha256` 安全去重合并）；
+      - 校验文件魔数 → 进入 `concurrency = 1` 进程内串行队列（`sharp ^0.34.0`，`sharp.concurrency(1)` + 低缓存 + `limitInputPixels: 100_000_000` 防像素炸弹）；
+      - 静图强制 **`.rotate()`** 纠正 EXIF 旋转并剥离隐私 EXIF（记录纠正后真实宽高），产出 640w WebP + `<=1920w` WebP + ThumbHash + `#RRGGBB` 主色；
+      - GIF 严格 `animated: false, page: 0` **仅取首帧**产出静态 640w WebP 缩略图 + ThumbHash，并保留原 GIF 作为 `display_key`；
+      - 落私有桶并删除暂存对象与 `uploads` 会话行 → 事务写 SQLite & FTS5 → 按需调 `syncPublicObjects`。
+    - 预留 `POST /api/v1/ingest/url` 返回 `501 Not Implemented`。
+  - **验证门禁**：集成测试覆盖 `uploads` 会话过期/复用/清理、静图/GIF 首帧静态缩略图/EXIF 旋转图尺寸纠偏/超 25MB 流式断流/伪造 `sha256` 拒绝/像素炸弹拦截/伪造扩展名/去重/回收站复原/并发串行队列。
+  - **对应验收**：`AC-5`, `AC-6`
+
+- [ ] **T06 · 实现私密图库管理 API、外部 Agent 协作 API、合集/标签管理与每日定时清理补偿任务**
+  - **交付内容**：
+    - 实现 `GET /api/v1/media`（多维筛选 + `unorganized=true` + `trash` 模式 + cursor 分页 + 短时效缩略图签名）、`GET /api/v1/media/:id`（含原图签名）、`PATCH /api/v1/media/:id`、`PATCH /api/v1/media/:id/ocr`、`POST /api/v1/media/batch`、`DELETE /api/v1/media/:id`（软删 & `?permanent=true` 彻底删）、`POST /api/v1/media/:id/restore`。
+    - 实现 `GET/POST/PATCH/DELETE /api/v1/collections` 与 `GET /api/v1/tags`，合集可见性变更或删除时完整重算关联媒体 `syncPublicObjects`。
+    - 实现每日定时清理与补偿任务（支持测试注入时钟）：① 物理清除超 30 天回收站记录与 R2 私有/公开桶全部对象；② 清理过期 `uploads` 会话行及其对应的 R2 `staging/<uploadId>` 孤儿暂存对象；③ 重扫补偿「`public_synced = 1` 但实际不再满足 `effectivePublic`」的脏记录并收敛公开状态。
+  - **验证门禁**：Agent API 筛选分页、批量操作、合集联动与三项每日清理/补偿任务测试全绿。
+  - **对应验收**：`AC-3`, `AC-4`, `AC-5`, `AC-7`
+
+- [ ] **T07 · 实现公开只读与检索隔离 API、动态 OpenGraph 注入、生产 4 路由 SPA 壳与服务端启动入口**
+  - **交付内容**：
+    - 实现 `GET /api/health`、`GET /api/v1/public/collections`（返回公开合集名、`slug`、简介、封面与公开图数，供公开顶栏流动合集胶囊使用）、`GET /api/v1/public/wall`（支持 `q`/`tag`/`cursor`/`limit`）、`GET /api/v1/public/collections/:slug`（补齐 `q`/`tag`/`cursor`/`limit` 分页与检索）、`GET /api/v1/public/media/:id`；所有公开检索**严格只查公开 `title`/`tags_text`，严禁触及私有 `note`/`ocr_text`/`agent_summary`**，响应强制走含 `sizeBytes` 的 `PublicMediaDTO` 白名单脱敏，私密或不存在一律 `404`。
+    - 实现静态资源托管、动态 OG 注入与生产路由壳：
+      - `/`、`/c/:slug`、`/m/:id` 注入转义后的 `og:title` / `og:description` / `og:image` / `og:url`（私密或不存在返回真实 `404` 且零泄密）；
+      - 生产/直连模式下对 4 条私库路由（`/login`、`/library`、`/library/collections/:slug`、`/library/settings`）返回不含任何私密数据的 SPA HTML 壳（`HTTP 200`）；
+      - 其他未知路径一律返回真实 `HTTP 404`；
+      - **无 `apps/web/dist/index.html` 时统一使用内置最小安全 Fallback HTML 壳**确保纯后端测试与独立启动不崩。
+    - 完善服务入口、优雅退出（SIGTERM/SIGINT 关闭 SQLite）及 `4180`（开发）/ `4190`（验证）端口隔离配置。
+  - **验证门禁**：公开脱敏单测（含 `sizeBytes`）+ 公开墙与公开合集 `q`/`tag` 检索隐私隔离单测 + 动态 OG（含无 `dist/index.html` Fallback 与私密 404）及 4 条私库路由 `200`/未知路径 `404` 集成测试 + M1 全量 `pnpm typecheck && pnpm test && pnpm check:loc` 全绿。
+  - **对应验收**：`AC-1`, `AC-2`, `AC-7`, `AC-8`, `AC-14`
+
+---
+
+## Milestone 2 · Web 蓝白公开图墙、私密管理端与实机验证闭环（`apps/web` + `.claude/skills/verify/`）
+
+- [ ] **T08 · 初始化 `apps/web` 蓝白纯浅色设计系统、7 路由骨架、代理闭环与 `.claude/skills/verify/` 实机冒烟 [UI/UX 门禁]**
+  - **交付内容**：
+    - 搭建 React + Vite + Tailwind CSS v4 + Motion + React Router 工程，接入 `assets/icon/`（`favicon-32.png`、`apple-touch-icon.png`、`icon-light.svg`、`icon-monochrome.svg`）。
+    - 100% 落地 [DESIGN.md](./DESIGN.md) 蓝白纯浅色令牌（`#FFFFFF`/`#F5F5F7`/`#1D4ED8`/`#181818`/`#6A6A6A`、`Geist` + CJK 回退、`4px` 栅格、1.5× 留白、`16px`/`12px` 缝隙、`12px` 圆角、`1.5px` 线性图标 `24×24` 框内 `18px` 图形、零渐变、零暗色、零框套框）与 [docs/animation-spec.md](./docs/animation-spec.md) 动效原语（`cubic-bezier(0.32, 0.72, 0, 1)`、桌面 2/3 时长、断点静态切换零过渡、`prefers-reduced-motion` 150ms 淡入淡出）。
+    - 完整声明 7 条前端路由骨架：`/`、`/c/:slug`、`/m/:id`、`/login`、`/library`、`/library/collections/:slug`、`/library/settings`；实现统一请求封装（开发态接口日志）。
+    - 配置 Vite（`4181`/`4191`）反向代理 `/api` 与 `/_mock-s3` 至后端端口（`4180`/`4190`）；验证体系明确对动态 OG（`AC-8`）与私密路由 `404`（`AC-1`）直连服务端 `127.0.0.1:4190` 验证，防止 Vite SPA fallback 掩盖真实状态码。
+    - **首条 UI 任务同步落地 `.claude/skills/verify/scripts/`**：`launch.sh`、`doctor.sh`、`cleanup.sh`、`verify-interactions.mjs` 单入口（支持 `--suite smoke|all|<domain>`、literal config 注入与 `finally` 自动 `task.finish({ keep: [] })`）与 `verify-public-wall.mjs` 冒烟，并在独立端口 `4190/4191` 跑通 `Launch → Doctor → 1 drive (smoke) → Cleanup`（证据落 `/tmp/shizuku-verify-$RUN_ID/evidence/`）。
+  - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**蓝白纯浅色令牌、字体层级与首屏观感 → 复跑 `4190/4191` 实机冒烟并目检默认态 + hover 态截图 → 进入只读 Reviewer 终审。
+  - **对应验收**：`AC-9`, `AC-11`, `AC-14`
+
+- [ ] **T09 · 实现公开图墙（`/`、`/c/:slug`）`64px` 极简顶栏、4 列原比例纯图片瀑布流、公开搜索与 ThumbHash/GIF [UI/UX 门禁]**
+  - **交付内容**：
+    - 实现 `64px` 净白极简顶栏（左方案 M 浅色标 + `Shizuku`、居中来自 `GET /api/v1/public/collections` 的流动合集胶囊切换、右搜索图标展开公开 `q`/`tag` 检索 +「进入私库」入口），`/c/:slug` 接入 `GET /api/v1/public/collections/:slug` 的 `q`/`tag`/`cursor`/`limit` 分页与检索。
+    - 实现响应式纯图片瀑布流（`≥1280px` 4 列/超宽 5 列、`768–1279px` 3 列、`<768px` 2 列；桌面 `16px`/移动 `12px` 缝隙、`12px` 圆角；断点静态切换零过渡）：**严禁插入任何文字介绍卡**；每张图按原图比例渲染零裁切；纯白底图加极轻 `inset 0 0 0 1px rgba(24,24,24,0.08)` 发丝线。
+    - 实现 ThumbHash 平滑渐进显图（零转圈骨架）、GIF 首帧静置 + 清晰高对比 `GIF` 角标（悬停流畅播放原 GIF）、克制 404/空态页。
+    - 补全 `verify-public-wall.mjs` 覆盖 `/`、`/c/:slug`、合集胶囊与公开检索、`127.0.0.1:4190` 动态 OG 与私密 `404` 实测、双视口无破图检查。
+  - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**顶栏留白、流动合集胶囊曲线、瀑布流纯图呼吸感、发丝线与 `390×844` 窄屏观感 → 复跑实机验证并目检默认态 + hover 态双视口截图 → 进入只读 Reviewer 终审。
+  - **对应验收**：`AC-1`, `AC-8`, `AC-9`, `AC-11`
+
+- [ ] **T10 · 实现公开态 Continuity FLIP 全屏灯箱与单图公开分享页（`/m/:id`） [UI/UX 门禁]**
+  - **交付内容**：
+    - 基于 Motion / View Transitions 实现列表卡片到全屏灯箱的 Continuity FLIP 展开与收起（`cubic-bezier(0.32, 0.72, 0, 1)`，桌面 2/3 时长 `300–460ms`，首尾帧 `0px` 跳变，中途输入立刻接管不锁死，开启 `prefers-reduced-motion` 降级 `150ms` 淡入淡出）。
+    - 专注落地**公开访客态灯箱与 `/m/:id` 信息栏**（不依赖 `/login` 与编辑接口）：左侧 `#F5F5F7` 呼吸舞台完整呈现原图（左上角 `#FFFFFF` 药丸返回、右上角计数与 `Esc` 提示）；右侧 `340px` `#FFFFFF` 纯白实底信息栏展示标题、分辨率/格式/`sizeBytes` 大小、经 CORS `fetch` 一键复制高清展示图、复制公开链接与非空公开 `tags`/`source_url`，并**预留管理员动作插槽（供 T12 接入）**。
+    - 支持滚轮/双指缩放拖拽、下拉 `1:1` 跟手关闭（缩至 `0.82`）、键盘 `←`/`→` 切图、`Esc`/点击背景关闭归还焦点且 `scrollY` 零跳动、GIF 自动流畅播放。
+    - 扩展 `verify-public-wall.mjs` 验证灯箱 0px 跳变、中途按 `Esc` 打断、键盘切图、CORS 复制图片、焦点归还与零跳滚。
+  - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨** FLIP 曲线、舞台留白、`340px` 信息栏排版与窄屏布局 → 复跑实机验证并目检灯箱截图 → 进入只读 Reviewer 终审。
+  - **对应验收**：`AC-3`, `AC-9`, `AC-11`
+
+- [ ] **T11 · 实现极简纯白登录页（`/login`）、私人收图库（`/library`）、拖拽/粘贴上传与中文 OCR 检索 [UI/UX 门禁]**
+  - **交付内容**：
+    - 实现 `/login` 极简纯白居中登录表单（方案 M 浅色标 + `Shizuku` + 管理口令 + 深钴蓝 `#1D4ED8`「进入私人图库」+「返回公开图墙」文字链）。
+    - 实现 `/library` 私人收图库骨架（与 `DESIGN.md` 完全一致）：左侧 `232px` `#F5F5F7` 浅灰无框侧栏（品牌标、`+ 上传图片` 深钴蓝按钮、全部收藏 / 未整理 / 已公开 / 回收站导航、合集清单、底部「设置与 API Token」与「查看公开图墙」；`768–1279px` 收起为 `#FFFFFF` 纯白实底抽屉）+ 右侧 `#FFFFFF` 主画布（`64px` 顶栏：`⌘K` 全文/OCR 搜索框 +「全部 / 仅私密 / 已公开」流动胶囊 + 筛选菜单；4 列原比例瀑布流）。
+    - 已公开图片左上角展示 `#FFFFFF` 纯白蓝点药丸「已公开」；右上角次要操作默认隐藏，Hover/Focus 按意图浮出；桌面多级菜单具备打开/关闭延迟、安全三角形（Safe Triangle）与子项 `25ms` 错峰；所有展开面板严格 `#FFFFFF` 纯实底不透字，点空白/`Esc` 关闭零跳滚。
+    - 实现拖拽文件、选图与全局 `Ctrl+V` 粘贴上传队列（端侧算 SHA-256 → `uploads/init` → R2 Presigned PUT 直传 → `uploads/complete`，反馈去重/复原/25MB 拦截）；**遇到 HEIC/HEIF 文件且当前浏览器不支持原生解码时，不静默失败，给出清晰温和提示建议经 Android 端收图（硬件转码）或先转码再上传**；实现实时 1~2 字及 3 字+ 中文 OCR 检索。
+    - 落地 `verify-private-admin.mjs`（覆盖 `4190` 未登录权限与 404 隔离、公开墙与公开合集 `q` 搜私密 `note`/`ocr_text` 零命中、公开脱敏、上传去重、1/2/4 字中文检索）。
+  - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨** `232px` 浅灰侧栏、`⌘K` 搜索条、次要操作 Hover 浮出、实底菜单对比度与安全三角形手感 → 复跑实机验证并目检默认态 + hover 态截图 → 进入只读 Reviewer 终审。
+  - **对应验收**：`AC-1`, `AC-2`, `AC-5`, `AC-7`, `AC-10`, `AC-11`
+
+- [ ] **T12 · 实现私库合集页（`/library/collections/:slug`）、设置与 API Token 页（`/library/settings`）、灯箱管理员态插槽、多选底栏与回收站 [UI/UX 门禁]**
+  - **交付内容**：
+    - 接入 T10 灯箱预留的**管理员态动作插槽**：在右侧 `340px` `#FFFFFF` 实底信息栏实现「公开展出」开关、标题/标签/合集/私密 `note` 编辑、端侧 OCR 只读查看与按需校对、私有无损原图签名下载与移入回收站。
+    - 实现多选模式与底部 `#FFFFFF` 纯白实底浮动操作条（批量归集合集、打标、切换公开/私密、移入回收站）。
+    - 实现 `/library/collections/:slug`（合集元数据编辑、排序、公开切换与公开链接复制、图片管理）、回收站视图（一键恢复 / 二次确认彻底删除）、`/library/settings`（API Token 一次性创建复制、作用域展示、即时吊销与退出登录）。
+    - 扩展 `verify-private-admin.mjs` 与 `overlays` 套件：覆盖公私切换 R2 副本同步/回收、批量刷新持久化、回收站恢复与彻底删除、Token 吊销即刻 `401`、全部实底浮层滚底不透字、菜单 25ms 错峰与安全三角形、点击空白/`Esc` 关闭零跳滚及 `prefers-reduced-motion` 150ms 降级。
+  - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**灯箱管理员态编辑区、浮动多选条、合集详情页、回收站与 `/library/settings` 蓝白纯浅色视觉一致性 → 复跑实机验证并目检截图 → 进入只读 Reviewer 终审。
+  - **对应验收**：`AC-1`, `AC-3`, `AC-4`, `AC-5`, `AC-10`, `AC-11`
+
+---
+
+## Milestone 3 · Android 原生 App（`apps/android`）与前置 GitHub Actions CI/Release
+
+> **M3 CI 实跑分支约定**：因本机无 JDK / Android SDK，Android 任务（`T13–T16`）在完成本地编码后允许推送至临时分支（如 `ci/android-t13`）触发 GitHub Actions CI（`ci.yml` 的 `on.push.branches` 包含 `main` 与 `ci/android-*`，并启用 `pull_request`）实跑单测、Lint、构建与 Roborazzi 截图测试；待 CI 全绿、下载 PNG 截图 Artifact 完成 UI/UX 打磨且只读 Reviewer 输出 `VERDICT: PASS` 后，再合并回 `main`、勾选 `[x]` 并清理临时分支。
+
+- [ ] **T13 · 搭建 `apps/android` Kotlin + Compose 蓝白骨架、API/离线队列、Roborazzi 截图基建并前置接入 Android CI**
+  - **交付内容**：
+    - 创建 Gradle Kotlin DSL 工程（`gradle/libs.versions.toml`、Gradle Wrapper、`minSdk 28`、`targetSdk 35`、`compileSdk 35`、R8 瘦身配置），集成 `assets/icon/android-background.svg` 与 `android-foreground.svg` 为 Adaptive Icon。
+    - 配置条件签名规则：仅当签名 Secrets（`ANDROID_KEYSTORE_BASE64` 等）全部完整时才绑定 `signingConfig`，否则自动降级产出 unsigned APK 而不让构建失败。
+    - 引入纯 JVM Compose 截图测试基建（**Robolectric + Roborazzi**，无需模拟器），支持在 CI 中渲染 Compose 界面为真实 PNG 并作为 Artifact 上传供视觉打磨与 Reviewer 目检。
+    - **前置接入 `.github/workflows/ci.yml` Android Job**：`on.push.branches` 覆盖 `main` 与 `ci/android-*` 并启用 `pull_request`，配置 JDK 17 + `gradle/actions/setup-gradle`，实跑 `./gradlew testDebugUnitTest lintDebug assembleDebug` 及 Roborazzi 截图任务并上传 PNG Artifact。
+    - 实现蓝白纯浅色 Material 3 主题（映射 `DESIGN.md` `#FFFFFF` / `#F5F5F7` / `#1D4ED8` / `#181818` / `#6A6A6A`、1.5px 线性图标）、服务端地址与 Bearer Token 安全持久化（DataStore）、OkHttp + Kotlinx Serialization API 客户端（含 SHA-256 与带精确 `Content-Length` 的 R2 Presigned PUT 直传）。
+    - 设计 `IngestRequest` 密封类（实现 `LocalImages`，预留 `RemoteUrl` 分支）与 Room + `WorkManager` 持久化后台上传队列（断网自动重试、退避策略与状态观测）。
+  - **验证门禁**：推送临时分支 `ci/android-t13` 触发 GitHub Actions Android CI 实跑 `testDebugUnitTest lintDebug assembleDebug` 与 Roborazzi 冒烟全绿（核心单测覆盖 API 契约、Token 鉴权头、去重/复原分支与 `IngestRequest` 映射）。
+  - **对应验收**：`AC-12`, `AC-13`, `AC-14`
+
+- [ ] **T14 · 实现 Android Share Intent 蓝白半屏秒收面板、HEIC 硬件转码与 ML Kit 离线 OCR 降级 [UI/UX 门禁]**
+  - **交付内容**：
+    - 在 `AndroidManifest.xml` 注册 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE`（`mimeType="image/*"`），解析单/多图 URI 并从 `EXTRA_TEXT` 自动提取来源 URL。
+    - 实现 Transparent Activity + 圆角 `28dp` `#FFFFFF` 纯白实底半屏 `ModalBottomSheet`（缩略图、尺寸与「端侧 OCR 已识别 N 字」微标、默认私密提示与开关、合集胶囊点选、标签/来源链接/备注输入、底部深钴蓝 `#1D4ED8`「存入 Shizuku」主按钮），点击后 `<= 100ms` 关闭并交由 `WorkManager` 后台执行。
+    - 在后台 Worker 集成 Android `ImageDecoder`（API 28+）将 HEIC/HEIF 硬件转码为高质量 WebP/JPEG，并集成 `play-services-mlkit-text-recognition-chinese`（unbundled 动态模块）离线识别中英文（GIF 取首帧），动态模块未就绪时不阻塞入库并标记 `ocr_status = 'pending'`。
+    - 编写 **Robolectric + Roborazzi** Compose 截图测试，为 Share Sheet（含缩略图、OCR 微标、合集胶囊与深钴蓝主按钮）产出真实 PNG 并上传为 CI Artifact。
+  - **UI/UX 专项门禁**：推送 `ci/android-t14` 跑通单测、Lint 与 Roborazzi 截图 → 下载 CI PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**圆角 `28dp` 纯白实底 Share Sheet 排版、OCR 微标、触控热区与连续动效 → 复跑 CI 产出新版截图并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）下载目检终审。
+  - **对应验收**：`AC-12`
+
+- [ ] **T15 · 实现 Android 蓝白 2 列瀑布流、底部单手悬浮胶囊、`SharedTransitionLayout` 看图与 `FileProvider` 无污染转发 [UI/UX 门禁]**
+  - **交付内容**：
+    - 实现 Jetpack Compose 蓝白纯浅色主图库：顶部极简 `Shizuku` + 搜索图标，中间 2 列无裁切原比例瀑布流（`12dp` 缝隙、`12dp` 圆角、Coil 3 + GIF + ThumbHash 占位、`Modifier.animateItem`），底部单手悬浮 `#FFFFFF` 纯白实底胶囊导航（`图库` / `合集` / 深钴蓝 `#1D4ED8` 圆形 `+` 收图按钮），支持 1~2 字与 3 字+ OCR 检索与长按多选。
+    - 实现 `SharedTransitionLayout` + Predictive Back 共享元素全屏看图（双指缩放、下拉跟手关闭、左右切图、编辑备注与标签、公开开关、复制公开链接与设置页）。
+    - 实现 `FileProvider` 临时私有缓存下载原图并调起系统 `ACTION_SEND` 一键转发给微信/QQ 好友，严格不写入系统相册（MediaStore），并自动清理过期临时分享缓存。
+    - 编写 **Robolectric + Roborazzi** Compose 截图测试，为主图库 2 列瀑布流（含底部单手悬浮纯白胶囊）与全屏看图页产出真实 PNG 并上传为 CI Artifact。
+  - **UI/UX 专项门禁**：推送 `ci/android-t15` 跑通单测、Lint 与 Roborazzi 截图 → 下载 CI PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**蓝白瀑布流质感、底部单手悬浮胶囊、看图页与设置页体验 → 复跑 CI 产出新版截图并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）下载目检终审。
+  - **对应验收**：`AC-13`
+
+- [ ] **T16 · 完善 GitHub Actions Android Release APK 自动发布与 R8 体积报告流水线**
+  - **交付内容**：
+    - 创建 `.github/workflows/android-release.yml`：支持 `v*` Tag 与手动触发，使用 JDK 17 + `gradle/actions/setup-gradle` 执行单测、Lint、R8 瘦身 Release 构建并输出 APK 包体大小摘要；当签名 Secrets 全部完整时自动签名并发布至 GitHub Release，缺失 Secrets 时安全降级产出 unsigned Release Artifact 不失败，严禁仓库内残留任何硬编码密钥或本机路径。
+    - 校验 ProGuard / R8 混淆规则覆盖实际使用的 **`OkHttp`、`kotlinx.serialization`、`Room`、`Coil 3` 与 `ML Kit` 动态模块**（不引入未选用框架规则），确保 Release APK 可无崩溃运行。
+  - **验证门禁**：推送 `ci/android-t16` 验证 Release 工作流 YAML、R8 规则与条件签名构建通过 CI，单文件与脱敏守卫通过。
+  - **对应验收**：`AC-13`, `AC-14`
+
+---
+
+## Milestone 收官 · 全量双视口实机扫雷与防线固化
+
+- [ ] **T17 · 全量双视口实机扫雷（5 张功能卡）+ 生产壳直连验证 + 同步更新 `Agent.md` 防线表与文档 [UI/UX 复核门禁]**
+  - **交付内容**：
+    - 在隔离端口 `4190/4191` 运行完整实机验证 `scripts/verify-interactions.mjs --suite all`（完整覆盖 5 张功能验证卡、桌面 `1440×900` 与移动 `390×844` 双视口、默认态 + hover 态截图、直连 `4190` 动态 OG 与私密 `404`、公开墙与公开合集 `q`/`tag` 检索隐私隔离、R2 双桶同步与有界缓存/CORS 复制图片、中英文检索、蓝白 `#FFFFFF` 实底浮层不透字、Continuity 连续动效与 `prefers-reduced-motion` 150ms 降级、零横向溢出与 `0` 控制台/网络报错）。
+    - 执行 `pnpm build` 后追加直连服务端 `127.0.0.1:4190` 的 `curl` 生产模式路由断言：验证 `/`、`/c/:slug`、`/m/:id`（动态 OG 与私密 `404`）、4 条私库路由 `/login`、`/library`、`/library/collections/:slug`、`/library/settings`（`HTTP 200` 且零私密数据）以及未知路径（真实 `HTTP 404`）。
+    - 对全部留存截图执行视觉终检（严查零暗色/零渐变/零框套框/零瀑布流文字卡/原图零裁切）；如发现任何 UI/UX 瑕疵，触发 **`Claude Opus 5.5 (high)` 专项精修**并复跑全量实机验证与截图目检。
+    - 运行全仓 `pnpm typecheck && pnpm test && pnpm build && pnpm check:loc`，复查公开仓库零私人路径/隐私配置泄露。
+    - 同步更新 `Agent.md` 第 6 节 `Structural Invariants & Enforcers` 防线表（更新状态、落地执行器路径及新增防线）与 `README.md`，汇总 `AC-1..AC-14` 达成表，交付 Advisor `(d)` 全局终审并等待项目所有者放行 M4 上线。
+  - **对应验收**：`AC-1..AC-14`
