@@ -1,0 +1,216 @@
+import { existsSync, mkdtempSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { MAX_UPLOAD_BYTES, PUBLIC_CACHE_CONTROL } from '@shizuku/shared';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { LocalS3MockAdapter, StorageKeyError } from '../index.js';
+
+const tempDirs: string[] = [];
+
+function removeTempTree(dirPath: string): void {
+  if (!existsSync(dirPath)) {
+    return;
+  }
+  for (const entry of readdirSync(dirPath)) {
+    const fullPath = path.join(dirPath, entry);
+    if (statSync(fullPath).isDirectory()) {
+      removeTempTree(fullPath);
+    } else {
+      unlinkSync(fullPath);
+    }
+  }
+  rmdirSync(dirPath);
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      removeTempTree(dir);
+    }
+  }
+});
+
+describe('LocalS3MockAdapter HTTP routes, HMAC signatures, 25MB abort, and CORS', () => {
+  it('supports presigned PUT/GET, rejects tampered/expired requests, and enforces private/public isolation', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-mock-s3-'));
+    tempDirs.push(rootDir);
+
+    let currentMs = 1_764_691_200_000;
+    const adapter = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'test-hmac-secret-key',
+      allowedOrigins: ['http://127.0.0.1:4191'],
+      now: () => currentMs,
+    });
+    const app = adapter.createRoutes();
+
+    const payload = Buffer.from('webp-binary-content-1234567890');
+    const putUrl = await adapter.createPresignedPutUrl({
+      bucket: 'private',
+      key: 'staging/up_01',
+      contentType: 'image/webp',
+      contentLength: payload.byteLength,
+      expiresInSeconds: 60,
+    });
+
+    // OPTIONS preflight returns 204 with full CORS headers
+    const preflightRes = await app.request(new URL(putUrl).pathname, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://127.0.0.1:4191' },
+    });
+    expect(preflightRes.status).toBe(204);
+    expect(preflightRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
+    expect(preflightRes.headers.get('access-control-allow-methods')).toContain('PUT');
+    expect(preflightRes.headers.get('access-control-allow-headers')).toContain('Content-Length');
+
+    // Tampered signature must be rejected (403)
+    const tamperedUrl = `${putUrl.slice(0, -3)}XYZ`;
+    const tamperedRes = await app.request(tamperedUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'image/webp',
+        'Content-Length': String(payload.byteLength),
+      },
+      body: payload,
+    });
+    expect(tamperedRes.status).toBe(403);
+
+    // Mismatched Content-Type must be rejected (403)
+    const wrongTypeRes = await app.request(putUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'image/png',
+        'Content-Length': String(payload.byteLength),
+      },
+      body: payload,
+    });
+    expect(wrongTypeRes.status).toBe(403);
+
+    // Valid presigned PUT succeeds and writes to private/ only
+    const putRes = await app.request(putUrl, {
+      method: 'PUT',
+      headers: {
+        Origin: 'http://127.0.0.1:4191',
+        'Content-Type': 'image/webp',
+        'Content-Length': String(payload.byteLength),
+      },
+      body: payload,
+    });
+    expect(putRes.status).toBe(200);
+    expect(putRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
+    expect(existsSync(path.join(rootDir, 'private', 'staging', 'up_01'))).toBe(true);
+    expect(existsSync(path.join(rootDir, 'public', 'staging', 'up_01'))).toBe(false);
+
+    // Unsigned private GET is rejected (403)
+    const unsignedPrivateGet = await app.request('/_mock-s3/private/staging/up_01');
+    expect(unsignedPrivateGet.status).toBe(403);
+
+    // Signed private GET succeeds with Content-Disposition attachment
+    const getUrl = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'staging/up_01',
+      expiresInSeconds: 60,
+      downloadFilename: 'my image.webp',
+    });
+    const privateGetRes = await app.request(getUrl);
+    expect(privateGetRes.status).toBe(200);
+    expect(Buffer.from(await privateGetRes.arrayBuffer())).toEqual(payload);
+    expect(privateGetRes.headers.get('content-disposition')).toContain('attachment;');
+
+    // Advancing clock beyond expiry invalidates both PUT and GET presigned URLs
+    currentMs += 61_000;
+    const expiredGetRes = await app.request(getUrl);
+    expect(expiredGetRes.status).toBe(403);
+    const expiredPutRes = await app.request(putUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'image/webp',
+        'Content-Length': String(payload.byteLength),
+      },
+      body: payload,
+    });
+    expect(expiredPutRes.status).toBe(403);
+
+    // copyPrivateToPublic publishes under public/ with bounded Cache-Control and CORS
+    await adapter.copyPrivateToPublic('staging/up_01', 'thumbs/2026/12/m1_640.webp', {
+      contentType: 'image/webp',
+    });
+    const publicGetRes = await app.request('/_mock-s3/public/thumbs/2026/12/m1_640.webp', {
+      headers: { Origin: 'http://127.0.0.1:4191' },
+    });
+    expect(publicGetRes.status).toBe(200);
+    expect(publicGetRes.headers.get('cache-control')).toBe(PUBLIC_CACHE_CONTROL);
+    expect(publicGetRes.headers.get('content-type')).toBe('image/webp');
+    expect(publicGetRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
+    expect(Buffer.from(await publicGetRes.arrayBuffer())).toEqual(payload);
+
+    // Path traversal is strictly rejected both in adapter API and HTTP route
+    await expect(adapter.headObject('public', '../private/staging/up_01')).rejects.toThrow(
+      StorageKeyError,
+    );
+    const traversalRes = await app.request('/_mock-s3/public/..%2Fprivate/staging/up_01');
+    expect([400, 404]).toContain(traversalRes.status);
+  });
+
+  it('aborts streaming uploads immediately with 413 once received bytes exceed 25MB', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-mock-stream-'));
+    tempDirs.push(rootDir);
+
+    const adapter = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'stream-abort-secret',
+    });
+    const app = adapter.createRoutes();
+
+    // Sign a valid 25MB URL, then stream 26MB without Content-Length to test real stream abort.
+    const putUrl = await adapter.createPresignedPutUrl({
+      bucket: 'private',
+      key: 'staging/oversized',
+      contentType: 'image/png',
+      contentLength: MAX_UPLOAD_BYTES,
+      expiresInSeconds: 120,
+    });
+
+    const chunkSize = 1024 * 1024;
+    const oneMbChunk = new Uint8Array(chunkSize);
+    let chunksPushed = 0;
+    let streamCancelled = false;
+
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (chunksPushed >= 30) {
+          controller.close();
+          return;
+        }
+        chunksPushed += 1;
+        controller.enqueue(oneMbChunk);
+      },
+      cancel() {
+        streamCancelled = true;
+      },
+    });
+
+    const request = new Request(putUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'image/png',
+      },
+      body: oversizedStream,
+      // Node fetch/Request requires duplex: 'half' for ReadableStream request bodies.
+      duplex: 'half',
+    } as RequestInit);
+
+    const response = await app.request(request);
+    expect(response.status).toBe(413);
+    expect(streamCancelled).toBe(true);
+    // Should abort right after crossing 25MB (26 chunks), not consume all 30 chunks.
+    expect(chunksPushed).toBeLessThan(30);
+    expect((await adapter.headObject('private', 'staging/oversized')).exists).toBe(false);
+    expect(readdirSync(path.join(rootDir, '.tmp'))).toEqual([]);
+  });
+});

@@ -1,0 +1,178 @@
+import { CopyObjectCommand, DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { MAX_UPLOAD_BYTES, PUBLIC_CACHE_CONTROL } from '@shizuku/shared';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  R2StorageAdapter,
+  StoragePayloadTooLargeError,
+  StoragePolicyError,
+  buildR2CorsPolicies,
+  validateR2CorsConfig,
+} from '../index.js';
+
+function createTestR2Client() {
+  return new S3Client({
+    region: 'auto',
+    endpoint: 'https://test-account.r2.cloudflarestorage.com',
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+    },
+  });
+}
+
+describe('R2StorageAdapter presigning, bounded public copy, and CORS contracts', () => {
+  it('signs content-length and content-type on default S3Client without auto-injected x-amz-checksum params', async () => {
+    // Use R2StorageAdapter default S3Client construction (no injected client) to verify real SDK defaults
+    const adapter = new R2StorageAdapter({
+      endpoint: 'https://test-account.r2.cloudflarestorage.com',
+      region: 'auto',
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+      privateBucket: 'shizuku-private',
+      publicBucket: 'shizuku-public',
+      publicBaseUrl: 'https://media.example.com',
+    });
+
+    const url = await adapter.createPresignedPutUrl({
+      bucket: 'private',
+      key: 'staging/01JFA_UPLOAD',
+      contentType: 'image/webp',
+      contentLength: 102_400,
+      expiresInSeconds: 900,
+    });
+
+    const parsed = new URL(url);
+    const signedHeadersRaw = parsed.searchParams.get('X-Amz-SignedHeaders') ?? '';
+    const signedHeaders = signedHeadersRaw.split(';');
+    const paramNamesLower = Array.from(parsed.searchParams.keys()).map((k) => k.toLowerCase());
+
+    expect(signedHeaders).toContain('content-length');
+    expect(signedHeaders).toContain('content-type');
+    expect(parsed.searchParams.get('X-Amz-Expires')).toBe('900');
+
+    // Guard against aws-sdk-js-v3 #6810 empty-body CRC32 checksum params breaking browser R2 uploads
+    expect(paramNamesLower.some((name) => name.startsWith('x-amz-checksum-'))).toBe(false);
+    expect(paramNamesLower).not.toContain('x-amz-sdk-checksum-algorithm');
+    expect(signedHeaders.some((header) => header.startsWith('x-amz-checksum-'))).toBe(false);
+  });
+
+  it('rejects presigned PUT requests over 25MB or with disallowed content types', async () => {
+    const adapter = new R2StorageAdapter({
+      endpoint: 'https://test-account.r2.cloudflarestorage.com',
+      region: 'auto',
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+      privateBucket: 'shizuku-private',
+      publicBucket: 'shizuku-public',
+      publicBaseUrl: 'https://media.example.com',
+      client: createTestR2Client(),
+    });
+
+    await expect(
+      adapter.createPresignedPutUrl({
+        bucket: 'private',
+        key: 'staging/too-big',
+        contentType: 'image/png',
+        contentLength: MAX_UPLOAD_BYTES + 1,
+        expiresInSeconds: 900,
+      }),
+    ).rejects.toThrow(StoragePayloadTooLargeError);
+
+    await expect(
+      adapter.createPresignedPutUrl({
+        bucket: 'private',
+        key: 'staging/svg',
+        contentType: 'image/svg+xml',
+        contentLength: 1024,
+        expiresInSeconds: 900,
+      }),
+    ).rejects.toThrow(StoragePolicyError);
+  });
+
+  it('sets MetadataDirective REPLACE and bounded Cache-Control on copyPrivateToPublic and blocks originals/', async () => {
+    const client = createTestR2Client();
+    const sentCommands: unknown[] = [];
+    vi.spyOn(client, 'send').mockImplementation((async (command: unknown) => {
+      sentCommands.push(command);
+      return {};
+    }) as never);
+
+    const adapter = new R2StorageAdapter({
+      endpoint: 'https://test-account.r2.cloudflarestorage.com',
+      region: 'auto',
+      accessKeyId: 'test-access-key-id',
+      secretAccessKey: 'test-secret-access-key',
+      privateBucket: 'shizuku-private',
+      publicBucket: 'shizuku-public',
+      publicBaseUrl: 'https://media.example.com',
+      client,
+    });
+
+    await adapter.copyPrivateToPublic(
+      'thumbs/2026/12/m1_640.webp',
+      'thumbs/2026/12/m1_640.webp',
+      { contentType: 'image/webp' },
+    );
+
+    expect(sentCommands).toHaveLength(1);
+    const cmd = sentCommands[0];
+    expect(cmd).toBeInstanceOf(CopyObjectCommand);
+    const input = (cmd as CopyObjectCommand).input;
+    expect(input.Bucket).toBe('shizuku-public');
+    expect(input.Key).toBe('thumbs/2026/12/m1_640.webp');
+    expect(input.CopySource).toBe('shizuku-private/thumbs/2026/12/m1_640.webp');
+    expect(input.MetadataDirective).toBe('REPLACE');
+    expect(input.CacheControl).toBe(PUBLIC_CACHE_CONTROL);
+    expect(input.ContentType).toBe('image/webp');
+
+    // Originals must never be copied or written into the public bucket
+    await expect(
+      adapter.copyPrivateToPublic('originals/2026/12/m1.png', 'originals/2026/12/m1.png'),
+    ).rejects.toThrow(StoragePolicyError);
+    await expect(
+      adapter.putObject('public', 'originals/2026/12/m1.png', Buffer.from('raw'), 'image/png'),
+    ).rejects.toThrow(StoragePolicyError);
+
+    // Deleting a non-existent key treats 404/NoSuchKey as idempotent success
+    vi.spyOn(client, 'send').mockRejectedValueOnce({
+      name: 'NoSuchKey',
+      $metadata: { httpStatusCode: 404 },
+    });
+    await expect(adapter.deleteObject('public', 'thumbs/2026/12/missing.webp')).resolves.toBeUndefined();
+
+    // Non-404 errors must propagate so callers can preserve public_synced = 1
+    vi.spyOn(client, 'send').mockRejectedValueOnce(new Error('R2 temporary outage'));
+    await expect(adapter.deleteObject('public', 'thumbs/2026/12/m1_640.webp')).rejects.toThrow(
+      'R2 temporary outage',
+    );
+    expect(new DeleteObjectCommand({ Bucket: 'a', Key: 'b' })).toBeInstanceOf(DeleteObjectCommand);
+  });
+
+  it('builds and validates production dual-bucket R2 CORS policies', () => {
+    const policy = buildR2CorsPolicies({
+      siteOrigins: ['https://shizuku.example.com/'],
+    });
+    expect(policy.privateBucket[0]?.AllowedOrigins).toEqual(['https://shizuku.example.com']);
+    expect(validateR2CorsConfig(policy)).toEqual({ valid: true, errors: [] });
+
+    const insecurePrivateCors = validateR2CorsConfig({
+      privateBucket: [
+        {
+          AllowedOrigins: ['*'],
+          AllowedMethods: ['PUT', 'GET', 'HEAD'],
+          AllowedHeaders: ['Content-Type'],
+        },
+      ],
+      publicBucket: [
+        {
+          AllowedOrigins: ['*'],
+          AllowedMethods: ['GET', 'HEAD', 'PUT'],
+        },
+      ],
+    });
+    expect(insecurePrivateCors.valid).toBe(false);
+    expect(insecurePrivateCors.errors.length).toBeGreaterThanOrEqual(3);
+  });
+});

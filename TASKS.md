@@ -27,7 +27,7 @@
   - **验证门禁**：SQLite 迁移（含 `uploads` 表）与检索单测全绿（1 字/2 字/3 字+ 中文、英文、标点、多词 AND、回收站隔离，以及公开检索搜私有 `note`/`ocr_text` 关键词返回 0 条的自动化隔离测试）。
   - **对应验收**：`AC-2`, `AC-7`
 
-- [ ] **T03 · 实现 R2 私有/公开双桶存储抽象（签名 `ContentLength`、有界缓存与 CORS）、本地 S3 Mock 与幂等 `syncPublicObjects`**
+- [x] **T03 · 实现 R2 私有/公开双桶存储抽象（签名 `ContentLength`、有界缓存与 CORS）、本地 S3 Mock 与幂等 `syncPublicObjects`**
   - **交付内容**：
     - 定义 `StorageAdapter` 接口，实现生产版 `R2StorageAdapter`（AWS SDK v3，预签名 PUT 显式传入 `signableHeaders: new Set(['content-length', 'content-type'])` 强制签入 `content-length <= 25MB` 与 `content-type`；`copyPrivateToPublic` 通过 `MetadataDirective: 'REPLACE'` 将公开桶对象覆写为有界缓存 **`Cache-Control: public, max-age=3600`**）与测试/实机版 `LocalS3MockAdapter`（HTTP HMAC 签名校验 `ContentLength`/`ContentType`、接收超 25MB 立即断流返回 `413`、公私双目录与完整 CORS 响应头含 `OPTIONS` 预检，支持浏览器直传与 `fetch` 复制图片）。
     - 提供生产 R2 双桶 CORS 配置说明与校验契约（私有桶支持站点源 PUT/GET/HEAD；公开桶支持 GET/HEAD 与前端 `fetch` 复制展示图）。
