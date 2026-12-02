@@ -166,7 +166,8 @@ class ShizukuApiClientTest {
         assertEquals(bytes.size.toLong(), reqPut.bodySize)
 
         val reqComplete = server.takeRequest()
-        assertEquals("POST", reqComplete.path)
+        assertEquals("POST", reqComplete.method)
+        assertEquals("/api/v1/uploads/complete", reqComplete.path)
         assertEquals("Bearer $TEST_TOKEN", reqComplete.getHeader("Authorization"))
         assertTrue(reqComplete.body.readUtf8().contains("01JUP00000000000000000001"))
     }
