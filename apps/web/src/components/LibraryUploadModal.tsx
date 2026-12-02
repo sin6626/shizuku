@@ -20,6 +20,7 @@ export interface UploadQueueEntry {
 export interface LibraryUploadModalProps {
   readonly open: boolean;
   readonly collections: readonly AdminCollectionDTO[];
+  readonly defaultCollectionId?: string;
   readonly pendingFiles: readonly File[];
   readonly onConsumePendingFiles: () => void;
   readonly onClose: () => void;
@@ -50,6 +51,7 @@ function stageLabel(stage: UploadItemStage): string {
 export function LibraryUploadModal({
   open,
   collections,
+  defaultCollectionId,
   pendingFiles,
   onConsumePendingFiles,
   onClose,
@@ -58,7 +60,9 @@ export function LibraryUploadModal({
   const reducedMotion = useReducedMotionFlag();
   const panelTransition = createPanelTransition(reducedMotion);
 
-  const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>([]);
+  const [selectedCollectionIds, setSelectedCollectionIds] = useState<string[]>(
+    defaultCollectionId ? [defaultCollectionId] : [],
+  );
   const [entries, setEntries] = useState<UploadQueueEntry[]>([]);
   const [draggingOver, setDraggingOver] = useState(false);
 
@@ -67,6 +71,14 @@ export function LibraryUploadModal({
   const seqRef = useRef(0);
   const selectedColsRef = useRef<readonly string[]>(selectedCollectionIds);
   selectedColsRef.current = selectedCollectionIds;
+
+  useEffect(() => {
+    if (open && defaultCollectionId) {
+      setSelectedCollectionIds((prev) =>
+        prev.includes(defaultCollectionId) ? prev : [...prev, defaultCollectionId],
+      );
+    }
+  }, [defaultCollectionId, open]);
 
   const enqueueFiles = useCallback(
     (files: readonly File[]) => {

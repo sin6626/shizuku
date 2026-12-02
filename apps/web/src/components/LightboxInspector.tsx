@@ -13,6 +13,7 @@ export interface LightboxInspectorProps {
   readonly collections: readonly PublicCollectionDTO[];
   readonly metaError?: string | null;
   readonly onRetryMeta?: () => void;
+  readonly showPublicCopyLink?: boolean;
   /** Reserved for T12 authenticated admin actions (visibility toggle, notes, OCR, original download). */
   readonly adminSlot?: ReactNode;
   readonly onNavigateAway?: () => void;
@@ -29,6 +30,7 @@ export function LightboxInspector({
   collections,
   metaError,
   onRetryMeta,
+  showPublicCopyLink = true,
   adminSlot,
   onNavigateAway,
 }: LightboxInspectorProps) {
@@ -128,7 +130,9 @@ export function LightboxInspector({
             disabled={copyImageState === 'copying'}
             data-testid="lightbox-copy-image-btn"
             data-copy-state={copyImageState}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium whitespace-nowrap text-[#FFFFFF] transition duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-70"
+            className={`inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium whitespace-nowrap text-[#FFFFFF] transition duration-150 hover:bg-[#1E40AF] active:scale-[0.98] disabled:opacity-70 ${
+              showPublicCopyLink ? '' : 'col-span-2 lg:col-span-1'
+            }`}
           >
             <Icon
               icon={
@@ -149,16 +153,18 @@ export function LightboxInspector({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            data-testid="lightbox-copy-link-btn"
-            data-copy-state={copyLinkState}
-            className={SECONDARY_BUTTON}
-          >
-            <Icon icon={copyLinkState === 'copied' ? Check : Link2} />
-            <span>{copyLinkState === 'copied' ? '已复制链接' : '复制公开链接'}</span>
-          </button>
+          {showPublicCopyLink && (
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              data-testid="lightbox-copy-link-btn"
+              data-copy-state={copyLinkState}
+              className={SECONDARY_BUTTON}
+            >
+              <Icon icon={copyLinkState === 'copied' ? Check : Link2} />
+              <span>{copyLinkState === 'copied' ? '已复制链接' : '复制公开链接'}</span>
+            </button>
+          )}
 
           {safeSourceUrl && (
             <a

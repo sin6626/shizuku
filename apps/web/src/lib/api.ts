@@ -2,10 +2,13 @@ import {
   AdminCollectionDTOSchema,
   AdminCollectionsResponseSchema,
   AdminMediaDetailResponseSchema,
+  AdminMediaDTOSchema,
   ApiErrorResponseSchema,
   ApiTokensListResponseSchema,
   AuthMeResponseSchema,
+  CreateApiTokenResponseSchema,
   HealthResponseSchema,
+  MediaBatchResponseSchema,
   MediaListResponseSchema,
   PublicCollectionDetailResponseSchema,
   PublicCollectionsResponseSchema,
@@ -17,13 +20,21 @@ import {
   type AdminCollectionDTO,
   type AdminCollectionsResponse,
   type AdminMediaDetailResponse,
+  type AdminMediaDTO,
   type ApiErrorCode,
   type ApiTokensListResponse,
   type AuthMeResponse,
   type CollectionCreateInput,
+  type CollectionUpdateInput,
+  type CreateApiTokenInput,
+  type CreateApiTokenResponse,
   type HealthResponse,
+  type MediaBatchRequest,
+  type MediaBatchResponse,
   type MediaListResponse,
+  type MediaOcrUpdateInput,
   type MediaType,
+  type MediaUpdateInput,
   type PublicCollectionDetailResponse,
   type PublicCollectionsResponse,
   type PublicMediaDetailResponse,
@@ -276,7 +287,7 @@ export async function apiRequest<TResponse>(
   return parsedBody as TResponse;
 }
 
-const AdminCollectionCreateResponseSchema: ResponseSchema<{
+const AdminCollectionEnvelopeSchema: ResponseSchema<{
   readonly collection: AdminCollectionDTO;
 }> = {
   safeParse(input: unknown) {
@@ -287,6 +298,48 @@ const AdminCollectionCreateResponseSchema: ResponseSchema<{
       (input as { readonly collection: unknown }).collection,
     );
     return parsed.success ? { success: true, data: { collection: parsed.data } } : { success: false };
+  },
+};
+
+const AdminMediaEnvelopeSchema: ResponseSchema<{
+  readonly media: AdminMediaDTO;
+}> = {
+  safeParse(input: unknown) {
+    if (typeof input !== 'object' || input === null || !('media' in input)) {
+      return { success: false };
+    }
+    const parsed = AdminMediaDTOSchema.safeParse((input as { readonly media: unknown }).media);
+    return parsed.success ? { success: true, data: { media: parsed.data } } : { success: false };
+  },
+};
+
+export interface DeleteMediaResponse {
+  readonly id: string;
+  readonly deleted: true;
+  readonly permanent: boolean;
+  readonly deletedAt?: number;
+}
+
+export interface DeleteCollectionResponse {
+  readonly id: string;
+  readonly deleted: true;
+}
+
+export interface RevokedApiTokenResponse {
+  readonly id: string;
+  readonly revokedAt: number;
+}
+
+const RevokedApiTokenResponseSchema: ResponseSchema<RevokedApiTokenResponse> = {
+  safeParse(input: unknown) {
+    if (typeof input !== 'object' || input === null) {
+      return { success: false };
+    }
+    const record = input as { readonly id?: unknown; readonly revokedAt?: unknown };
+    if (typeof record.id === 'string' && typeof record.revokedAt === 'number') {
+      return { success: true, data: { id: record.id, revokedAt: record.revokedAt } };
+    }
+    return { success: false };
   },
 };
 
@@ -384,6 +437,64 @@ export const apiClient = {
         signal,
       });
     },
+    updateMedia(
+      id: string,
+      input: MediaUpdateInput,
+      signal?: AbortSignal,
+    ): Promise<AdminMediaDetailResponse> {
+      return apiRequest({
+        method: 'PATCH',
+        path: `/api/v1/media/${encodeURIComponent(id)}`,
+        body: input,
+        schema: AdminMediaDetailResponseSchema,
+        signal,
+      });
+    },
+    updateMediaOcr(
+      id: string,
+      input: MediaOcrUpdateInput,
+      signal?: AbortSignal,
+    ): Promise<{ readonly media: AdminMediaDTO }> {
+      return apiRequest({
+        method: 'PATCH',
+        path: `/api/v1/media/${encodeURIComponent(id)}/ocr`,
+        body: input,
+        schema: AdminMediaEnvelopeSchema,
+        signal,
+      });
+    },
+    deleteMedia(
+      id: string,
+      options?: { readonly permanent?: boolean },
+      signal?: AbortSignal,
+    ): Promise<DeleteMediaResponse> {
+      return apiRequest({
+        method: 'DELETE',
+        path: `/api/v1/media/${encodeURIComponent(id)}`,
+        params: options?.permanent ? { permanent: true } : undefined,
+        signal,
+      });
+    },
+    restoreMedia(
+      id: string,
+      signal?: AbortSignal,
+    ): Promise<{ readonly media: AdminMediaDTO }> {
+      return apiRequest({
+        method: 'POST',
+        path: `/api/v1/media/${encodeURIComponent(id)}/restore`,
+        schema: AdminMediaEnvelopeSchema,
+        signal,
+      });
+    },
+    batchMedia(input: MediaBatchRequest, signal?: AbortSignal): Promise<MediaBatchResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/media/batch',
+        body: input,
+        schema: MediaBatchResponseSchema,
+        signal,
+      });
+    },
     collections(signal?: AbortSignal): Promise<AdminCollectionsResponse> {
       return apiRequest({
         path: '/api/v1/collections',
@@ -399,7 +510,27 @@ export const apiClient = {
         method: 'POST',
         path: '/api/v1/collections',
         body: input,
-        schema: AdminCollectionCreateResponseSchema,
+        schema: AdminCollectionEnvelopeSchema,
+        signal,
+      });
+    },
+    updateCollection(
+      id: string,
+      input: CollectionUpdateInput,
+      signal?: AbortSignal,
+    ): Promise<{ readonly collection: AdminCollectionDTO }> {
+      return apiRequest({
+        method: 'PATCH',
+        path: `/api/v1/collections/${encodeURIComponent(id)}`,
+        body: input,
+        schema: AdminCollectionEnvelopeSchema,
+        signal,
+      });
+    },
+    deleteCollection(id: string, signal?: AbortSignal): Promise<DeleteCollectionResponse> {
+      return apiRequest({
+        method: 'DELETE',
+        path: `/api/v1/collections/${encodeURIComponent(id)}`,
         signal,
       });
     },
@@ -435,6 +566,26 @@ export const apiClient = {
       return apiRequest({
         path: '/api/v1/tokens',
         schema: ApiTokensListResponseSchema,
+        signal,
+      });
+    },
+    createToken(
+      input: CreateApiTokenInput,
+      signal?: AbortSignal,
+    ): Promise<CreateApiTokenResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/tokens',
+        body: input,
+        schema: CreateApiTokenResponseSchema,
+        signal,
+      });
+    },
+    revokeToken(id: string, signal?: AbortSignal): Promise<RevokedApiTokenResponse> {
+      return apiRequest({
+        method: 'DELETE',
+        path: `/api/v1/tokens/${encodeURIComponent(id)}`,
+        schema: RevokedApiTokenResponseSchema,
         signal,
       });
     },

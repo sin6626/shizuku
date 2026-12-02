@@ -1,0 +1,743 @@
+import { writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+
+function httpRequestRaw(urlString, options = {}) {
+  const { method = 'GET', headers = {}, body } = options;
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlString);
+    const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
+    const finalHeaders = { ...headers };
+    if (payload !== undefined && !finalHeaders['content-type']) {
+      finalHeaders['content-type'] = 'application/json';
+      finalHeaders['content-length'] = String(Buffer.byteLength(payload));
+    }
+
+    const req = http.request(
+      {
+        hostname: url.hostname,
+        port: url.port,
+        path: `${url.pathname}${url.search}`,
+        method,
+        headers: finalHeaders,
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            text: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (payload !== undefined) {
+      req.write(payload);
+    }
+    req.end();
+  });
+}
+
+async function setViewport(page, { width, height, mobile }) {
+  await page.cdp('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 2,
+    mobile,
+  });
+}
+
+async function capturePng(page, absFilePath) {
+  const result = await page.cdp('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+  });
+  await writeFile(absFilePath, Buffer.from(result.data, 'base64'));
+  return absFilePath;
+}
+
+async function waitForPageSettled(page, options = {}) {
+  const { requireImages = false, selector } = options;
+  if (selector) {
+    await page.waitForSelector(selector, { state: 'visible', timeout: 10_000 });
+  }
+  await page.waitForFunction(
+    ({ mustHaveImages }) => {
+      const root = document.getElementById('root');
+      if (!root || root.childElementCount === 0) {
+        return false;
+      }
+      const imgs = Array.from(document.querySelectorAll('img'));
+      if (mustHaveImages && imgs.length === 0) {
+        return false;
+      }
+      return imgs.every((img) => img.complete && img.naturalWidth > 0);
+    },
+    { mustHaveImages: requireImages },
+    { timeout: 10_000 },
+  );
+  await page.evaluate(async () => {
+    if (document.fonts?.ready) {
+      await document.fonts.ready;
+    }
+    const animations = document.getAnimations?.() ?? [];
+    await Promise.race([
+      Promise.allSettled(animations.map((a) => a.finished)),
+      new Promise((resolve) => setTimeout(resolve, 600)),
+    ]);
+  });
+}
+
+function recordCheck(checks, name, passed, details) {
+  checks.push({ name, passed, details });
+  if (!passed) {
+    throw new Error(`Verification check failed [${name}]: ${JSON.stringify(details)}`);
+  }
+}
+
+function hasZeroErrors(diag) {
+  return (
+    diag.consoleErrors.length === 0 &&
+    diag.pageErrors.length === 0 &&
+    diag.serverErrors.length === 0 &&
+    diag.failedRequests.length === 0
+  );
+}
+
+/**
+ * T12 End-to-End Admin Lifecycle Verification:
+ * 1. Cold-entry private `/m/:id` admin fallback (no 404, hides public link when private, downloads original)
+ * 2. Admin lightbox metadata edit, OCR proofread, visibility switch -> real R2 public sync (200) & revoke (404)
+ * 3. Multi-select + solid #FFFFFF batch bar -> batch tag + batch visibility -> reload persistence
+ * 4. Private collection management (`/library/collections/:slug`) -> public toggle + link + edit + delete
+ * 5. Trash lifecycle: soft delete -> trash view -> restore -> re-trash -> confirmed permanent purge
+ * 6. Settings & API Token (`/library/settings`): create read token -> 200 read / 403 write -> reload hides plaintext -> revoke -> 401
+ */
+export async function runAdminLifecycleChecks({
+  page,
+  cfg,
+  checks,
+  screenshots,
+  collectDiagnostics,
+  uploadedMediaId,
+}) {
+  const { webUrl, apiUrl, evidenceDir, seed } = cfg;
+
+  await setViewport(page, { width: 1440, height: 900, mobile: false });
+
+  // 1. Cold-entry private `/m/:id` as authenticated admin (no 404, shows admin panel, hides misleading copy-public-link)
+  await page.events();
+  await page.goto(`${webUrl}/m/${encodeURIComponent(seed.privateMediaId)}`);
+  await waitForPageSettled(page, {
+    requireImages: true,
+    selector: '[data-testid="lightbox-admin-panel"]',
+  });
+
+  const coldPrivInspect = await page.evaluate(() => ({
+    hasAdminPanel: Boolean(document.querySelector('[data-testid="lightbox-admin-panel"]')),
+    hasPublicCopyBtn: Boolean(document.querySelector('[data-testid="lightbox-copy-link-btn"]')),
+    originalHref:
+      document.querySelector('[data-testid="admin-download-original"]')?.getAttribute('href') ?? '',
+    visibilityChecked:
+      document
+        .querySelector('[data-testid="admin-visibility-toggle"]')
+        ?.getAttribute('aria-checked') ?? '',
+    noteValue:
+      /** @type {HTMLTextAreaElement | null} */ (
+        document.querySelector('[data-testid="admin-note-input"]')
+      )?.value ?? '',
+    ocrText:
+      document.querySelector('[data-testid="admin-ocr-readonly"]')?.textContent?.trim() ?? '',
+  }));
+  const coldPrivDiag = await collectDiagnostics(page);
+
+  let origDownloadStatus = 0;
+  if (coldPrivInspect.originalHref) {
+    const targetUrl = coldPrivInspect.originalHref.startsWith('http')
+      ? coldPrivInspect.originalHref
+      : `${apiUrl}${coldPrivInspect.originalHref}`;
+    const res = await httpRequestRaw(targetUrl);
+    origDownloadStatus = res.status;
+  }
+
+  recordCheck(
+    checks,
+    't12-cold-entry-private-media-admin-fallback',
+    coldPrivInspect.hasAdminPanel &&
+      !coldPrivInspect.hasPublicCopyBtn &&
+      coldPrivInspect.visibilityChecked === 'false' &&
+      coldPrivInspect.noteValue.length > 0 &&
+      origDownloadStatus === 200 &&
+      hasZeroErrors(coldPrivDiag),
+    { ...coldPrivInspect, origDownloadStatus, ...coldPrivDiag },
+  );
+
+  // 2. Lightbox admin metadata/OCR edit + visibility toggle -> R2 public sync (200) -> revoke (404)
+  await page.events();
+  await page.fill('[data-testid="admin-title-input"]', `${seed.privateMediaTitle}-已编辑`);
+  await page.fill('[data-testid="admin-tag-input"]', 't12-edit');
+  await page.click('[data-testid="admin-tag-add-btn"]', { label: 'add tag in admin panel' });
+  await page.click('[data-testid="admin-save-meta-btn"]', { label: 'save admin metadata' });
+  await page.waitForFunction(
+    ({ expectedTitle }) =>
+      document.querySelector('[data-testid="lightbox-title"]')?.textContent?.trim() === expectedTitle,
+    { expectedTitle: `${seed.privateMediaTitle}-已编辑` },
+    { timeout: 5_000 },
+  );
+
+  // Proofread OCR text
+  await page.click('[data-testid="admin-ocr-edit-toggle"]', { label: 'open OCR editor' });
+  await page.waitForSelector('[data-testid="admin-ocr-textarea"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  await page.fill('[data-testid="admin-ocr-textarea"]', `${coldPrivInspect.ocrText} 校对确认`);
+  await page.click('[data-testid="admin-ocr-save-btn"]', { label: 'save OCR proofread' });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="admin-ocr-readonly"]')
+        ?.textContent?.includes('校对确认') ?? false,
+    {},
+    { timeout: 5_000 },
+  );
+
+  // Toggle visibility ON -> public API & public R2 asset URL must both return 200
+  await page.click('[data-testid="admin-visibility-toggle"]', { label: 'toggle private media to public' });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="admin-visibility-toggle"]')
+        ?.getAttribute('aria-checked') === 'true' &&
+      Boolean(document.querySelector('[data-testid="lightbox-copy-link-btn"]')),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(200);
+
+  const pubMediaRes = await httpRequestRaw(
+    `${apiUrl}/api/v1/public/media/${encodeURIComponent(seed.privateMediaId)}`,
+  );
+  const pubMediaBody = pubMediaRes.status === 200 ? JSON.parse(pubMediaRes.text) : null;
+  const publicDisplayUrl = pubMediaBody?.media?.displayUrl ?? '';
+  const publicDisplayRes = publicDisplayUrl
+    ? await httpRequestRaw(
+        publicDisplayUrl.startsWith('http') ? publicDisplayUrl : `${apiUrl}${publicDisplayUrl}`,
+      )
+    : { status: 0 };
+
+  const adminLightboxDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-lightbox-admin-visibility-public-r2-sync',
+    pubMediaRes.status === 200 &&
+      publicDisplayRes.status === 200 &&
+      hasZeroErrors(adminLightboxDiag),
+    {
+      pubApiStatus: pubMediaRes.status,
+      publicDisplayUrl,
+      publicDisplayStatus: publicDisplayRes.status,
+      ...adminLightboxDiag,
+    },
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-admin.png')),
+  );
+
+  // Capture mobile 390x844 admin lightbox view
+  await setViewport(page, { width: 390, height: 844, mobile: true });
+  await page.waitForTimeout(200);
+  const mobileAdminLbDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-mobile-390-lightbox-admin',
+    mobileAdminLbDiag.scrollWidth <= mobileAdminLbDiag.innerWidth &&
+      hasZeroErrors(mobileAdminLbDiag),
+    mobileAdminLbDiag,
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-admin.png')),
+  );
+
+  // Restore desktop viewport, revert visibility to private & restore original title/OCR
+  await setViewport(page, { width: 1440, height: 900, mobile: false });
+  await page.events();
+  await page.click('[data-testid="admin-visibility-toggle"]', { label: 'revert media back to private' });
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="admin-visibility-toggle"]')
+        ?.getAttribute('aria-checked') === 'false' &&
+      !document.querySelector('[data-testid="lightbox-copy-link-btn"]'),
+    {},
+    { timeout: 5_000 },
+  );
+
+  const revokedApiRes = await httpRequestRaw(
+    `${apiUrl}/api/v1/public/media/${encodeURIComponent(seed.privateMediaId)}`,
+  );
+  const revokedR2Res = publicDisplayUrl
+    ? await httpRequestRaw(
+        publicDisplayUrl.startsWith('http') ? publicDisplayUrl : `${apiUrl}${publicDisplayUrl}`,
+      )
+    : { status: 0 };
+
+  recordCheck(
+    checks,
+    't12-lightbox-admin-visibility-revoke-r2-404',
+    revokedApiRes.status === 404 && revokedR2Res.status === 404,
+    { revokedApiStatus: revokedApiRes.status, revokedR2Status: revokedR2Res.status },
+  );
+
+  // Restore original seed title & OCR so seed state stays clean
+  await page.fill('[data-testid="admin-title-input"]', seed.privateMediaTitle);
+  const removeEditTagBtn = await page.evaluate(() =>
+    Boolean(document.querySelector('[data-testid="admin-tag-remove-t12-edit"]')),
+  );
+  if (removeEditTagBtn) {
+    await page.click('[data-testid="admin-tag-remove-t12-edit"]', { label: 'remove temporary tag' });
+  }
+  await page.click('[data-testid="admin-save-meta-btn"]', { label: 'restore seed title' });
+  await page.waitForTimeout(250);
+  await page.click('[data-testid="admin-ocr-edit-toggle"]', { label: 'open OCR editor to restore' });
+  await page.fill('[data-testid="admin-ocr-textarea"]', coldPrivInspect.ocrText);
+  await page.click('[data-testid="admin-ocr-save-btn"]', { label: 'restore seed OCR' });
+  await page.waitForTimeout(250);
+
+  // 3. Multi-select 2 images in `/library` -> solid #FFFFFF batch bar -> batch tag + visibility -> reload persistence
+  await page.events();
+  await page.goto(`${webUrl}/library`);
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
+
+  const targetIds = [uploadedMediaId, seed.privateMediaId].filter(Boolean);
+  for (const id of targetIds) {
+    await page.hover(`[data-testid="library-card-${id}"]`, { label: `hover card ${id}` });
+    await page.waitForTimeout(160);
+    await page.click(`[data-testid="library-select-btn-${id}"]`, { label: `select card ${id}` });
+  }
+  await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await page.waitForTimeout(260);
+
+  const batchBarInspect = await page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="batch-selection-bar"]');
+    const countText =
+      document.querySelector('[data-testid="batch-selected-count"]')?.textContent?.trim() ?? '';
+    return {
+      bg: bar ? getComputedStyle(bar).backgroundColor : '',
+      countText,
+    };
+  });
+  recordCheck(
+    checks,
+    't12-batch-bar-solid-white-and-count',
+    batchBarInspect.bg === 'rgb(255, 255, 255)' && batchBarInspect.countText.includes('已选 2 张'),
+    batchBarInspect,
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-batch-bar.png')),
+  );
+
+  // Batch add tag `t12-batch`
+  await page.click('[data-testid="batch-tag-btn"]', { label: 'open batch tag popover' });
+  await page.waitForSelector('[data-testid="batch-tag-popover"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  await page.fill('[data-testid="batch-tag-input"]', 't12-batch');
+  await page.click('[data-testid="batch-tag-submit"]', { label: 'submit batch tags' });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="batch-selection-bar"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(250);
+
+  // Re-select both and batch set public -> reload -> assert persistence
+  for (const id of targetIds) {
+    await page.hover(`[data-testid="library-card-${id}"]`, { label: `hover card ${id} for batch public` });
+    await page.waitForTimeout(160);
+    await page.click(`[data-testid="library-select-btn-${id}"]`, { label: `re-select card ${id}` });
+  }
+  await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await page.click('[data-testid="batch-set-public-btn"]', { label: 'batch set public' });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="batch-selection-bar"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(250);
+
+  // Reload page and confirm both items persist as public and retain `t12-batch`
+  await page.goto(`${webUrl}/library`);
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
+
+  const batchPersistState = await page.evaluate(
+    async ({ ids }) => {
+      const visById = {};
+      for (const id of ids) {
+        const card = document.querySelector(`[data-testid="library-card-${id}"]`);
+        visById[id] = card?.getAttribute('data-media-visibility') ?? null;
+      }
+      const res = await fetch('/api/v1/media?tag=t12-batch');
+      const data = await res.json();
+      return {
+        visById,
+        taggedIds: (data.items ?? []).map((item) => item.id),
+      };
+    },
+    { ids: targetIds },
+  );
+  const batchDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-batch-tags-and-visibility-reload-persisted',
+    targetIds.every(
+      (id) =>
+        batchPersistState.visById[id] === 'public' && batchPersistState.taggedIds.includes(id),
+    ) && hasZeroErrors(batchDiag),
+    { ...batchPersistState, ...batchDiag },
+  );
+
+  // Revert seed private item back to private via batch action
+  await page.hover(`[data-testid="library-card-${seed.privateMediaId}"]`, {
+    label: 'hover seed private card to select',
+  });
+  await page.waitForTimeout(160);
+  await page.click(`[data-testid="library-select-btn-${seed.privateMediaId}"]`, {
+    label: 'select seed private item to revert visibility',
+  });
+  await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await page.click('[data-testid="batch-set-private-btn"]', { label: 'revert seed private item' });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="batch-selection-bar"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(200);
+
+  // 4. Create temporary collection -> manage at `/library/collections/:slug` -> toggle public -> verify link -> delete
+  await page.events();
+  await page.click('[data-testid="create-collection-trigger"]', {
+    label: 'open create collection modal',
+  });
+  await page.waitForSelector('[data-testid="create-collection-panel"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  await page.fill('[data-testid="new-collection-name-input"]', 'T12 测试合集');
+  await page.click('[data-testid="create-collection-submit"]', { label: 'submit new collection' });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="create-collection-modal"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(300);
+
+  const tempColSlug = await page.evaluate(async () => {
+    const res = await fetch('/api/v1/collections');
+    const data = await res.json();
+    const found = (data.items ?? []).find((c) => c.name === 'T12 测试合集');
+    return found?.slug ?? '';
+  });
+  recordCheck(checks, 't12-create-temp-collection', tempColSlug.length > 0, { tempColSlug });
+
+  await page.goto(`${webUrl}/library/collections/${encodeURIComponent(tempColSlug)}`);
+  await waitForPageSettled(page, {
+    requireImages: false,
+    selector: '[data-testid="collection-manage-bar"]',
+  });
+
+  // Toggle collection public -> verify public API returns 200 & copy-link button appears
+  await page.click('[data-testid="collection-visibility-toggle"]', {
+    label: 'toggle collection visibility to public',
+  });
+  await page.waitForSelector('[data-testid="collection-copy-public-link"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await page.waitForTimeout(240);
+  const pubColApi200 = await httpRequestRaw(
+    `${apiUrl}/api/v1/public/collections/${encodeURIComponent(tempColSlug)}`,
+  );
+  const colPageDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-collection-detail-public-toggle-and-link',
+    pubColApi200.status === 200 && hasZeroErrors(colPageDiag),
+    { tempColSlug, pubColApiStatus: pubColApi200.status, ...colPageDiag },
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-collection.png')),
+  );
+
+  // Toggle back to private -> verify public API returns 404
+  await page.click('[data-testid="collection-visibility-toggle"]', {
+    label: 'toggle collection visibility back to private',
+  });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="collection-copy-public-link"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  const pubColApi404 = await httpRequestRaw(
+    `${apiUrl}/api/v1/public/collections/${encodeURIComponent(tempColSlug)}`,
+  );
+  recordCheck(checks, 't12-collection-detail-private-revoke-404', pubColApi404.status === 404, {
+    status: pubColApi404.status,
+  });
+
+  // Delete temp collection with confirmation -> navigates back to `/library`
+  await page.click('[data-testid="collection-delete-btn"]', { label: 'request delete collection' });
+  await page.waitForSelector('[data-testid="confirm-dialog-panel"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  await page.click('[data-testid="confirm-dialog-confirm"]', { label: 'confirm delete collection' });
+  await page.waitForSelector('[data-testid="library-page"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
+
+  // 5. Trash lifecycle on the uploaded test image: soft delete -> trash view -> restore -> re-trash -> purge
+  if (uploadedMediaId) {
+    await page.events();
+    await page.hover(`[data-testid="library-card-${uploadedMediaId}"]`, {
+      label: 'hover uploaded test card for soft delete',
+    });
+    await page.waitForTimeout(160);
+    await page.click(`[data-testid="library-select-btn-${uploadedMediaId}"]`, {
+      label: 'select uploaded test image for soft delete',
+    });
+    await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+      state: 'visible',
+      timeout: 5_000,
+    });
+    await page.click('[data-testid="batch-trash-btn"]', { label: 'move uploaded image to trash' });
+    await page.waitForFunction(
+      ({ id }) => !document.querySelector(`[data-testid="library-card-${id}"]`),
+      { id: uploadedMediaId },
+      { timeout: 5_000 },
+    );
+
+    // Navigate to trash view
+    await page.goto(`${webUrl}/library?view=trash`);
+    await waitForPageSettled(page, {
+      requireImages: true,
+      selector: `[data-testid="trash-restore-btn-${uploadedMediaId}"]`,
+    });
+    const trashViewDiag = await collectDiagnostics(page);
+    recordCheck(
+      checks,
+      't12-trash-view-displays-soft-deleted-item',
+      hasZeroErrors(trashViewDiag),
+      { uploadedMediaId, ...trashViewDiag },
+    );
+    screenshots.push(
+      await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-trash.png')),
+    );
+
+    // Restore item
+    await page.click(`[data-testid="trash-restore-btn-${uploadedMediaId}"]`, {
+      label: 'restore uploaded image from trash',
+    });
+    await page.waitForFunction(
+      ({ id }) => !document.querySelector(`[data-testid="library-card-${id}"]`),
+      { id: uploadedMediaId },
+      { timeout: 5_000 },
+    );
+
+    // Confirm restored back in main library, then re-trash & permanently purge
+    await page.goto(`${webUrl}/library`);
+    await waitForPageSettled(page, {
+      requireImages: true,
+      selector: `[data-testid="library-card-${uploadedMediaId}"]`,
+    });
+    await page.hover(`[data-testid="library-card-${uploadedMediaId}"]`, {
+      label: 'hover restored test card for re-trash',
+    });
+    await page.waitForTimeout(160);
+    await page.click(`[data-testid="library-select-btn-${uploadedMediaId}"]`, {
+      label: 're-select restored image to trash before purge',
+    });
+    await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+      state: 'visible',
+      timeout: 5_000,
+    });
+    await page.click('[data-testid="batch-trash-btn"]', { label: 're-trash uploaded image' });
+    await page.waitForFunction(
+      ({ id }) => !document.querySelector(`[data-testid="library-card-${id}"]`),
+      { id: uploadedMediaId },
+      { timeout: 5_000 },
+    );
+
+    await page.goto(`${webUrl}/library?view=trash`);
+    await waitForPageSettled(page, {
+      requireImages: true,
+      selector: `[data-testid="trash-purge-btn-${uploadedMediaId}"]`,
+    });
+    await page.click(`[data-testid="trash-purge-btn-${uploadedMediaId}"]`, {
+      label: 'open purge confirm dialog',
+    });
+    await page.waitForSelector('[data-testid="confirm-dialog-panel"]', {
+      state: 'visible',
+      timeout: 3_000,
+    });
+    await page.click('[data-testid="confirm-dialog-confirm"]', {
+      label: 'confirm permanent purge',
+    });
+    await page.waitForFunction(
+      ({ id }) => !document.querySelector(`[data-testid="library-card-${id}"]`),
+      { id: uploadedMediaId },
+      { timeout: 5_000 },
+    );
+    const purgeDiag = await collectDiagnostics(page);
+    recordCheck(
+      checks,
+      't12-trash-restore-and-permanent-purge-lifecycle',
+      hasZeroErrors(purgeDiag),
+      { uploadedMediaId, ...purgeDiag },
+    );
+  }
+
+  // 6. Settings & API Token lifecycle (`/library/settings`)
+  await page.events();
+  await page.goto(`${webUrl}/library/settings`);
+  await waitForPageSettled(page, {
+    requireImages: false,
+    selector: '[data-testid="create-token-form"]',
+  });
+
+  await page.fill('[data-testid="token-name-input"]', 'T12 只读验证 Token');
+  await page.click('[data-testid="create-token-submit"]', { label: 'create read-only API token' });
+  await page.waitForSelector('[data-testid="created-token-banner"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
+
+  const createdTokenState = await page.evaluate(() => {
+    const plain =
+      document.querySelector('[data-testid="created-token-plain"]')?.textContent?.trim() ?? '';
+    const row = document.querySelector('[data-testid^="token-row-"]');
+    const rowTestId = row?.getAttribute('data-testid') ?? '';
+    const tokenId = rowTestId.replace('token-row-', '');
+    const banner = document.querySelector('[data-testid="created-token-banner"]');
+    return {
+      plain,
+      tokenId,
+      bannerBg: banner ? getComputedStyle(banner).backgroundColor : '',
+    };
+  });
+  const settingsDesktopDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-settings-create-read-token-and-once-plaintext',
+    createdTokenState.plain.length >= 16 &&
+      createdTokenState.tokenId.length > 0 &&
+      // Opaque surface (pale cobalt #F6F8FD = 4% accent over white), never translucent
+      /^rgb\(\d+, \d+, \d+\)$/.test(createdTokenState.bannerBg) &&
+      settingsDesktopDiag.scrollWidth <= settingsDesktopDiag.innerWidth &&
+      hasZeroErrors(settingsDesktopDiag),
+    {
+      tokenId: createdTokenState.tokenId,
+      plainLength: createdTokenState.plain.length,
+      bannerBg: createdTokenState.bannerBg,
+      ...settingsDesktopDiag,
+    },
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-settings.png')),
+  );
+
+  // Mobile 390x844 settings view
+  await setViewport(page, { width: 390, height: 844, mobile: true });
+  await page.waitForTimeout(200);
+  const settingsMobileDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-mobile-390-library-settings',
+    settingsMobileDiag.scrollWidth <= settingsMobileDiag.innerWidth &&
+      hasZeroErrors(settingsMobileDiag),
+    settingsMobileDiag,
+  );
+  screenshots.push(
+    await capturePng(page, path.join(evidenceDir, 'mobile-390-library-settings.png')),
+  );
+  await setViewport(page, { width: 1440, height: 900, mobile: false });
+
+  // Verify real Bearer Token scope enforcement against 4190: read=200, write=403
+  const bearerHeaders = { authorization: `Bearer ${createdTokenState.plain}` };
+  const tokenRead200 = await httpRequestRaw(`${apiUrl}/api/v1/media`, {
+    method: 'GET',
+    headers: bearerHeaders,
+  });
+  const tokenWrite403 = await httpRequestRaw(`${apiUrl}/api/v1/collections`, {
+    method: 'POST',
+    headers: bearerHeaders,
+    body: { name: 'Should Be Forbidden' },
+  });
+  recordCheck(
+    checks,
+    't12-api-token-read-200-and-write-403',
+    tokenRead200.status === 200 && tokenWrite403.status === 403,
+    { readStatus: tokenRead200.status, writeStatus: tokenWrite403.status },
+  );
+
+  // Reload `/library/settings` -> plaintext banner must NOT persist
+  await page.goto(`${webUrl}/library/settings`);
+  await waitForPageSettled(page, {
+    requireImages: false,
+    selector: `[data-testid="token-row-${createdTokenState.tokenId}"]`,
+  });
+  const afterReloadHasPlaintext = await page.evaluate(() =>
+    Boolean(document.querySelector('[data-testid="created-token-banner"]')),
+  );
+  recordCheck(
+    checks,
+    't12-api-token-plaintext-not-replayed-after-reload',
+    !afterReloadHasPlaintext,
+    { afterReloadHasPlaintext },
+  );
+
+  // Revoke token via UI confirmation -> immediate 401 on subsequent API call
+  await page.click(`[data-testid="revoke-token-btn-${createdTokenState.tokenId}"]`, {
+    label: 'open revoke token confirm dialog',
+  });
+  await page.waitForSelector('[data-testid="confirm-dialog-panel"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  await page.click('[data-testid="confirm-dialog-confirm"]', { label: 'confirm revoke token' });
+  await page.waitForFunction(
+    ({ id }) =>
+      document
+        .querySelector(`[data-testid="token-row-${id}"]`)
+        ?.getAttribute('data-token-status') === 'revoked',
+    { id: createdTokenState.tokenId },
+    { timeout: 5_000 },
+  );
+
+  const tokenAfterRevoke401 = await httpRequestRaw(`${apiUrl}/api/v1/media`, {
+    method: 'GET',
+    headers: bearerHeaders,
+  });
+  const revokeDiag = await collectDiagnostics(page);
+  recordCheck(
+    checks,
+    't12-api-token-revoke-immediate-401',
+    tokenAfterRevoke401.status === 401 && hasZeroErrors(revokeDiag),
+    { statusAfterRevoke: tokenAfterRevoke401.status, ...revokeDiag },
+  );
+}

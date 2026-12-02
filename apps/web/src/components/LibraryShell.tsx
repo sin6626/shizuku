@@ -449,7 +449,8 @@ export function LibraryShell({
       <nav
         aria-label="移动端私库导航"
         data-testid="library-mobile-bottom-pill"
-        className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[rgba(24,24,24,0.08)] bg-[#FFFFFF] p-2 shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:hidden"
+        data-mobile-nav=""
+        className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max -translate-x-1/2 transition-[opacity,visibility] duration-200 items-center gap-1 whitespace-nowrap rounded-full border border-[rgba(24,24,24,0.08)] bg-[#FFFFFF] p-2 shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:hidden"
       >
         <Link
           to="/library"

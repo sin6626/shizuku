@@ -38,6 +38,8 @@ export interface MediaLightboxProps {
   readonly onClose?: () => void;
   readonly metaError?: string | null;
   readonly onRetryMeta?: () => void;
+  readonly showPublicCopyLink?: boolean;
+  readonly backTo?: string;
   /** Reserved for T12 authenticated admin actions inside the 340px inspector. */
   readonly adminSlot?: ReactNode;
 }
@@ -95,6 +97,8 @@ export function MediaLightbox({
   onClose,
   metaError,
   onRetryMeta,
+  showPublicCopyLink = true,
+  backTo = '/',
   adminSlot,
 }: MediaLightboxProps) {
   const isModal = mode === 'modal';
@@ -411,6 +415,17 @@ export function MediaLightbox({
         return;
       }
 
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
       if (event.key === 'ArrowLeft' && hasPrev && onSelectIndex) {
         event.preventDefault();
         onSelectIndex(activeIndex - 1);
@@ -670,7 +685,7 @@ export function MediaLightbox({
             </button>
           ) : (
             <Link
-              to="/"
+              to={backTo}
               data-testid="lightbox-back-btn"
               className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96]"
             >
@@ -811,6 +826,7 @@ export function MediaLightbox({
           collections={collections}
           metaError={metaError}
           onRetryMeta={onRetryMeta}
+          showPublicCopyLink={showPublicCopyLink}
           adminSlot={adminSlot}
           onNavigateAway={() => setHiddenMediaId(null)}
         />

@@ -1,8 +1,10 @@
 import type { AdminCollectionDTO, AdminMediaDTO, PublicMediaDTO, TagSummary } from '@shizuku/shared';
 import { Upload, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
+import { BatchSelectionBar } from '../components/BatchSelectionBar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
@@ -11,7 +13,9 @@ import { LibraryMasonryTile } from '../components/LibraryMasonryTile';
 import { LibraryShell, type LibraryVisibilityFilter } from '../components/LibraryShell';
 import { LibraryUploadModal } from '../components/LibraryUploadModal';
 import { MasonryGrid } from '../components/MasonryGrid';
+import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { subscribeLibraryMutated } from '../lib/library-events';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import { extractClipboardImageFiles } from '../lib/upload';
 import { useAdminGate } from './useAdminGate';
@@ -60,6 +64,7 @@ export function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = searchParams.get('view') ?? 'all';
   const urlQuery = searchParams.get('q') ?? '';
+  const isTrashView = view === 'trash';
 
   const [visibilityFilter, setVisibilityFilter] = useState<LibraryVisibilityFilter>('all');
   const [searchInput, setSearchInput] = useState(urlQuery);
@@ -86,9 +91,59 @@ export function LibraryPage() {
   const [createColOpen, setCreateColOpen] = useState(false);
   const [pageDragActive, setPageDragActive] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [purgeTarget, setPurgeTarget] = useState<AdminMediaDTO | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
+
   const dragDepthRef = useRef(0);
+  const selectionAnchorRef = useRef<string | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
+
+  // Clear selection when switching top-level views
+  useEffect(() => {
+    setSelectedIds([]);
+    selectionAnchorRef.current = null;
+  }, [view]);
+
+  // Prune vanished IDs after reloads
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.length === 0) {
+        return prev;
+      }
+      const present = new Set(items.map((item) => item.id));
+      const next = prev.filter((id) => present.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [items]);
+
+  // React to mutations performed inside the modal lightbox
+  useEffect(() => {
+    return subscribeLibraryMutated(() => {
+      setMediaReloadTick((prev) => prev + 1);
+      setMetaReloadTick((prev) => prev + 1);
+    });
+  }, []);
+
+  // Escape exits selection mode when no modal dialog is open
+  useEffect(() => {
+    if (selectedIds.length === 0 || uploadOpen || createColOpen || purgeTarget !== null) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setSelectedIds([]);
+        selectionAnchorRef.current = null;
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [createColOpen, purgeTarget, selectedIds.length, uploadOpen]);
 
   // Sync URL query param -> local search input when navigating
   useEffect(() => {
@@ -207,7 +262,7 @@ export function LibraryPage() {
           mediaType: filter.mediaType,
           unorganized: view === 'unorganized' ? true : undefined,
           visibility: resolvedVisibility,
-          trash: view === 'trash' ? 'only' : 'exclude',
+          trash: isTrashView ? 'only' : 'exclude',
           limit: PAGE_LIMIT,
         },
         controller.signal,
@@ -242,6 +297,7 @@ export function LibraryPage() {
   }, [
     gate.status,
     view,
+    isTrashView,
     visibilityFilter,
     debouncedQuery,
     filter.collectionSlug,
@@ -277,7 +333,7 @@ export function LibraryPage() {
           mediaType: filter.mediaType,
           unorganized: view === 'unorganized' ? true : undefined,
           visibility: resolvedVisibility,
-          trash: view === 'trash' ? 'only' : 'exclude',
+          trash: isTrashView ? 'only' : 'exclude',
           cursor: nextCursor,
           limit: PAGE_LIMIT,
         },
@@ -304,6 +360,7 @@ export function LibraryPage() {
     filter.collectionSlug,
     filter.mediaType,
     filter.tag,
+    isTrashView,
     loadingMore,
     nextCursor,
     view,
@@ -346,7 +403,62 @@ export function LibraryPage() {
     [items, location, navigate],
   );
 
+  const handleToggleSelect = useCallback(
+    (targetItem: AdminMediaDTO, shiftKey: boolean) => {
+      if (shiftKey && selectionAnchorRef.current) {
+        const range = computeShiftSelectionRange(orderedIds, selectionAnchorRef.current, targetItem.id);
+        setSelectedIds((prev) => Array.from(new Set([...prev, ...range])));
+        selectionAnchorRef.current = targetItem.id;
+        return;
+      }
+      setSelectedIds((prev) => {
+        if (prev.includes(targetItem.id)) {
+          return prev.filter((id) => id !== targetItem.id);
+        }
+        return [...prev, targetItem.id];
+      });
+      selectionAnchorRef.current = targetItem.id;
+    },
+    [orderedIds],
+  );
+
+  const handleRestoreItem = useCallback(async (item: AdminMediaDTO) => {
+    setActionError(null);
+    try {
+      await apiClient.library.restoreMedia(item.id);
+      setMediaReloadTick((prev) => prev + 1);
+      setMetaReloadTick((prev) => prev + 1);
+    } catch (err: unknown) {
+      setActionError(formatApiErrorMessage(err, '恢复图片失败，请重试'));
+    }
+  }, []);
+
+  const handleConfirmPurgeItem = useCallback(async () => {
+    if (!purgeTarget || purgeBusy) {
+      return;
+    }
+    setPurgeBusy(true);
+    setPurgeError(null);
+    try {
+      await apiClient.library.deleteMedia(purgeTarget.id, { permanent: true });
+      setPurgeTarget(null);
+      setMediaReloadTick((prev) => prev + 1);
+      setMetaReloadTick((prev) => prev + 1);
+    } catch (err: unknown) {
+      setPurgeError(formatApiErrorMessage(err, '彻底删除失败，请重试'));
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [purgeBusy, purgeTarget]);
+
   const handleUploadSucceeded = useCallback(() => {
+    setMediaReloadTick((prev) => prev + 1);
+    setMetaReloadTick((prev) => prev + 1);
+  }, []);
+
+  const handleBatchCompleted = useCallback(() => {
+    setSelectedIds([]);
+    selectionAnchorRef.current = null;
     setMediaReloadTick((prev) => prev + 1);
     setMetaReloadTick((prev) => prev + 1);
   }, []);
@@ -392,10 +504,12 @@ export function LibraryPage() {
   const selectedCollection = filter.collectionSlug
     ? collections.find((c) => c.slug === filter.collectionSlug)
     : undefined;
+  const selectionMode = selectedIds.length > 0;
 
   return (
     <div
       data-testid="library-page"
+      data-view={activeNav}
       onDragEnter={(event) => {
         if (event.dataTransfer.types.includes('Files')) {
           dragDepthRef.current += 1;
@@ -491,17 +605,30 @@ export function LibraryPage() {
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <>
+          <div className={selectionMode ? 'pb-24' : undefined}>
             <MasonryGrid
               items={items}
               maxColumns={4}
-              ariaLabel="私人图库"
+              ariaLabel={isTrashView ? '回收站图片' : '私人图库'}
               testId="library-masonry"
               renderItem={(item) => (
                 <LibraryMasonryTile
                   item={item}
                   onOpenLightbox={handleOpenLightbox}
                   onActionError={setActionError}
+                  selected={selectedSet.has(item.id)}
+                  selectionMode={selectionMode}
+                  isTrashView={isTrashView}
+                  onToggleSelect={handleToggleSelect}
+                  onRestoreItem={isTrashView ? (target) => void handleRestoreItem(target) : undefined}
+                  onRequestPurgeItem={
+                    isTrashView
+                      ? (target) => {
+                          setPurgeError(null);
+                          setPurgeTarget(target);
+                        }
+                      : undefined
+                  }
                 />
               )}
             />
@@ -524,18 +651,34 @@ export function LibraryPage() {
                 </button>
               </div>
             )}
-          </>
+          </div>
         ) : !loading ? (
           <div
             data-testid="library-empty-state"
             className="flex min-h-[48vh] flex-col items-center justify-center gap-4 text-center"
           >
             <p className="text-[14px] text-[#6A6A6A]">
-              {debouncedQuery || hasActiveFilterChips ? '未找到匹配图片' : '当前视图暂无图片'}
+              {isTrashView
+                ? '回收站为空'
+                : debouncedQuery || hasActiveFilterChips
+                  ? '未找到匹配图片'
+                  : '当前视图暂无图片'}
             </p>
           </div>
         ) : null}
       </LibraryShell>
+
+      <BatchSelectionBar
+        selectedIds={selectedIds}
+        collections={collections}
+        isTrashView={isTrashView}
+        onClearSelection={() => {
+          setSelectedIds([]);
+          selectionAnchorRef.current = null;
+        }}
+        onBatchCompleted={handleBatchCompleted}
+        onError={setActionError}
+      />
 
       {/* Full-viewport drag-drop affordance */}
       {pageDragActive && !uploadOpen && (
@@ -563,6 +706,18 @@ export function LibraryPage() {
         open={createColOpen}
         onClose={() => setCreateColOpen(false)}
         onCreated={() => setMetaReloadTick((prev) => prev + 1)}
+      />
+
+      <ConfirmDialog
+        open={purgeTarget !== null}
+        title="彻底删除这张图片？"
+        description="彻底删除后将同步清理云端原图与缩略图文件，此操作无法恢复。"
+        confirmLabel="彻底删除"
+        tone="danger"
+        busy={purgeBusy}
+        errorMessage={purgeError}
+        onConfirm={() => void handleConfirmPurgeItem()}
+        onCancel={() => setPurgeTarget(null)}
       />
     </div>
   );

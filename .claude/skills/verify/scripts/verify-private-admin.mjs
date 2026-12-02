@@ -3,6 +3,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 
+import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
+
 function httpGetRaw(urlString) {
   return new Promise((resolve, reject) => {
     const req = http.get(urlString, (res) => {
@@ -624,9 +626,12 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   await page.evaluate(() => window.scrollTo(0, 0));
 
   // 6. Real upload flow: new PNG upload -> repeat same file triggers deduplicated -> HEIC friendly hint
-  const countBeforeUpload = await page.evaluate(
-    () => document.querySelectorAll('[data-testid^="library-card-"]').length,
+  const idsBeforeUpload = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-testid^="library-card-"]')).map((el) =>
+      (el.getAttribute('data-testid') ?? '').replace('library-card-', ''),
+    ),
   );
+  const countBeforeUpload = idsBeforeUpload.length;
   const testPngPath = path.join(verifyDir, 'verify-upload-drop.png');
   const testHeicPath = path.join(verifyDir, 'verify-iphone-photo.heic');
   await writeFile(testPngPath, buildTestPngBuffer(320, 240, 0xee, 0xf2, 0xfa));
@@ -715,6 +720,17 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-upload-modal.png')),
   );
 
+  const uploadedMediaId = await page.evaluate(
+    ({ prevIds }) => {
+      const prevSet = new Set(prevIds);
+      const ids = Array.from(document.querySelectorAll('[data-testid^="library-card-"]')).map(
+        (el) => (el.getAttribute('data-testid') ?? '').replace('library-card-', ''),
+      );
+      return ids.find((id) => id && !prevSet.has(id)) ?? '';
+    },
+    { prevIds: idsBeforeUpload },
+  );
+
   await page.press('body', 'Escape');
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="upload-modal"]'),
@@ -785,6 +801,16 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   );
   recordCheck(checks, 'private-mobile-390-drawer-solid-and-esc', drawerBg === 'rgb(255, 255, 255)', {
     drawerBg,
+  });
+
+  // 7. T12 Full Admin Lifecycle (lightbox admin edit + R2 sync/revoke, batch ops, collection mgmt, trash, API tokens)
+  await runAdminLifecycleChecks({
+    page,
+    cfg,
+    checks,
+    screenshots,
+    collectDiagnostics,
+    uploadedMediaId,
   });
 
   // Cleanly log out at the end of the private suite

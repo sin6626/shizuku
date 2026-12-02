@@ -194,6 +194,13 @@
   transition-duration: 80ms;
 }
 
+/* While the batch bar is up it owns the bottom edge: the phone nav pill steps aside instead of stacking */
+body:has([data-batch-bar]) [data-mobile-nav] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shizuku-tile-action {
     transform: none;

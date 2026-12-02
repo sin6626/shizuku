@@ -47,6 +47,7 @@ const pathMod = await import('node:path');
 const cfg = globalThis.__SHIZUKU_VERIFY_CONFIG;
 const { runPublicWallSuite } = await import(cfg.publicWallModuleUrl);
 const { runPrivateAdminSuite } = await import(cfg.privateAdminModuleUrl);
+const { runOverlaysSuite } = await import(cfg.overlaysModuleUrl);
 
 const checks = [];
 const screenshots = [];
@@ -73,11 +74,14 @@ try {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'private') {
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'overlays') {
+    await runOverlaysSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'all') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
+    await runOverlaysSuite({ page, cfg, checks, screenshots });
   } else {
-    throw new Error('Suite "' + cfg.suite + '" is scheduled for T12 and not yet implemented');
+    throw new Error('Unknown suite: ' + cfg.suite);
   }
   if (checks.length === 0) {
     throw new Error('No verification checks executed');
@@ -149,6 +153,7 @@ async function main() {
     profileName: opts.profileName,
     publicWallModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-public-wall.mjs')).href,
     privateAdminModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-private-admin.mjs')).href,
+    overlaysModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-overlays.mjs')).href,
     seed: {
       adminPassword: seedData.adminPassword,
       publicMediaIds: seedData.publicMediaIds,
