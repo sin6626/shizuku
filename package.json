@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
     "build": "pnpm -r --if-present build",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm --filter @shizuku/shared build && pnpm -r --if-present typecheck",
+    "test": "pnpm --filter @shizuku/shared build && pnpm -r --if-present test",
     "check:loc": "node scripts/check-file-lines.mjs"
   },
   "devDependencies": {

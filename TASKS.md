@@ -17,7 +17,7 @@
   - **验证门禁**：在 Node 24 + pnpm 12 下 `pnpm install` 退出码 `0` 且 `pnpm ignored-builds` 为空，`pnpm typecheck && pnpm test && pnpm check:loc` 全绿。
   - **对应验收**：`AC-2`, `AC-14`
 
-- [ ] **T02 · 搭建 `apps/server` SQLite WAL + Drizzle Schema、FTS5 trigram 与公私隔离中英文检索引擎**
+- [x] **T02 · 搭建 `apps/server` SQLite WAL + Drizzle Schema、FTS5 trigram 与公私隔离中英文检索引擎**
   - **交付内容**：
     - 初始化 `apps/server` 工程，使用 `better-sqlite3 ^12.0.0`（支持 Node 24 ABI 137）建立数据库连接层（开启 `WAL`、`foreign_keys = ON`、`busy_timeout = 5000`、`cache_size = -16000`）。
     - 定义 Drizzle 表结构与幂等迁移：`media`（含 V2 `media_type`/`duration_ms`/`poster_key`/`ingest_source` 预留字段）、`collections`、`collection_media`、`tags`、`media_tags`、`api_tokens`、`sessions`、`uploads`（`id`, `sha256`, `size_bytes`, `mime_type`, `meta_json`, `created_at`, `expires_at` 及索引 `idx_uploads_expires`）及 `media_fts`（`tokenize='trigram'`）。

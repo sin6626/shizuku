@@ -49,7 +49,7 @@ jobs:
             const rawModules = fs.readFileSync("node_modules/.modules.yaml", "utf8");
             try {
               const parsed = JSON.parse(rawModules);
-              const ignored = parsed.ignoredBuiltDependencies ?? [];
+              const ignored = parsed.ignoredBuilds ?? parsed.ignoredBuiltDependencies ?? [];
               const pending = parsed.pendingBuilds ?? [];
               if (ignored.length > 0 || pending.length > 0) {
                 console.error("Blocked or pending native builds:", { ignored, pending });
