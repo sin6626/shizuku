@@ -47,3 +47,72 @@
 - **渲染与曲线**：只动 `transform` 与 `opacity`（不动画布局属性）；展开面板严格**纯白实底不透字**；主曲线统一 **`cubic-bezier(.32, .72, 0, 1)`**（手机全屏 `450–700ms` / 菜单 `350–500ms` / 胶囊 `400–450ms`，桌面取 **2/3 时长**，菜单子项错峰 `25ms`）。
 - **手势与打断**：拖拽跟手 `1:1`（下拉卡片缩至 `0.82`），中途新操作立刻从当前帧接管、绝不锁输入；窗口缩放与断点切换不做过渡动画。
 - **无障碍**：开启 Reduce Motion 时去掉位移与缩放，仅留 **`150ms` 纯淡入淡出**；打开/关闭浮层与灯箱准确迁移并归还焦点，首尾帧零像素跳动。
+
+---
+
+## 第三部分 · 已锁定设计系统定稿（Step 1–4 基准）
+
+### 1. 视觉方向（Light-only · 纯白克莱因蓝画册）
+- 暂不做深色主题，Web 端与 Android 端统一走 **纯白克莱因蓝画册（Gallery White & Cobalt）**。
+- 品牌图标采用 **方案 M（叠影相片一雫）**（`assets/icon/icon-light.svg` / `android-foreground.svg` / `android-background.svg`）。
+
+### 2. 精确设计令牌（CSS Custom Properties / Compose Theme 唯一真源）
+```css
+:root {
+  /* Surfaces (90% neutral white & light gray, zero gradients) */
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f5f5f7;
+  --color-surface-panel: #ffffff;
+  --color-fill: rgba(24, 24, 24, 0.05);
+  --color-fill-hover: rgba(24, 24, 24, 0.09);
+  --color-separator: rgba(24, 24, 24, 0.08);
+
+  /* Text */
+  --color-text: #181818;
+  --color-text-secondary: #6a6a6a;
+
+  /* Accent (10% Cobalt Blue, 6.7:1 contrast on #FFFFFF) */
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e40af;
+  --color-accent-soft: rgba(29, 78, 216, 0.08);
+  --color-accent-border: rgba(29, 78, 216, 0.24);
+  --color-on-accent: #ffffff;
+
+  /* Semantic */
+  --color-danger: #dc2626;
+  --color-success: #15803d;
+
+  /* Typography */
+  --font-body: "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing (4px grid) & Radii (8px–40px ladder) */
+  --gallery-gap: 16px;
+  --gallery-gap-mobile: 12px;
+  --radius-control: 8px;
+  --radius-tile: 12px;
+  --radius-panel: 16px;
+  --radius-dialog: 24px;
+  --radius-pill: 999px;
+
+  /* Elevation & Continuity Motion */
+  --shadow-floating: 0 4px 16px rgba(24, 24, 24, 0.06);
+  --motion-curve: cubic-bezier(0.32, 0.72, 0, 1);
+}
+```
+
+### 3. 页面骨架（已锁定推荐布局）
+- **公开图墙（`/` 与 `/c/:slug`，桌面端）**：`64px` 净白极简顶栏（左图标 + `Shizuku`、中流动合集胶囊切换、右搜索图标 +「进入私库」入口）+ **全幅 4 列纯图片瀑布流**（超宽屏上限 5 列，平板 3 列，移动 2 列）。
+  - **绝对禁止在瀑布流内插入文字介绍卡**；每张图按真实原图宽高比排布、严禁强行裁切头部；纯白底图加极轻 `inset 0 0 0 1px rgba(24,24,24,0.08)` 发丝线区分画布。
+- **私人收图库（`/library`，桌面端）**：左侧 `232px` `#F5F5F7` 轻量无框侧栏（品牌标、`+ 上传图片` 主按钮、图库视图「全部收藏 / 未整理 / 已公开」、合集列表、底部「查看公开图墙」）+ 右侧 `#FFFFFF` 主画布（`64px` 顶栏：`⌘K` 全文/OCR 搜索框 +「全部 / 仅私密 / 已公开」流动胶囊 + 账号/Token 入口；下方 4 列瀑布流；已公开图片左上角纯白蓝点药丸「已公开」，右上角操作按钮默认隐藏、Hover/Focus 浮出；支持拖拽/粘贴上传与底部纯白浮动多选操作条）。
+- **灯箱与详情抽屉（`/m/:id`）**：列表项点击后走 Continuity FLIP 展开；左侧 `#F5F5F7` 呼吸舞台完整呈现原图（左上角纯白药丸返回、右上角计数与 `Esc` 提示）；右侧 `340px` `#FFFFFF` 实底信息栏（标题、分辨率/格式/大小、复制图片/公开链接、私库模式下展示「公开展出」开关 + 合集标签 + 私人备注 + 端侧 OCR 索引 + 原图签名下载/删除；公开访客模式下严禁出现备注、OCR 与原图下载）。
+- **私库登录（`/login`）**：极简纯白居中登录表单（图标 + `Shizuku` + 管理口令输入 + 深钴蓝「进入私人图库」按钮 +「返回公开图墙」文字链），零广告与废话。
+- **Android 端（Jetpack Compose + Material 3 浅色蓝白主题）**：
+  - 主图库：顶部极简 `Shizuku` + 搜索图标，中间 2 列无裁切原比例瀑布流（`12dp` 缝隙、`12dp` 圆角），底部单手悬浮纯白实底胶囊导航（`图库` / `合集` / 深钴蓝圆形 `+` 收图按钮）。
+  - 系统分享收图（`ACTION_SEND` / `ACTION_SEND_MULTIPLE`）：圆角 `28dp` 纯白实底半屏 BottomSheet，呈现缩略图、尺寸与「端侧 OCR 已识别 N 字」微标、默认私密提示、合集胶囊点选、标签/备注输入、底部深钴蓝「存入 Shizuku」主按钮。
+
+### 4. 响应断点（静态跳变，无 resize 过渡）
+- `≥ 1280px`：4 列（超宽屏上限 5 列），`32px` 外边距 / `16px` 缝隙，私库常驻 `232px` 浅灰侧栏。
+- `768px – 1279px`：3 列，`24px` 外边距 / `16px` 缝隙，私库可收起纯白实底抽屉。
+- `< 768px / Android`：2 列，`16px` 外边距 / `12px` 缝隙，底部单手悬浮胶囊，长按多选 / 点按进灯箱。

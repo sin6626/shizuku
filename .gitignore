@@ -30,5 +30,7 @@ apps/android/*.jks
 # Verification & scratch artifacts
 /tmp/
 coverage/
+.artideck/
+.ryugi/
 .DS_Store
 Thumbs.db
