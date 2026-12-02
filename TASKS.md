@@ -58,7 +58,7 @@
   - **验证门禁**：集成测试覆盖 `uploads` 会话过期/复用/清理、静图/GIF 首帧静态缩略图/EXIF 旋转图尺寸纠偏/超 25MB 流式断流/伪造 `sha256` 拒绝/像素炸弹拦截/伪造扩展名/去重/回收站复原/并发串行队列。
   - **对应验收**：`AC-5`, `AC-6`
 
-- [ ] **T06 · 实现私密图库管理 API、外部 Agent 协作 API、合集/标签管理与每日定时清理补偿任务**
+- [x] **T06 · 实现私密图库管理 API、外部 Agent 协作 API、合集/标签管理与每日定时清理补偿任务**
   - **交付内容**：
     - 实现 `GET /api/v1/media`（多维筛选 + `unorganized=true` + `trash` 模式 + cursor 分页 + 短时效缩略图签名）、`GET /api/v1/media/:id`（含原图签名）、`PATCH /api/v1/media/:id`、`PATCH /api/v1/media/:id/ocr`、`POST /api/v1/media/batch`、`DELETE /api/v1/media/:id`（软删 & `?permanent=true` 彻底删）、`POST /api/v1/media/:id/restore`。
     - 实现 `GET/POST/PATCH/DELETE /api/v1/collections` 与 `GET /api/v1/tags`，合集可见性变更或删除时完整重算关联媒体 `syncPublicObjects`。

@@ -6,7 +6,7 @@ import type { DetectedImageSignature } from './magic-bytes.js';
 
 // Restrict libvips parallelism & memory cache globally for low-memory 2C2G VPS deployments.
 sharp.concurrency(1);
-sharp.cache({ memory: 32, files: 10, items: 32 });
+sharp.cache({ memory: 32, files: 0, items: 32 });
 
 export type ImageProcessingErrorReason = 'PIXEL_LIMIT_EXCEEDED' | 'INVALID_IMAGE_DATA';
 

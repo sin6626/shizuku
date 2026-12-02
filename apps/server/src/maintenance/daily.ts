@@ -1,0 +1,180 @@
+import { TRASH_RETENTION_DAYS } from '@shizuku/shared';
+
+import { purgeExpiredSessions } from '../auth/session.js';
+import type { SqliteClient } from '../db/connection.js';
+import {
+  permanentlyDeleteMediaRecord,
+  type MediaStorageKeysRow,
+} from '../media/service.js';
+import { reconcileStalePublicObjects } from '../storage/sync.js';
+import type { StorageAdapter } from '../storage/types.js';
+
+const MS_PER_DAY = 86_400_000;
+const PURGE_BATCH_SIZE = 100;
+const DEFAULT_INITIAL_DELAY_MS = 60_000;
+const DEFAULT_INTERVAL_MS = MS_PER_DAY;
+
+export interface DailyMaintenanceDeps {
+  readonly sqlite: SqliteClient;
+  readonly storage: StorageAdapter;
+  readonly now?: () => number;
+  readonly trashRetentionDays?: number;
+}
+
+export interface DailyMaintenanceReport {
+  readonly purgedTrashCount: number;
+  readonly purgedUploadsCount: number;
+  readonly purgedSessionsCount: number;
+  readonly reconciledPublicCount: number;
+  readonly failedTrashMediaIds: readonly string[];
+  readonly failedUploadIds: readonly string[];
+  readonly failedReconcileIds: readonly string[];
+}
+
+export interface MaintenanceSchedulerHandle {
+  stop(): void;
+  runNow(): Promise<DailyMaintenanceReport>;
+}
+
+/**
+ * Executes all three daily maintenance tasks deterministically using an injectable clock:
+ * 1. Permanently purges trash media older than `trashRetentionDays` (storage first, then DB + FTS).
+ * 2. Purges expired `uploads` sessions and their orphan `staging/<uploadId>` private objects.
+ * 3. Reconciles dirty `public_synced = 1` rows that are no longer effectively public, plus expired sessions.
+ */
+export async function runDailyMaintenance(
+  deps: DailyMaintenanceDeps,
+): Promise<DailyMaintenanceReport> {
+  const nowMs = deps.now ? deps.now() : Date.now();
+  const retentionDays = deps.trashRetentionDays ?? TRASH_RETENTION_DAYS;
+  const trashCutoffMs = nowMs - retentionDays * MS_PER_DAY;
+
+  let purgedTrashCount = 0;
+  const failedTrashMediaIds: string[] = [];
+  let cursorDeletedAt = -1;
+  let cursorId = '';
+
+  while (true) {
+    const expiredTrash = deps.sqlite
+      .prepare<[number, number, number, string, number], MediaStorageKeysRow & { readonly deleted_at: number }>(
+        `SELECT id, original_key, display_key, thumb_key, poster_key, deleted_at
+         FROM media
+         WHERE deleted_at IS NOT NULL
+           AND deleted_at <= ?
+           AND (deleted_at > ? OR (deleted_at = ? AND id > ?))
+         ORDER BY deleted_at ASC, id ASC
+         LIMIT ?`,
+      )
+      .all(trashCutoffMs, cursorDeletedAt, cursorDeletedAt, cursorId, PURGE_BATCH_SIZE);
+
+    if (expiredTrash.length === 0) {
+      break;
+    }
+
+    for (const row of expiredTrash) {
+      cursorDeletedAt = row.deleted_at;
+      cursorId = row.id;
+      try {
+        await permanentlyDeleteMediaRecord(deps.sqlite, deps.storage, row);
+        purgedTrashCount += 1;
+      } catch {
+        failedTrashMediaIds.push(row.id);
+      }
+    }
+  }
+
+  let purgedUploadsCount = 0;
+  const failedUploadIds: string[] = [];
+  const expiredUploads = deps.sqlite
+    .prepare<[number], { readonly id: string }>(
+      'SELECT id FROM uploads WHERE expires_at <= ? ORDER BY expires_at ASC, id ASC',
+    )
+    .all(nowMs);
+
+  for (const upload of expiredUploads) {
+    try {
+      await deps.storage.deleteObject('private', `staging/${upload.id}`);
+      deps.sqlite.prepare('DELETE FROM uploads WHERE id = ?').run(upload.id);
+      purgedUploadsCount += 1;
+    } catch {
+      failedUploadIds.push(upload.id);
+    }
+  }
+
+  const purgedSessionsCount = purgeExpiredSessions(deps.sqlite, nowMs);
+  const reconcileResult = await reconcileStalePublicObjects(deps.sqlite, deps.storage);
+
+  return {
+    purgedTrashCount,
+    purgedUploadsCount,
+    purgedSessionsCount,
+    reconciledPublicCount: reconcileResult.reconciled,
+    failedTrashMediaIds,
+    failedUploadIds,
+    failedReconcileIds: reconcileResult.failedIds,
+  };
+}
+
+export interface DailyMaintenanceSchedulerConfig extends DailyMaintenanceDeps {
+  readonly initialDelayMs?: number;
+  readonly intervalMs?: number;
+  readonly onError?: (err: unknown) => void;
+}
+
+export function startDailyMaintenanceScheduler(
+  config: DailyMaintenanceSchedulerConfig,
+): MaintenanceSchedulerHandle {
+  const initialDelayMs = config.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
+  const intervalMs = config.intervalMs ?? DEFAULT_INTERVAL_MS;
+  let stopped = false;
+  let inFlight: Promise<DailyMaintenanceReport> | null = null;
+  let initialTimer: ReturnType<typeof setTimeout> | null = null;
+  let recurringTimer: ReturnType<typeof setInterval> | null = null;
+
+  const runSafely = (): Promise<DailyMaintenanceReport> => {
+    if (inFlight !== null) {
+      return inFlight;
+    }
+    inFlight = runDailyMaintenance(config)
+      .catch((err) => {
+        config.onError?.(err);
+        throw err;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+
+  initialTimer = setTimeout(() => {
+    if (stopped) {
+      return;
+    }
+    void runSafely().catch(() => undefined);
+    recurringTimer = setInterval(() => {
+      if (stopped) {
+        return;
+      }
+      void runSafely().catch(() => undefined);
+    }, intervalMs);
+    recurringTimer.unref?.();
+  }, initialDelayMs);
+  initialTimer.unref?.();
+
+  return {
+    stop() {
+      stopped = true;
+      if (initialTimer !== null) {
+        clearTimeout(initialTimer);
+        initialTimer = null;
+      }
+      if (recurringTimer !== null) {
+        clearInterval(recurringTimer);
+        recurringTimer = null;
+      }
+    },
+    runNow() {
+      return runSafely();
+    },
+  };
+}

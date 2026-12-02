@@ -335,39 +335,32 @@ export class UploadService {
       throw err;
     }
 
-    // Stream staging object with hard 25MB abort and real-time SHA-256 verification.
-    let streamResult;
-    try {
-      streamResult = await this.storage.getObjectStream('private', stagingKeyFor(uploadRow.id));
-    } catch (err) {
-      if (err instanceof StorageNotFoundError) {
-        throw new UploadHttpError(
-          400,
-          'BAD_REQUEST',
-          'Uploaded object is missing from staging storage',
-        );
-      }
-      throw err;
-    }
-
-    if (
-      streamResult.contentLength !== undefined &&
-      streamResult.contentLength > MAX_UPLOAD_BYTES
-    ) {
-      streamResult.stream.destroy();
-      await this.cleanupUploadSession(uploadRow.id);
-      throw new UploadHttpError(
-        413,
-        'PAYLOAD_TOO_LARGE',
-        `Upload exceeds maximum size of ${MAX_UPLOAD_BYTES} bytes`,
-      );
-    }
-
+    // Serialize staging stream read, SHA-256 verification, magic-byte check, and Sharp decode
+    // inside concurrency=1 queue so peak memory stays bounded to a single 25MB buffer on 2C2G VPS.
     let streamed: { readonly buffer: Buffer; readonly sizeBytes: number; readonly sha256: string };
-    try {
-      streamed = await readAndHashStreamWithLimit(streamResult.stream, MAX_UPLOAD_BYTES);
-    } catch (err) {
-      if (err instanceof StoragePayloadTooLargeError) {
+    let signature: NonNullable<ReturnType<typeof detectImageMagicBytes>>;
+    let processed: Awaited<ReturnType<typeof processImageBuffer>>;
+
+    const queuedResult = await this.serialQueue.enqueue(async () => {
+      let streamResult;
+      try {
+        streamResult = await this.storage.getObjectStream('private', stagingKeyFor(uploadRow.id));
+      } catch (err) {
+        if (err instanceof StorageNotFoundError) {
+          throw new UploadHttpError(
+            400,
+            'BAD_REQUEST',
+            'Uploaded object is missing from staging storage',
+          );
+        }
+        throw err;
+      }
+
+      if (
+        streamResult.contentLength !== undefined &&
+        streamResult.contentLength > MAX_UPLOAD_BYTES
+      ) {
+        streamResult.stream.destroy();
         await this.cleanupUploadSession(uploadRow.id);
         throw new UploadHttpError(
           413,
@@ -375,48 +368,69 @@ export class UploadService {
           `Upload exceeds maximum size of ${MAX_UPLOAD_BYTES} bytes`,
         );
       }
-      throw err;
-    }
 
-    if (streamed.sha256 !== uploadRow.sha256) {
-      await this.cleanupUploadSession(uploadRow.id);
-      throw new UploadHttpError(
-        400,
-        'SHA256_MISMATCH',
-        'Uploaded content SHA-256 does not match initialized hash',
-      );
-    }
+      let localStreamed: { readonly buffer: Buffer; readonly sizeBytes: number; readonly sha256: string };
+      try {
+        localStreamed = await readAndHashStreamWithLimit(streamResult.stream, MAX_UPLOAD_BYTES);
+      } catch (err) {
+        if (err instanceof StoragePayloadTooLargeError) {
+          await this.cleanupUploadSession(uploadRow.id);
+          throw new UploadHttpError(
+            413,
+            'PAYLOAD_TOO_LARGE',
+            `Upload exceeds maximum size of ${MAX_UPLOAD_BYTES} bytes`,
+          );
+        }
+        throw err;
+      }
 
-    const signature = detectImageMagicBytes(streamed.buffer);
-    if (signature === null || signature.mimeType !== uploadRow.mime_type) {
-      await this.cleanupUploadSession(uploadRow.id);
-      throw new UploadHttpError(
-        400,
-        'UNSUPPORTED_MEDIA_TYPE',
-        'Uploaded file content does not match an allowed image format',
-      );
-    }
-
-    // Process image inside strict concurrency=1 serial queue to protect VPS memory.
-    let processed;
-    try {
-      processed = await this.serialQueue.enqueue(() =>
-        processImageBuffer(streamed.buffer, signature, {
-          limitInputPixels: this.limitInputPixels,
-        }),
-      );
-    } catch (err) {
-      if (err instanceof ImageProcessingError) {
+      if (localStreamed.sha256 !== uploadRow.sha256) {
         await this.cleanupUploadSession(uploadRow.id);
         throw new UploadHttpError(
-          err.httpStatus,
-          err.reason === 'PIXEL_LIMIT_EXCEEDED' ? 'VALIDATION_ERROR' : 'UNSUPPORTED_MEDIA_TYPE',
-          err.message,
-          { reason: err.reason },
+          400,
+          'SHA256_MISMATCH',
+          'Uploaded content SHA-256 does not match initialized hash',
         );
       }
-      throw err;
-    }
+
+      const detected = detectImageMagicBytes(localStreamed.buffer);
+      if (detected === null || detected.mimeType !== uploadRow.mime_type) {
+        await this.cleanupUploadSession(uploadRow.id);
+        throw new UploadHttpError(
+          400,
+          'UNSUPPORTED_MEDIA_TYPE',
+          'Uploaded file content does not match an allowed image format',
+        );
+      }
+
+      let localProcessed;
+      try {
+        localProcessed = await processImageBuffer(localStreamed.buffer, detected, {
+          limitInputPixels: this.limitInputPixels,
+        });
+      } catch (err) {
+        if (err instanceof ImageProcessingError) {
+          await this.cleanupUploadSession(uploadRow.id);
+          throw new UploadHttpError(
+            err.httpStatus,
+            err.reason === 'PIXEL_LIMIT_EXCEEDED' ? 'VALIDATION_ERROR' : 'UNSUPPORTED_MEDIA_TYPE',
+            err.message,
+            { reason: err.reason },
+          );
+        }
+        throw err;
+      }
+
+      return {
+        streamed: localStreamed,
+        signature: detected,
+        processed: localProcessed,
+      };
+    });
+
+    streamed = queuedResult.streamed;
+    signature = queuedResult.signature;
+    processed = queuedResult.processed;
 
     const completedAt = this.now();
     const mediaId = ulid(completedAt);
