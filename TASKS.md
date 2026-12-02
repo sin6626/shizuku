@@ -146,7 +146,7 @@
   - **验证门禁**：推送临时分支 `ci/android-t13` 触发 GitHub Actions Android CI 实跑 `testDebugUnitTest lintDebug assembleDebug` 与 Roborazzi 冒烟全绿（核心单测覆盖 API 契约、Token 鉴权头、去重/复原分支与 `IngestRequest` 映射）。
   - **对应验收**：`AC-12`, `AC-13`, `AC-14`
 
-- [ ] **T14 · 实现 Android Share Intent 蓝白半屏秒收面板、HEIC 硬件转码与 ML Kit 离线 OCR 降级 [UI/UX 门禁]**
+- [x] **T14 · 实现 Android Share Intent 蓝白半屏秒收面板、HEIC 硬件转码与 ML Kit 离线 OCR 降级 [UI/UX 门禁]**
   - **交付内容**：
     - 在 `AndroidManifest.xml` 注册 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE`（`mimeType="image/*"`），解析单/多图 URI 并从 `EXTRA_TEXT` 自动提取来源 URL。
     - 实现 Transparent Activity + 圆角 `28dp` `#FFFFFF` 纯白实底半屏 `ModalBottomSheet`（缩略图、尺寸与「端侧 OCR 已识别 N 字」微标、默认私密提示与开关、合集胶囊点选、标签/来源链接/备注输入、底部深钴蓝 `#1D4ED8`「存入 Shizuku」主按钮），点击后 `<= 100ms` 关闭并交由 `WorkManager` 后台执行。
