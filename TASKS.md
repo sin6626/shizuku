@@ -135,7 +135,7 @@
 
 > **M3 CI 实跑分支约定**：因本机无 JDK / Android SDK，Android 任务（`T13–T16`）在完成本地编码后允许推送至临时分支（如 `ci/android-t13`）触发 GitHub Actions CI（`ci.yml` 的 `on.push.branches` 包含 `main` 与 `ci/android-*`，并启用 `pull_request`）实跑单测、Lint、构建与 Roborazzi 截图测试；待 CI 全绿、下载 PNG 截图 Artifact 完成 UI/UX 打磨且只读 Reviewer 输出 `VERDICT: PASS` 后，再合并回 `main`、勾选 `[x]` 并清理临时分支。
 
-- [ ] **T13 · 搭建 `apps/android` Kotlin + Compose 蓝白骨架、API/离线队列、Roborazzi 截图基建并前置接入 Android CI**
+- [x] **T13 · 搭建 `apps/android` Kotlin + Compose 蓝白骨架、API/离线队列、Roborazzi 截图基建并前置接入 Android CI**
   - **交付内容**：
     - 创建 Gradle Kotlin DSL 工程（`gradle/libs.versions.toml`、Gradle Wrapper、`minSdk 28`、`targetSdk 35`、`compileSdk 35`、R8 瘦身配置），集成 `assets/icon/android-background.svg` 与 `android-foreground.svg` 为 Adaptive Icon。
     - 配置条件签名规则：仅当签名 Secrets（`ANDROID_KEYSTORE_BASE64` 等）全部完整时才绑定 `signingConfig`，否则自动降级产出 unsigned APK 而不让构建失败。
