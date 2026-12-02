@@ -1,5 +1,14 @@
 package app.shizuku.gallery.ui.share
 
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,24 +17,23 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -33,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,12 +55,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.R
@@ -100,8 +112,9 @@ data class ShareIngestUiState(
 
 /**
  * Light-only solid #FFFFFF 28dp rounded half-sheet for instant Android Share Intent capture.
+ * Rises from the bottom edge on the continuity curve and retraces the same path on dismiss;
+ * with system animations off (Animator duration scale 0) it falls back to a plain fade.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShareIngestSheet(
     state: ShareIngestUiState,
@@ -116,191 +129,270 @@ fun ShareIngestSheet(
 ) {
     val backdropInteraction = remember { MutableInteractionSource() }
     val sheetInteraction = remember { MutableInteractionSource() }
+    val reducedMotion = rememberSystemReducedMotion()
+    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val requestDismiss = { visibleState.targetState = false }
+
+    // Only finish (and clean staged files) once the exit animation has fully settled.
+    LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
+        if (visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
+            onDismiss()
+        }
+    }
+    BackHandler(enabled = visibleState.targetState) { requestDismiss() }
+
+    val sheetDurationMs = ShizukuTokens.MOTION_MENU_MS
+    val fadeSpec = tween<Float>(
+        durationMillis = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else sheetDurationMs,
+        easing = ShizukuTokens.ContinuityEasing,
+    )
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0x33181818))
-            .clickable(
-                interactionSource = backdropInteraction,
-                indication = null,
-                onClick = onDismiss,
-            ),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .clickable(
-                    interactionSource = sheetInteraction,
-                    indication = null,
-                    onClick = {},
-                ),
-            shape = ShizukuTokens.ShapeSheetTop,
-            color = ShizukuColors.SurfacePanel,
-            shadowElevation = 12.dp,
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(fadeSpec),
+            exit = fadeOut(fadeSpec),
         ) {
-            Column(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x33181818))
+                    .clickable(
+                        interactionSource = backdropInteraction,
+                        indication = null,
+                        onClick = requestDismiss,
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = if (reducedMotion) {
+                fadeIn(fadeSpec)
+            } else {
+                slideInVertically(
+                    animationSpec = tween(sheetDurationMs, easing = ShizukuTokens.ContinuityEasing),
+                    initialOffsetY = { it },
+                )
+            },
+            exit = if (reducedMotion) {
+                fadeOut(fadeSpec)
+            } else {
+                slideOutVertically(
+                    animationSpec = tween(sheetDurationMs, easing = ShizukuTokens.ContinuityEasing),
+                    targetOffsetY = { it },
+                )
+            },
+        ) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = ShizukuTokens.Space24),
+                    .statusBarsPadding()
+                    .clickable(
+                        interactionSource = sheetInteraction,
+                        indication = null,
+                        onClick = {},
+                    ),
+                shape = ShizukuTokens.ShapeSheetTop,
+                color = ShizukuColors.SurfacePanel,
             ) {
-                // Drag handle pill
-                Box(
+                // Insets live inside the white surface so it stays continuous behind the keyboard;
+                // the scroll viewport shrinks above the IME and focused fields bring themselves into view.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 16.dp),
-                    contentAlignment = Alignment.Center,
+                        .imePadding()
+                        .navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = ShizukuTokens.Space24),
                 ) {
+                    // Drag handle pill
                     Box(
                         modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(ShizukuTokens.ShapePill)
-                            .background(Color(0x24181818)),
-                    )
-                }
-
-                // Header: Plan M light vector mark + count title + default-private toggle pill
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12),
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 16.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
-                            contentDescription = "Shizuku",
-                            modifier = Modifier.size(28.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(ShizukuTokens.ShapePill)
+                                .background(Color(0x24181818)),
                         )
+                    }
+
+                    // Header: Plan M light vector mark + count title + default-private toggle pill
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12),
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
+                                contentDescription = "Shizuku",
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Text(
+                                text = "收到 ${state.images.size.coerceAtLeast(1)} 张图片",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = ShizukuColors.TextPrimary,
+                            )
+                        }
+
+                        VisibilityTogglePill(
+                            visibility = state.visibility,
+                            onClick = onToggleVisibility,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
+
+                    // Image thumbnail + dimensions + on-device OCR badge
+                    if (state.images.size <= 1) {
+                        SingleImageSummaryRow(
+                            image = state.images.firstOrNull(),
+                            ocrBadge = state.ocrBadge,
+                        )
+                    } else {
+                        MultiImagePreviewStrip(
+                            images = state.images,
+                            ocrBadge = state.ocrBadge,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
+
+                    // Collection pill selector
+                    Text(
+                        text = "合集",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ShizukuColors.TextSecondary,
+                    )
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space8))
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bleedHorizontally(ShizukuTokens.Space24),
+                        contentPadding = PaddingValues(horizontal = ShizukuTokens.Space24),
+                        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+                    ) {
+                        item(key = "__unorganized__") {
+                            CollectionChip(
+                                label = "未整理",
+                                selected = state.selectedCollectionIds.isEmpty(),
+                                onClick = onSelectUnorganized,
+                            )
+                        }
+                        items(state.collections, key = { it.id }) { col ->
+                            CollectionChip(
+                                label = col.name,
+                                selected = col.id in state.selectedCollectionIds,
+                                onClick = { onToggleCollection(col.id) },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
+
+                    // Compact inputs (solid #F5F5F7, zero nested boxes)
+                    Column(verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12)) {
+                        ShizukuCompactField(
+                            value = state.tagsDraft,
+                            onValueChange = onTagsChange,
+                            placeholder = "标签，空格或逗号分隔",
+                            leadingIcon = ShizukuIcons.Tag,
+                        )
+                        ShizukuCompactField(
+                            value = state.sourceUrlDraft,
+                            onValueChange = onSourceUrlChange,
+                            placeholder = "来源链接",
+                            leadingIcon = ShizukuIcons.Link,
+                        )
+                        ShizukuCompactField(
+                            value = state.noteDraft,
+                            onValueChange = onNoteChange,
+                            placeholder = "私密备注",
+                            leadingIcon = ShizukuIcons.Note,
+                            singleLine = false,
+                            maxLines = 2,
+                        )
+                    }
+
+                    if (!state.errorMessage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(ShizukuTokens.Space12))
                         Text(
-                            text = "收到 ${state.images.size.coerceAtLeast(1)} 张图片",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = ShizukuColors.TextPrimary,
+                            text = state.errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ShizukuColors.Danger,
                         )
                     }
 
-                    VisibilityTogglePill(
-                        visibility = state.visibility,
-                        onClick = onToggleVisibility,
-                    )
-                }
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
 
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space20))
-
-                // Image thumbnail + dimensions + on-device OCR badge
-                if (state.images.size <= 1) {
-                    SingleImageSummaryRow(
-                        image = state.images.firstOrNull(),
-                        ocrBadge = state.ocrBadge,
-                    )
-                } else {
-                    MultiImagePreviewStrip(
-                        images = state.images,
-                        ocrBadge = state.ocrBadge,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space20))
-
-                // Collection pill selector
-                Text(
-                    text = "合集",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ShizukuColors.TextSecondary,
-                )
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space8))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
-                    verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
-                ) {
-                    CollectionChip(
-                        label = "未整理",
-                        selected = state.selectedCollectionIds.isEmpty(),
-                        onClick = onSelectUnorganized,
-                    )
-                    state.collections.forEach { col ->
-                        CollectionChip(
-                            label = col.name,
-                            selected = col.id in state.selectedCollectionIds,
-                            onClick = { onToggleCollection(col.id) },
+                    // Primary full-width Cobalt Blue action button (16dp panel radius)
+                    val canSubmit = state.images.isNotEmpty() && !state.submitting
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(ShizukuTokens.ShapePanel)
+                            .background(
+                                if (canSubmit) ShizukuColors.Primary else ShizukuColors.Primary.copy(alpha = 0.45f),
+                            )
+                            .clickable(
+                                enabled = canSubmit,
+                                role = Role.Button,
+                                onClick = onSubmit,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (state.submitting) "正在入队…" else "存入 Shizuku",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                            ),
+                            color = ShizukuColors.OnPrimary,
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
                 }
-
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space20))
-
-                // Compact inputs (solid #F5F5F7, zero nested boxes)
-                Column(verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12)) {
-                    ShizukuCompactField(
-                        value = state.tagsDraft,
-                        onValueChange = onTagsChange,
-                        placeholder = "标签，空格或逗号分隔",
-                        leadingIcon = ShizukuIcons.Tag,
-                    )
-                    ShizukuCompactField(
-                        value = state.sourceUrlDraft,
-                        onValueChange = onSourceUrlChange,
-                        placeholder = "来源链接",
-                        leadingIcon = ShizukuIcons.Link,
-                    )
-                    ShizukuCompactField(
-                        value = state.noteDraft,
-                        onValueChange = onNoteChange,
-                        placeholder = "私密备注",
-                        leadingIcon = ShizukuIcons.Note,
-                        singleLine = false,
-                        maxLines = 2,
-                    )
-                }
-
-                if (!state.errorMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(ShizukuTokens.Space12))
-                    Text(
-                        text = state.errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ShizukuColors.Danger,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
-
-                // Primary full-width Cobalt Blue action button (14dp radius)
-                val canSubmit = state.images.isNotEmpty() && !state.submitting
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            if (canSubmit) ShizukuColors.Primary else ShizukuColors.Primary.copy(alpha = 0.45f),
-                        )
-                        .clickable(
-                            enabled = canSubmit,
-                            role = Role.Button,
-                            onClick = onSubmit,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (state.submitting) "正在入队…" else "存入 Shizuku",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                        ),
-                        color = ShizukuColors.OnPrimary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(ShizukuTokens.Space20))
             }
         }
+    }
+}
+
+@Composable
+private fun rememberSystemReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+}
+
+/** Lets a horizontally scrolling row bleed through the sheet's side padding to the screen edges. */
+private fun Modifier.bleedHorizontally(bleed: Dp): Modifier = layout { measurable, constraints ->
+    val extra = (bleed * 2).roundToPx()
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minWidth + extra,
+            maxWidth = constraints.maxWidth + extra,
+        ),
+    )
+    layout(constraints.maxWidth, placeable.height) {
+        placeable.place(-bleed.roundToPx(), 0)
     }
 }
 
@@ -312,23 +404,23 @@ private fun VisibilityTogglePill(
     val isPublic = visibility == MediaVisibility.PUBLIC
     Row(
         modifier = Modifier
-            .height(36.dp)
+            .height(40.dp)
             .clip(ShizukuTokens.ShapePill)
             .background(if (isPublic) ShizukuColors.PrimarySoft else ShizukuColors.SurfaceSubtle)
             .clickable(role = Role.Switch, onClick = onClick)
-            .padding(horizontal = ShizukuTokens.Space12),
+            .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space16),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
     ) {
         Icon(
             imageVector = if (isPublic) ShizukuIcons.Globe else ShizukuIcons.Lock,
             contentDescription = null,
             tint = if (isPublic) ShizukuColors.Primary else ShizukuColors.TextSecondary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(ShizukuTokens.IconBoxSize),
         )
         Text(
             text = if (isPublic) "公开展出" else "默认私密",
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+            style = MaterialTheme.typography.labelLarge,
             color = if (isPublic) ShizukuColors.Primary else ShizukuColors.TextPrimary,
         )
     }
@@ -346,7 +438,7 @@ private fun SingleImageSummaryRow(
     ) {
         ShareThumbnailBox(
             item = image,
-            modifier = Modifier.size(76.dp),
+            modifier = Modifier.size(80.dp),
         )
 
         Column(
@@ -380,7 +472,7 @@ private fun MultiImagePreviewStrip(
             items(images, key = { it.id }) { item ->
                 ShareThumbnailBox(
                     item = item,
-                    modifier = Modifier.size(68.dp),
+                    modifier = Modifier.size(72.dp),
                 )
             }
         }
@@ -484,13 +576,13 @@ private fun OcrStatusBadge(state: ShareOcrBadgeState) {
         modifier = Modifier
             .clip(ShizukuTokens.ShapePill)
             .background(bgColor)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = ShizukuTokens.Space12, vertical = ShizukuTokens.Space4),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(ShizukuTokens.Space8)
                 .clip(CircleShape)
                 .background(dotColor),
         )
@@ -517,17 +609,16 @@ private fun CollectionChip(
 ) {
     Box(
         modifier = Modifier
-            .height(36.dp)
+            .height(40.dp)
             .clip(ShizukuTokens.ShapePill)
             .background(if (selected) ShizukuColors.Primary else ShizukuColors.SurfaceSubtle)
             .clickable(role = Role.Checkbox, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = ShizukuTokens.Space16),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = if (selected) ShizukuColors.OnPrimary else ShizukuColors.TextPrimary,
@@ -547,28 +638,34 @@ private fun ShizukuCompactField(
     maxLines: Int = 1,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = ShizukuTokens.ShapeTile
     val bgColor = if (focused) ShizukuColors.Background else ShizukuColors.SurfaceSubtle
-    val borderColor = if (focused) ShizukuColors.Primary else Color.Transparent
+    val borderColor = if (focused) ShizukuColors.Primary.copy(alpha = 0.48f) else Color.Transparent
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(bgColor)
-            .border(width = 1.5.dp, color = borderColor, shape = shape)
-            .padding(horizontal = ShizukuTokens.Space12, vertical = 11.dp)
+            .border(width = 1.dp, color = borderColor, shape = shape)
+            .padding(horizontal = ShizukuTokens.Space12, vertical = ShizukuTokens.Space12)
             .semantics { contentDescription = placeholder },
-        verticalAlignment = Alignment.CenterVertically,
+        // Multi-line note keeps its icon pinned to the first line instead of drifting to the middle.
+        verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
     ) {
         Icon(
             imageVector = leadingIcon,
             contentDescription = null,
             tint = if (focused) ShizukuColors.Primary else ShizukuColors.TextSecondary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(ShizukuTokens.IconBoxSize),
         )
         Spacer(modifier = Modifier.width(ShizukuTokens.Space8))
-        Box(modifier = Modifier.weight(1f)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = ShizukuTokens.IconBoxSize),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
@@ -604,7 +701,7 @@ internal fun formatImageTechSummary(image: ShareImagePreviewItem?): String {
         parts.add("${image.width} × ${image.height}")
     }
     val formatLabel = when {
-        AndroidHeicTranscoder.isHeicOrHeif(image.mimeType) -> "HEIC → WebP"
+        AndroidHeicTranscoder.isHeicOrHeif(image.mimeType) -> "HEIC 转 WebP"
         image.mimeType.equals("image/png", ignoreCase = true) -> "PNG"
         image.mimeType.equals("image/webp", ignoreCase = true) -> "WebP"
         image.mimeType.equals("image/gif", ignoreCase = true) -> "GIF"

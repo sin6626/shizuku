@@ -35,7 +35,8 @@
             android:exported="true"
             android:label="@string/share_ingest_label"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.Shizuku.Transparent">
+            android:theme="@style/Theme.Shizuku.Transparent"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

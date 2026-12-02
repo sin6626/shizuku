@@ -3,6 +3,7 @@ package app.shizuku.gallery.ui.share
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -278,9 +279,16 @@ class ShareIngestActivity : ComponentActivity() {
         }
     }
 
+    /** Called once the sheet's own exit animation has settled, so skip the system close transition. */
     private fun dismissWithoutSaving() {
         cleanupUncommittedStagedFiles()
         finish()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun cleanupUncommittedStagedFiles() {
