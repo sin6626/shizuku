@@ -4,7 +4,7 @@
 
 **Shizuku（雫）** 是一个独立个人收图库与纯浅色蓝白精选图墙项目，寓意 **「一滴一滴随手攒下来的好图，最后汇成一墙」**。
 
-- **视觉基调**：**蓝白色调、纯浅色主题**（暂不做深色模式），在 Ryugi 设计系统（`dir-cobalt` 纯白展墙 + 蓝调强调）定稿后作为全端唯一视觉基准，并严格贯彻 [docs/animation-spec.md](./docs/animation-spec.md)（Interface Continuity Animation Spec）连续动效规范。
+- **视觉基调**：**蓝白色调、纯浅色主题**（暂不做深色模式），以仓库根目录 [DESIGN.md](./DESIGN.md)（合并静态 5 模块视觉底线 + 6 模块连续动效规范）与 Ryugi 设计系统为全端唯一视觉与交互宪法。
 - **Android 原生端（Kotlin + Jetpack Compose）**：系统 Share Intent 1 秒收图、端侧离线 OCR 提字、原生态丝滑瀑布流（`SharedTransitionLayout` + `Modifier.animateItem` + Predictive Back）与一键转发原图给好友（不污染系统相册）。
 - **Web 端（React + Vite + Tailwind CSS v4）**：面向访客的蓝白纯浅色公开精选图墙 + 面向管理员的私密全库管理视图（View Transitions API / FLIP 连续过渡）。
 - **服务端（TypeScript + Hono + Drizzle + SQLite WAL/FTS5）**：极轻单文件数据库，适配低配 2 核 2G VPS；全部图片 100% 存入 **Cloudflare R2（标准 S3 抽象）**；向外部 AI Agent 暴露干净的 Bearer Token 协作 API。
@@ -40,9 +40,8 @@ shizuku/
 ## 3. 核心工程红线与第一原则
 
 1. **UI / UX 与连续动效第一原则（最高优先级）**：
-   - 整体锁定**蓝白纯浅色主题**（暂不做深色模式），Web 与 Android 原生端均以视觉审美、交互连续性与丝滑度为第一原则。
-   - 所有页面切换、卡片展开灯箱、搜索过滤、浮层菜单、标签胶囊与瀑布流重排必须严格遵循 [docs/animation-spec.md](./docs/animation-spec.md)（只动 `transform`/`opacity`、展开面板实底不透字、可随时打断、`prefers-reduced-motion` 150ms 降级、首尾帧零像素跳动）。
-   - **凡涉及 UI 或 UX 的任务，Main（`Gemini 4 Neon xhigh`）实现自验后必须再经 `Claude Opus 5.5 (high)` 专项打磨一遍**，复跑实机验证并目检截图；随后交由只读 Reviewer（**`Claude Opus 5.5 xhigh`**）终审——**Reviewer 必须严抓 UI/UX 与动效质感，视觉粗糙、浮层透底或动效割裂一律直接 `REJECT`**。
+   - 全端严格执行 [DESIGN.md](./DESIGN.md)：**90% 纯白/中性灰 + 10% 单一清透蓝**（暂不做深色模式）、零渐变/零重投影/零框套框/零解释性副标题、1.5× 宽裕留白、`4px` 网格、`8–40px` 圆角、`Geist` + `#181818`/`#6A6A6A`、`24×24` 框内 `18px` / `1.5px` 线性图标、次要操作按意图显露、桌面多级菜单安全三角形，以及全部 8 类连续过渡动效与 Reduce Motion 降级。
+   - **凡涉及 UI 或 UX 的任务，Main（`Gemini 4 Neon xhigh`）实现自验后必须再经 `Claude Opus 5.5 (high)` 专项打磨一遍**，复跑实机验证并目检**默认态 + hover 态**真实截图；随后交由只读 Reviewer（**`Claude Opus 5.5 xhigh`**）终审——**Reviewer 必须对照 `DESIGN.md` 严抓 UI/UX 与动效质感，视觉粗糙、框套框、浮层透字或动效割裂一律直接 `REJECT`**。
 2. **VPS 轻量化与 R2 隐私铁律**：
    - 原图与缩略图 100% 落 Cloudflare R2（标准 S3 抽象），严禁长期占用 VPS 本地磁盘；
    - 原件永留私有桶；公开桶仅同步公开可见媒体的缩略图（640w WebP）与展示大图（1920w WebP / 原 GIF），取消公开即删公开副本；

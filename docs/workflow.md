@@ -18,8 +18,8 @@
 | 角色 | 职责边界 | 固定模型 |
 | --- | --- | --- |
 | **Main Agent** | 唯一业务代码与测试编写者；执行构建、单测与实机自验；过审后勾选 `TASKS.md` 并以英文 Conventional Commits 提交推送 | **`antigravity/gemini-4-neon-xhigh`** |
-| **UI/UX Polish Agent** | **凡涉及 Web 或 Android 界面/交互/动效的任务必经环节**：严格对照 Ryugi 蓝白设计系统与 [animation-spec.md](./animation-spec.md) 打磨视觉、留白、不透明展开层与连续动效，打磨后复跑实机验证 | **`claude/claude-opus-5-5`（`--effort high`）** |
-| **Read-Only Reviewer** | 严格只读审查完整 `git diff` 与实机截图/报告，绝不改文件/提 commit；**除正确性与安全外，必须严抓 UI/UX 与动效连续性质量，界面粗糙、浮层透字或动效跳帧一律 `REJECT`** | **`claude/claude-opus-5-5`（`--effort xhigh`）** |
+| **UI/UX Polish Agent** | **凡涉及 Web 或 Android 界面/交互/动效的任务必经环节**：严格对照 [DESIGN.md](../DESIGN.md)（5 模块静态视觉底线 + 6 模块连续动效规范）与 Ryugi 蓝白设计系统精修视觉、1.5× 留白、按意图显露控件、实底浮层与连续动效，打磨后复跑实机验证并目检默认态 + hover 态截图 | **`claude/claude-opus-5-5`（`--effort high`）** |
+| **Read-Only Reviewer** | 严格只读审查完整 `git diff` 与实机截图/报告，绝不改文件/提 commit；**除正确性与安全外，必须对照 [DESIGN.md](../DESIGN.md) 严抓 UI/UX 与动效质感，框套框、渐变重阴影、浮层透字、多余副标题或动效跳帧一律 `REJECT`** | **`claude/claude-opus-5-5`（`--effort xhigh`）** |
 | **Read-Only Advisor** | 严格只读顾问，仅在 4 个硬检查点介入，每次提供自包含完整上下文 | **`claude/claude-fable-5-2`（`--effort high`）** |
 
 ---
