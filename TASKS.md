@@ -9,7 +9,7 @@
 
 ## Milestone 1 · 工程基建、后端核心与 R2 双桶闭环（`packages/shared` + `apps/server`）
 
-- [ ] **T01 · 初始化 pnpm Monorepo 基建（Node 24/pnpm 12 兼容）、`@shizuku/shared` 公共契约包与静态质量守卫**
+- [x] **T01 · 初始化 pnpm Monorepo 基建（Node 24/pnpm 12 兼容）、`@shizuku/shared` 公共契约包与静态质量守卫**
   - **交付内容**：
     - 创建 `pnpm-workspace.yaml`（显式配置 pnpm 11/12 规范的 `allowBuilds: { better-sqlite3: true, sharp: true, esbuild: true }`，防止 pnpm 12 拦截原生依赖编译）、根 `package.json`、`tsconfig.base.json`、`.env.example` 与基础 `.github/workflows/ci.yml`（`on.push.branches` 含 `main` 与 `ci/android-*`，并启用 `pull_request`）。
     - 创建 `scripts/check-file-lines.mjs`（`pnpm check:loc`）：校验全仓源码与脚本单文件 `<= 1000` 行，并阻断 `npm`/`npx` 违纪调用。

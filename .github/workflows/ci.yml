@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "ci/android-*"
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-server:
+    name: Typecheck, Test & Guardrails (Node 24 / pnpm 12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify no native builds were ignored
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const rawOut = execFileSync("pnpm", ["ignored-builds"], { encoding: "utf8" });
+            process.stdout.write(rawOut);
+            const ignoredLines = rawOut
+              .split("\n")
+              .map((l) => l.trim())
+              .filter((l) => l && !l.endsWith(":") && l !== "None" && !l.startsWith("Cannot identify"));
+            if (ignoredLines.length > 0) {
+              console.error("Detected ignored builds from CLI:", ignoredLines);
+              process.exit(1);
+            }
+            const rawModules = fs.readFileSync("node_modules/.modules.yaml", "utf8");
+            try {
+              const parsed = JSON.parse(rawModules);
+              const ignored = parsed.ignoredBuiltDependencies ?? [];
+              const pending = parsed.pendingBuilds ?? [];
+              if (ignored.length > 0 || pending.length > 0) {
+                console.error("Blocked or pending native builds:", { ignored, pending });
+                process.exit(1);
+              }
+            } catch {
+              // Non-JSON YAML format is covered by pnpm ignored-builds CLI output above.
+            }
+          '
+
+      - name: Run static quality and sanitization guard
+        run: pnpm check:loc
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Build workspace
+        run: pnpm build
