@@ -1,0 +1,321 @@
+package app.shizuku.gallery.core.network
+
+import app.shizuku.gallery.core.config.ServerUrlNormalizer
+import app.shizuku.gallery.core.config.ShizukuConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationStrategy
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
+class ShizukuApiClient(
+    private val configProvider: suspend () -> ShizukuConfig,
+    private val httpClient: OkHttpClient = defaultHttpClient(),
+) {
+    suspend fun uploadsInit(request: UploadInitRequest): UploadInitResponse {
+        validateUploadSize(request.sizeBytes)
+        return executeJsonPost(
+            path = "/api/v1/uploads/init",
+            body = request,
+            requestSerializer = UploadInitRequest.serializer(),
+            responseDeserializer = UploadInitResponse.serializer(),
+        )
+    }
+
+    /**
+     * Streams binary bytes directly to an R2 / mock-S3 presigned PUT URL with explicit
+     * Content-Length and Content-Type headers, never attaching the Shizuku Bearer token.
+     */
+    suspend fun putToPresignedUrl(
+        putUrl: String,
+        contentType: String,
+        contentLength: Long,
+        openStream: () -> InputStream,
+    ) {
+        validateUploadSize(contentLength)
+        val config = requireConfigured()
+        val resolvedUrl = resolveUploadUrl(config.serverBaseUrl, putUrl)
+        val parsedMediaType = contentType.toMediaType()
+
+        val streamingBody = object : RequestBody() {
+            override fun contentType(): MediaType = parsedMediaType
+
+            override fun contentLength(): Long = contentLength
+
+            override fun isOneShot(): Boolean = false
+
+            override fun writeTo(sink: BufferedSink) {
+                var written = 0L
+                openStream().use { input ->
+                    val source = input.source()
+                    val buffer = okio.Buffer()
+                    while (true) {
+                        val read = source.read(buffer, STREAM_CHUNK_BYTES)
+                        if (read == -1L) {
+                            break
+                        }
+                        written += read
+                        if (written > ShizukuApiConstants.MAX_UPLOAD_BYTES) {
+                            throw ShizukuApiException(
+                                httpStatus = 413,
+                                code = "PAYLOAD_TOO_LARGE",
+                                message = "直传体积超过 25MB 上限",
+                            )
+                        }
+                        sink.write(buffer, read)
+                    }
+                }
+                if (written != contentLength) {
+                    throw ShizukuApiException(
+                        httpStatus = 400,
+                        code = "BAD_REQUEST",
+                        message = "实际写入字节数($written)与签名声明($contentLength)不一致",
+                    )
+                }
+            }
+        }
+
+        val request = Request.Builder()
+            .url(resolvedUrl)
+            .header("Content-Type", contentType)
+            .header("Content-Length", contentLength.toString())
+            .put(streamingBody)
+            .build()
+
+        withContext(Dispatchers.IO) {
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw parseHttpError(response.code, response.body?.string())
+                    }
+                }
+            } catch (err: ShizukuApiException) {
+                throw err
+            } catch (err: IOException) {
+                throw ShizukuApiException(
+                    httpStatus = 0,
+                    code = "NETWORK_ERROR",
+                    message = err.message ?: "直传存储失败，请检查网络连接",
+                    cause = err,
+                )
+            }
+        }
+    }
+
+    suspend fun uploadsComplete(request: UploadCompleteRequest): AdminMediaDto {
+        val response = executeJsonPost(
+            path = "/api/v1/uploads/complete",
+            body = request,
+            requestSerializer = UploadCompleteRequest.serializer(),
+            responseDeserializer = UploadCompleteResponse.serializer(),
+        )
+        return response.media
+    }
+
+    suspend fun listMedia(
+        query: String? = null,
+        collection: String? = null,
+        tag: String? = null,
+        visibility: String? = null,
+        trash: String = "exclude",
+        cursor: String? = null,
+        limit: Int = 40,
+    ): MediaListResponse {
+        val config = requireConfigured()
+        val base = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media"
+        val urlBuilder = base.toHttpUrlOrNull()?.newBuilder()
+            ?: throw ShizukuApiException(400, "BAD_REQUEST", "无效的服务端 URL")
+
+        query?.takeIf { it.isNotBlank() }?.let { urlBuilder.addQueryParameter("q", it) }
+        collection?.takeIf { it.isNotBlank() }?.let { urlBuilder.addQueryParameter("collection", it) }
+        tag?.takeIf { it.isNotBlank() }?.let { urlBuilder.addQueryParameter("tag", it) }
+        visibility?.takeIf { it.isNotBlank() }?.let { urlBuilder.addQueryParameter("visibility", it) }
+        urlBuilder.addQueryParameter("trash", trash)
+        cursor?.takeIf { it.isNotBlank() }?.let { urlBuilder.addQueryParameter("cursor", it) }
+        urlBuilder.addQueryParameter("limit", limit.toString())
+
+        val request = authorizedRequestBuilder(urlBuilder.build().toString(), config.apiToken)
+            .get()
+            .build()
+        return executeAuthorized(request, MediaListResponse.serializer())
+    }
+
+    suspend fun listCollections(): List<AdminCollectionDto> {
+        val config = requireConfigured()
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/collections"
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .get()
+            .build()
+        return executeAuthorized(request, CollectionsListResponse.serializer()).items
+    }
+
+    suspend fun updateMediaOcr(
+        mediaId: String,
+        ocrText: String,
+        ocrStatus: String = "done",
+    ): AdminMediaDto {
+        val config = requireConfigured()
+        val encodedId = okhttp3.HttpUrl.Builder()
+            .scheme("https")
+            .host("placeholder.local")
+            .addPathSegment(mediaId)
+            .build()
+            .encodedPathSegments
+            .first()
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId/ocr"
+        val payload = ShizukuJson.encodeToString(
+            MediaOcrUpdateRequest.serializer(),
+            MediaOcrUpdateRequest(ocrText = ocrText, ocrStatus = ocrStatus),
+        )
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .patch(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeAuthorized(request, MediaEnvelopeResponse.serializer()).media
+    }
+
+    /**
+     * V2 reserved endpoint caller: maps to POST /api/v1/ingest/url (currently 501).
+     */
+    suspend fun ingestRemoteUrl(request: RemoteUrlIngestRequest): AdminMediaDto {
+        val response = executeJsonPost(
+            path = "/api/v1/ingest/url",
+            body = request,
+            requestSerializer = RemoteUrlIngestRequest.serializer(),
+            responseDeserializer = MediaEnvelopeResponse.serializer(),
+        )
+        return response.media
+    }
+
+    private suspend fun <Req, Res> executeJsonPost(
+        path: String,
+        body: Req,
+        requestSerializer: SerializationStrategy<Req>,
+        responseDeserializer: DeserializationStrategy<Res>,
+    ): Res {
+        val config = requireConfigured()
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}$path"
+        val jsonBody = ShizukuJson.encodeToString(requestSerializer, body)
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeAuthorized(request, responseDeserializer)
+    }
+
+    private suspend fun <Res> executeAuthorized(
+        request: Request,
+        deserializer: DeserializationStrategy<Res>,
+    ): Res = withContext(Dispatchers.IO) {
+        try {
+            httpClient.newCall(request).execute().use { response ->
+                val rawBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw parseHttpError(response.code, rawBody)
+                }
+                ShizukuJson.decodeFromString(deserializer, rawBody)
+            }
+        } catch (err: ShizukuApiException) {
+            throw err
+        } catch (err: IOException) {
+            throw ShizukuApiException(
+                httpStatus = 0,
+                code = "NETWORK_ERROR",
+                message = err.message ?: "网络请求失败，请稍后重试",
+                cause = err,
+            )
+        } catch (err: Exception) {
+            throw ShizukuApiException(
+                httpStatus = 500,
+                code = "INVALID_RESPONSE",
+                message = "服务端返回数据解析失败: ${err.message.orEmpty()}",
+                cause = err,
+            )
+        }
+    }
+
+    private suspend fun requireConfigured(): ShizukuConfig {
+        val config = configProvider()
+        if (!config.isConfigured) {
+            throw ShizukuApiException(
+                httpStatus = 401,
+                code = "UNAUTHORIZED",
+                message = "请先配置 Shizuku 服务端地址与 API Token",
+            )
+        }
+        return config
+    }
+
+    private fun authorizedRequestBuilder(url: String, token: String): Request.Builder =
+        Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${token.trim()}")
+            .header("Accept", "application/json")
+
+    private fun validateUploadSize(sizeBytes: Long) {
+        if (sizeBytes <= 0L) {
+            throw ShizukuApiException(
+                httpStatus = 400,
+                code = "BAD_REQUEST",
+                message = "文件大小必须大于 0",
+            )
+        }
+        if (sizeBytes > ShizukuApiConstants.MAX_UPLOAD_BYTES) {
+            throw ShizukuApiException(
+                httpStatus = 413,
+                code = "PAYLOAD_TOO_LARGE",
+                message = "图片体积超过 25MB 上限",
+            )
+        }
+    }
+
+    private fun resolveUploadUrl(serverBaseUrl: String, putUrl: String): String {
+        val trimmed = putUrl.trim()
+        return if (trimmed.startsWith("/")) {
+            "${ServerUrlNormalizer.normalize(serverBaseUrl)}$trimmed"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun parseHttpError(statusCode: Int, rawBody: String?): ShizukuApiException {
+        if (!rawBody.isNullOrBlank()) {
+            try {
+                val envelope = ShizukuJson.decodeFromString(ApiErrorEnvelope.serializer(), rawBody)
+                return ShizukuApiException(
+                    httpStatus = statusCode,
+                    code = envelope.error.code,
+                    message = envelope.error.message,
+                )
+            } catch (_: Exception) {
+                // Fall back to generic HTTP status error below.
+            }
+        }
+        return ShizukuApiException(
+            httpStatus = statusCode,
+            code = "HTTP_$statusCode",
+            message = "请求失败 (HTTP $statusCode)",
+        )
+    }
+
+    companion object {
+        private val JSON_MEDIA_TYPE: MediaType = "application/json; charset=utf-8".toMediaType()
+        private const val STREAM_CHUNK_BYTES: Long = 16L * 1024L
+
+        fun defaultHttpClient(): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .build()
+    }
+}

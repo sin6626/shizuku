@@ -71,3 +71,66 @@ jobs:
 
       - name: Build workspace
         run: pnpm build
+
+  android:
+    name: Android Unit Tests, Lint, APK & Roborazzi (JDK 17)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install CJK font for crisp Roborazzi Chinese rendering
+        working-directory: .
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Run unit tests, Lint, Debug & unsigned Release R8 builds
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Record Roborazzi JVM Compose screenshots
+        run: |
+          gradle recordRoborazziDebug --no-daemon --stacktrace
+          png_count="$(find app/build/outputs/roborazzi -type f -name '*.png' | wc -l | tr -d ' ')"
+          echo "Recorded Roborazzi PNG count: ${png_count}"
+          ls -la app/build/outputs/roborazzi
+          test "${png_count}" -ge 1
+
+      - name: Upload Roborazzi screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-roborazzi-screenshots
+          path: apps/android/app/build/outputs/roborazzi/**/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-reports
+          path: apps/android/app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 7
