@@ -15,8 +15,11 @@ data class ParsedShareIntent(
 
 object ShareIntentParser {
     private val ALLOWED_URI_SCHEMES = setOf("content", "file")
-    private val HTTP_URL_REGEX = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
-    private val TRAILING_PUNCTUATION = charArrayOf('.', ',', ';', ':', '!', '?', '。', '，', '；', '！', '？', '、', '"', '\'', ']', '}', '>', '”', '’', '】', '）')
+    private val HTTP_URL_REGEX = Regex(
+        """https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TRAILING_PUNCTUATION = charArrayOf('.', ',', ';', ':', '!', '?', '"', '\'', ']', '}', '>')
 
     fun parse(intent: Intent?, callingPackage: String? = null): ParsedShareIntent {
         if (intent == null) {

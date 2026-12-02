@@ -107,7 +107,11 @@ class StagedIngestStorage(
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
+        try {
+            BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
+        } catch (_: Throwable) {
+            // Dimension probing is best-effort; truncated or exotic headers must not block staging.
+        }
 
         StagedLocalImage(
             stagedFile = targetFile,
