@@ -499,4 +499,128 @@ class UploadQueueTest {
         assertTrue("Expected ocrStatus=pending in init body: $initBody", initBody.contains("\"ocrStatus\":\"pending\""))
         assertFalse("Owned staged copy must be cleaned up on deduplicated completion", staged.stagedFile.exists())
     }
+
+    @Test
+    fun terminalAuthFailurePreservesStagedCopyAndSubsequentRetrySucceedsAndCleansUp() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_auth_retry")
+        val storage = StagedIngestStorage(stagedDir)
+        val imageBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4)
+        val staged = storage.stageFromStream("image/jpeg") { ByteArrayInputStream(imageBytes) }
+        assertTrue(staged.stagedFile.exists())
+
+        var currentToken = "shz_invalid_token"
+        val baseUrl = server.url("").toString().trimEnd('/')
+        val dynamicApiClient = ShizukuApiClient(
+            configProvider = { ShizukuConfig(serverBaseUrl = baseUrl, apiToken = currentToken) },
+        )
+
+        val dao = database.pendingUploadDao()
+        val repository = UploadQueueRepository(
+            dao = dao,
+            workManager = workManager,
+            stagedStorage = storage,
+        )
+        val processor = UploadProcessor(
+            dao = dao,
+            apiClient = dynamicApiClient,
+            contentResolver = AndroidUploadContentResolver(context),
+            imageTranscoder = PassThroughImageTranscoder,
+            ocrEngine = NoOpPendingOcrEngine,
+            stagedStorage = storage,
+        )
+
+        val enqueued = repository.enqueue(
+            IngestRequest.LocalImages(
+                uris = listOf(staged.fileUri),
+                mimeTypesByUri = mapOf(staged.fileUri to "image/jpeg"),
+                tags = listOf("retry-after-401"),
+            ),
+        )
+        val itemId = enqueued.first().id
+
+        // 1. First attempt fails terminally with 401 -> Room becomes FAILED, staged file MUST stay intact
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"error":{"code":"UNAUTHORIZED","message":"Invalid API token"}}"""),
+        )
+        val firstOutcome = processor.process(itemId)
+        assertTrue(firstOutcome is UploadStepOutcome.TerminalFailure)
+        assertEquals("UNAUTHORIZED", (firstOutcome as UploadStepOutcome.TerminalFailure).code)
+        assertEquals(UploadQueueStatus.FAILED, dao.getById(itemId)?.status)
+        assertTrue(
+            "Staged copy must remain on disk after terminal failure so user retry does not lose the image",
+            staged.stagedFile.exists(),
+        )
+        assertEquals("Bearer shz_invalid_token", server.takeRequest().getHeader("Authorization"))
+
+        // 2. User fixes token and taps retry() -> Room resets to PENDING, retry succeeds and deletes staged copy
+        currentToken = "shz_valid_token"
+        repository.retry(itemId)
+        val resetRow = dao.getById(itemId)!!
+        assertEquals(UploadQueueStatus.PENDING, resetRow.status)
+        assertEquals(0, resetRow.attemptCount)
+        assertTrue(staged.stagedFile.exists())
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "status": "upload_required",
+                      "uploadId": "01JUPRETRY40100000000001",
+                      "putUrl": "/_mock-s3/private/staging/01JUPRETRY40100000000001",
+                      "expiresAt": 1900000000000,
+                      "requiredHeaders": {
+                        "content-type": "image/jpeg",
+                        "content-length": "${imageBytes.size}"
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(201)
+                .setBody(
+                    """
+                    {
+                      "media": {
+                        "id": "01JMEDIARETRY40100000001",
+                        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "mediaType": "image",
+                        "mimeType": "image/jpeg",
+                        "sizeBytes": ${imageBytes.size},
+                        "width": 64,
+                        "height": 64,
+                        "thumbUrl": "https://cdn.example.com/t.webp",
+                        "displayUrl": "https://cdn.example.com/d.webp",
+                        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+                        "visibility": "private",
+                        "publicSynced": false,
+                        "tags": ["retry-after-401"],
+                        "collectionIds": [],
+                        "createdAt": 1700000000000,
+                        "updatedAt": 1700000000000
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val retryOutcome = processor.process(itemId)
+        assertTrue(retryOutcome is UploadStepOutcome.Succeeded)
+        assertEquals(UploadQueueStatus.COMPLETED, (retryOutcome as UploadStepOutcome.Succeeded).status)
+        assertEquals("01JMEDIARETRY40100000001", retryOutcome.remoteMediaId)
+        assertEquals(UploadQueueStatus.COMPLETED, dao.getById(itemId)?.status)
+        assertEquals("Bearer shz_valid_token", server.takeRequest().getHeader("Authorization"))
+        assertEquals("PUT", server.takeRequest().method)
+        assertEquals("POST", server.takeRequest().method)
+        assertFalse(
+            "Owned staged copy must be deleted once retry upload succeeds",
+            staged.stagedFile.exists(),
+        )
+    }
 }

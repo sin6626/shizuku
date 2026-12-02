@@ -291,9 +291,9 @@ class UploadProcessor(
             errorMessage = message,
             updatedAt = nowMs(),
         )
-        if (!shouldRetry) {
-            stagedStorage?.deleteIfOwned(entity.localUri)
-        }
+        // Always retain staged_ingest copies across retryable and terminal failures so users can
+        // fix config/token/network issues and retry without losing photos. Staged copies are only
+        // deleted after successful upload or explicit queue removal.
         return if (shouldRetry) {
             UploadStepOutcome.RetryableFailure(code = code, message = message)
         } else {

@@ -14,14 +14,19 @@ data class ParsedShareIntent(
 }
 
 object ShareIntentParser {
-    private val ALLOWED_URI_SCHEMES = setOf("content", "file")
+    const val DEFAULT_SELF_PACKAGE_NAME = "app.shizuku.gallery"
+
     private val HTTP_URL_REGEX = Regex(
         """https?://[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+""",
         RegexOption.IGNORE_CASE,
     )
     private val TRAILING_PUNCTUATION = charArrayOf('.', ',', ';', ':', '!', '?', '"', '\'', ']', '}', '>')
 
-    fun parse(intent: Intent?, callingPackage: String? = null): ParsedShareIntent {
+    fun parse(
+        intent: Intent?,
+        callingPackage: String? = null,
+        selfPackageName: String = DEFAULT_SELF_PACKAGE_NAME,
+    ): ParsedShareIntent {
         if (intent == null) {
             return ParsedShareIntent(emptyList(), null, callingPackage)
         }
@@ -30,12 +35,12 @@ object ShareIntentParser {
         when (intent.action) {
             Intent.ACTION_SEND -> {
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.let { addIfValidLocalUri(collected, it) }
+                    ?.let { addIfSafeExternalContentUri(collected, it, selfPackageName) }
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.forEach { addIfValidLocalUri(collected, it) }
+                    ?.forEach { addIfSafeExternalContentUri(collected, it, selfPackageName) }
             }
         }
 
@@ -43,7 +48,9 @@ object ShareIntentParser {
         val clipData = intent.clipData
         if (clipData != null) {
             for (i in 0 until clipData.itemCount) {
-                clipData.getItemAt(i)?.uri?.let { addIfValidLocalUri(collected, it) }
+                clipData.getItemAt(i)?.uri?.let {
+                    addIfSafeExternalContentUri(collected, it, selfPackageName)
+                }
             }
         }
 
@@ -91,9 +98,37 @@ object ShareIntentParser {
         return seen.toList()
     }
 
-    private fun addIfValidLocalUri(target: LinkedHashMap<String, Uri>, uri: Uri) {
-        val scheme = uri.scheme?.lowercase() ?: return
-        if (scheme !in ALLOWED_URI_SCHEMES) {
+    /**
+     * Exported share entrypoints must only accept external `content://` URIs and strictly reject
+     * `file://` URIs or any content authority belonging to this app's own package/FileProvider.
+     */
+    internal fun isSafeExternalContentUri(
+        uri: Uri,
+        selfPackageName: String = DEFAULT_SELF_PACKAGE_NAME,
+    ): Boolean {
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "content") {
+            return false
+        }
+        val rawAuthority = uri.authority?.trim()?.lowercase().orEmpty()
+        if (rawAuthority.isEmpty()) {
+            return false
+        }
+        // Strip optional Android multi-user prefix such as "0@app.shizuku.gallery.fileprovider"
+        val normalizedAuthority = rawAuthority.substringAfterLast('@')
+        val normalizedSelf = selfPackageName.trim().lowercase()
+        if (normalizedSelf.isNotEmpty() && normalizedAuthority.startsWith(normalizedSelf)) {
+            return false
+        }
+        return true
+    }
+
+    private fun addIfSafeExternalContentUri(
+        target: LinkedHashMap<String, Uri>,
+        uri: Uri,
+        selfPackageName: String,
+    ) {
+        if (!isSafeExternalContentUri(uri, selfPackageName)) {
             return
         }
         val raw = uri.toString().trim()

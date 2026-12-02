@@ -3,6 +3,7 @@ package app.shizuku.gallery.ui.share
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,20 +48,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -64,6 +77,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.R
@@ -73,7 +88,9 @@ import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 sealed interface ShareOcrBadgeState {
     data object Scanning : ShareOcrBadgeState
@@ -131,21 +148,129 @@ fun ShareIngestSheet(
     val sheetInteraction = remember { MutableInteractionSource() }
     val reducedMotion = rememberSystemReducedMotion()
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
-    val requestDismiss = { visibleState.targetState = false }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) {
+        with(density) { SHARE_SHEET_DISMISS_THRESHOLD_DP.dp.toPx() }
+    }
+    val dismissVelocityThresholdPx = remember(density) {
+        with(density) { SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC.dp.toPx() }
+    }
+    val dragOffsetY = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var dragDismissing by remember { mutableStateOf(false) }
+
+    val requestDismiss = {
+        if (!dragDismissing) {
+            visibleState.targetState = false
+        }
+    }
 
     // Only finish (and clean staged files) once the exit animation has fully settled.
     LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
-        if (visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
+        if (!dragDismissing && visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
             onDismiss()
         }
     }
-    BackHandler(enabled = visibleState.targetState) { requestDismiss() }
+    BackHandler(enabled = visibleState.targetState && !dragDismissing) { requestDismiss() }
 
     val sheetDurationMs = ShizukuTokens.MOTION_MENU_MS
+    val settleDurationMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else sheetDurationMs
     val fadeSpec = tween<Float>(
-        durationMillis = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else sheetDurationMs,
+        durationMillis = settleDurationMs,
         easing = ShizukuTokens.ContinuityEasing,
     )
+
+    suspend fun settleSheetDrag(velocityPxPerSec: Float) {
+        if (dragDismissing) {
+            return
+        }
+        val shouldDismiss = shouldDismissShareSheetOnRelease(
+            dragOffsetPx = dragOffsetY.value,
+            velocityPxPerSec = velocityPxPerSec,
+            dismissThresholdPx = dismissThresholdPx,
+            velocityThresholdPxPerSec = dismissVelocityThresholdPx,
+        )
+        if (shouldDismiss) {
+            dragDismissing = true
+            val exitTargetPx = maxOf(sheetHeightPx, dismissThresholdPx * 3f)
+            dragOffsetY.animateTo(
+                targetValue = exitTargetPx,
+                animationSpec = tween(
+                    durationMillis = settleDurationMs,
+                    easing = ShizukuTokens.ContinuityEasing,
+                ),
+            )
+            onDismiss()
+        } else {
+            dragOffsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = settleDurationMs,
+                    easing = ShizukuTokens.ContinuityEasing,
+                ),
+            )
+        }
+    }
+
+    val draggableState = rememberDraggableState { delta ->
+        if (!dragDismissing) {
+            scope.launch {
+                val next = clampSheetDragOffset(dragOffsetY.value, delta)
+                dragOffsetY.snapTo(next)
+            }
+        }
+    }
+
+    val nestedScrollConnection = remember(scrollState, dismissThresholdPx, dismissVelocityThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && dragOffsetY.value > 0f && !dragDismissing) {
+                    val previous = dragOffsetY.value
+                    val next = clampSheetDragOffset(previous, available.y)
+                    val consumedY = next - previous
+                    scope.launch {
+                        dragOffsetY.snapTo(clampSheetDragOffset(dragOffsetY.value, available.y))
+                    }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y > 0f && scrollState.value == 0 && !dragDismissing) {
+                    val previous = dragOffsetY.value
+                    val next = clampSheetDragOffset(previous, available.y)
+                    val consumedY = next - previous
+                    scope.launch {
+                        dragOffsetY.snapTo(clampSheetDragOffset(dragOffsetY.value, available.y))
+                    }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragOffsetY.value > 0f && !dragDismissing) {
+                    settleSheetDrag(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val dragProgress = if (sheetHeightPx > 0f) {
+        (dragOffsetY.value / sheetHeightPx).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val scrimColor = Color(0x33181818).copy(alpha = 0.2f * (1f - dragProgress))
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -159,7 +284,7 @@ fun ShareIngestSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x33181818))
+                    .background(scrimColor)
                     .clickable(
                         interactionSource = backdropInteraction,
                         indication = null,
@@ -191,6 +316,8 @@ fun ShareIngestSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
                     .clickable(
                         interactionSource = sheetInteraction,
                         indication = null,
@@ -206,53 +333,73 @@ fun ShareIngestSheet(
                         .fillMaxWidth()
                         .imePadding()
                         .navigationBarsPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = ShizukuTokens.Space24),
+                        .nestedScroll(nestedScrollConnection),
                 ) {
-                    // Drag handle pill
-                    Box(
+                    // Dedicated 1:1 vertical drag area for handle pill and sheet header
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 16.dp),
-                        contentAlignment = Alignment.Center,
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = draggableState,
+                                onDragStopped = { velocity ->
+                                    scope.launch { settleSheetDrag(velocity) }
+                                },
+                            )
+                            .padding(horizontal = ShizukuTokens.Space24),
                     ) {
+                        // Drag handle pill
                         Box(
                             modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(ShizukuTokens.ShapePill)
-                                .background(Color(0x24181818)),
-                        )
-                    }
-
-                    // Header: Plan M light vector mark + count title + default-private toggle pill
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12),
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 16.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
-                                contentDescription = "Shizuku",
-                                modifier = Modifier.size(32.dp),
-                            )
-                            Text(
-                                text = "收到 ${state.images.size.coerceAtLeast(1)} 张图片",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ShizukuColors.TextPrimary,
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .clip(ShizukuTokens.ShapePill)
+                                    .background(Color(0x24181818)),
                             )
                         }
 
-                        VisibilityTogglePill(
-                            visibility = state.visibility,
-                            onClick = onToggleVisibility,
-                        )
+                        // Header: Plan M light vector mark + count title + default-private toggle pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space12),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
+                                    contentDescription = "Shizuku",
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Text(
+                                    text = "收到 ${state.images.size.coerceAtLeast(1)} 张图片",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = ShizukuColors.TextPrimary,
+                                )
+                            }
+
+                            VisibilityTogglePill(
+                                visibility = state.visibility,
+                                onClick = onToggleVisibility,
+                            )
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = ShizukuTokens.Space24),
+                    ) {
+                        Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
 
                     // Image thumbnail + dimensions + on-device OCR badge
                     if (state.images.size <= 1) {
@@ -364,10 +511,29 @@ fun ShareIngestSheet(
                     }
 
                     Spacer(modifier = Modifier.height(ShizukuTokens.Space24))
+                    }
                 }
             }
         }
     }
+}
+
+internal const val SHARE_SHEET_DISMISS_THRESHOLD_DP = 108f
+internal const val SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC = 900f
+
+internal fun clampSheetDragOffset(currentOffsetPx: Float, deltaPx: Float): Float =
+    (currentOffsetPx + deltaPx).coerceAtLeast(0f)
+
+internal fun shouldDismissShareSheetOnRelease(
+    dragOffsetPx: Float,
+    velocityPxPerSec: Float,
+    dismissThresholdPx: Float,
+    velocityThresholdPxPerSec: Float,
+): Boolean {
+    if (dragOffsetPx >= dismissThresholdPx) {
+        return true
+    }
+    return velocityPxPerSec >= velocityThresholdPxPerSec && dragOffsetPx > 0f
 }
 
 @Composable

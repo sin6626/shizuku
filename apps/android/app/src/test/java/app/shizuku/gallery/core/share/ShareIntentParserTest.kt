@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,7 +37,7 @@ class ShareIntentParserTest {
     fun parsesMultipleImagesDeduplicatesAndFallsBackToClipData() {
         val uri1 = Uri.parse("content://media/external/images/media/1")
         val uri2 = Uri.parse("content://media/external/images/media/2")
-        val uri3 = Uri.parse("file:///storage/emulated/0/Pictures/3.png")
+        val uri3 = Uri.parse("content://com.example.gallery.provider/images/3")
         val badUri = Uri.parse("https://evil.example.com/fake-stream.png")
 
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
@@ -51,6 +52,53 @@ class ShareIntentParserTest {
         val parsed = ShareIntentParser.parse(intent)
         assertEquals(listOf(uri1, uri2, uri3), parsed.uris)
         assertNull(parsed.sourceUrl)
+    }
+
+    @Test
+    fun rejectsFileUrisAndSelfAuthorityContentUris() {
+        val filePrivateDb = Uri.parse("file:///data/data/app.shizuku.gallery/databases/shizuku.db")
+        val fileExternal = Uri.parse("file:///storage/emulated/0/Pictures/leak.png")
+        val selfProvider = Uri.parse("content://app.shizuku.gallery.fileprovider/staged_ingest/secret.png")
+        val selfMultiUserProvider =
+            Uri.parse("content://0@app.shizuku.gallery.fileprovider/staged_ingest/secret.png")
+        val selfBareAuthority = Uri.parse("content://app.shizuku.gallery/private/config")
+
+        val blockedOnlyIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(
+                Intent.EXTRA_STREAM,
+                arrayListOf(
+                    filePrivateDb,
+                    fileExternal,
+                    selfProvider,
+                    selfMultiUserProvider,
+                    selfBareAuthority,
+                ),
+            )
+            clipData = ClipData.newRawUri("self", selfProvider)
+        }
+
+        val blockedParsed = ShareIntentParser.parse(
+            intent = blockedOnlyIntent,
+            selfPackageName = "app.shizuku.gallery",
+        )
+        assertFalse(blockedParsed.hasImages)
+        assertTrue(blockedParsed.uris.isEmpty())
+
+        // Mixed intent must still allow legitimate external content:// URIs while filtering unsafe ones
+        val safeExternal = Uri.parse("content://media/external/images/media/77")
+        val mixedIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(
+                Intent.EXTRA_STREAM,
+                arrayListOf(filePrivateDb, selfProvider, safeExternal),
+            )
+        }
+        val mixedParsed = ShareIntentParser.parse(
+            intent = mixedIntent,
+            selfPackageName = "app.shizuku.gallery",
+        )
+        assertEquals(listOf(safeExternal), mixedParsed.uris)
     }
 
     @Test

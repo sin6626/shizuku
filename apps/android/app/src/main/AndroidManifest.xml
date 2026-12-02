@@ -34,7 +34,8 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/share_ingest_label"
-            android:launchMode="singleTask"
+            android:launchMode="standard"
+            android:taskAffinity=""
             android:theme="@style/Theme.Shizuku.Transparent"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

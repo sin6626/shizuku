@@ -105,7 +105,11 @@ class ShareIngestActivity : ComponentActivity() {
         ocrResultsByFileUri.clear()
         committedToQueue = false
 
-        val parsed = ShareIntentParser.parse(targetIntent, callingPackage ?: referrer?.host)
+        val parsed = ShareIntentParser.parse(
+            intent = targetIntent,
+            callingPackage = callingPackage ?: referrer?.host,
+            selfPackageName = packageName,
+        )
         if (!parsed.hasImages) {
             return false
         }
