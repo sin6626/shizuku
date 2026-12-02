@@ -20,7 +20,7 @@ const IGNORED_DIRS = new Set([
   '.idea',
 ]);
 
-const IGNORED_FILES = new Set(['pnpm-lock.yaml', '.DS_Store', 'Thumbs.db']);
+const IGNORED_FILES = new Set(['pnpm-lock.yaml', 'gradle-wrapper.jar', '.DS_Store', 'Thumbs.db']);
 
 const LOC_EXTENSIONS = new Set([
   '.ts',
@@ -36,6 +36,7 @@ const LOC_EXTENSIONS = new Set([
   '.scss',
   '.html',
   '.sh',
+  '.bat',
   '.yml',
   '.yaml',
   '.sql',
@@ -131,7 +132,12 @@ function getExtensionKey(relPath) {
   if (base === '.env.example') {
     return '.example';
   }
-  if (base === 'Dockerfile' || base.startsWith('Dockerfile.') || base === 'Makefile') {
+  if (
+    base === 'Dockerfile' ||
+    base.startsWith('Dockerfile.') ||
+    base === 'Makefile' ||
+    base === 'gradlew'
+  ) {
     return '.sh';
   }
   return path.extname(base).toLowerCase();

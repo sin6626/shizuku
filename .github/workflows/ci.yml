@@ -94,17 +94,18 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
 
-      - name: Setup Gradle 8.11.1
+      - name: Validate Gradle Wrapper checksum
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.11.1
 
       - name: Run unit tests, Lint, Debug & unsigned Release R8 builds
-        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon --stacktrace
 
       - name: Record Roborazzi JVM Compose screenshots
         run: |
-          gradle recordRoborazziDebug --no-daemon --stacktrace
+          ./gradlew recordRoborazziDebug --no-daemon --stacktrace
           png_count="$(find app/build/outputs/roborazzi -type f -name '*.png' | wc -l | tr -d ' ')"
           echo "Recorded Roborazzi PNG count: ${png_count}"
           ls -la app/build/outputs/roborazzi

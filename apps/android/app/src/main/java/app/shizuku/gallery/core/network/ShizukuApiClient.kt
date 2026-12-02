@@ -2,10 +2,14 @@ package app.shizuku.gallery.core.network
 
 import app.shizuku.gallery.core.config.ServerUrlNormalizer
 import app.shizuku.gallery.core.config.ShizukuConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,11 +17,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import okio.BufferedSink
 import okio.source
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 
 class ShizukuApiClient(
     private val configProvider: suspend () -> ShizukuConfig,
@@ -93,23 +99,24 @@ class ShizukuApiClient(
             .put(streamingBody)
             .build()
 
-        withContext(Dispatchers.IO) {
-            try {
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw parseHttpError(response.code, response.body?.string())
-                    }
+        try {
+            httpClient.newCall(request).awaitResponse().use { response ->
+                if (!response.isSuccessful) {
+                    val errorBody = withContext(Dispatchers.IO) { response.body?.string() }
+                    throw parseHttpError(response.code, errorBody)
                 }
-            } catch (err: ShizukuApiException) {
-                throw err
-            } catch (err: IOException) {
-                throw ShizukuApiException(
-                    httpStatus = 0,
-                    code = "NETWORK_ERROR",
-                    message = err.message ?: "直传存储失败，请检查网络连接",
-                    cause = err,
-                )
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (err: ShizukuApiException) {
+            throw err
+        } catch (err: IOException) {
+            throw ShizukuApiException(
+                httpStatus = 0,
+                code = "NETWORK_ERROR",
+                message = err.message ?: "直传存储失败，请检查网络连接",
+                cause = err,
+            )
         }
     }
 
@@ -215,15 +222,17 @@ class ShizukuApiClient(
     private suspend fun <Res> executeAuthorized(
         request: Request,
         deserializer: DeserializationStrategy<Res>,
-    ): Res = withContext(Dispatchers.IO) {
-        try {
-            httpClient.newCall(request).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
+    ): Res {
+        return try {
+            httpClient.newCall(request).awaitResponse().use { response ->
+                val rawBody = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
                 if (!response.isSuccessful) {
                     throw parseHttpError(response.code, rawBody)
                 }
                 ShizukuJson.decodeFromString(deserializer, rawBody)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (err: ShizukuApiException) {
             throw err
         } catch (err: IOException) {
@@ -242,6 +251,35 @@ class ShizukuApiClient(
             )
         }
     }
+
+    /**
+     * Cooperative cancellable OkHttp adapter: aborts the underlying socket immediately on coroutine cancellation.
+     */
+    private suspend fun Call.awaitResponse(): Response =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation {
+                cancel()
+            }
+            enqueue(
+                object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(e)
+                        }
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        if (continuation.isActive) {
+                            continuation.resume(response) { _, value, _ ->
+                                value.close()
+                            }
+                        } else {
+                            response.close()
+                        }
+                    }
+                },
+            )
+        }
 
     private suspend fun requireConfigured(): ShizukuConfig {
         val config = configProvider()

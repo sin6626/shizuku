@@ -9,6 +9,12 @@ import app.shizuku.gallery.core.network.ShizukuApiException
 import app.shizuku.gallery.core.network.UploadCompleteRequest
 import app.shizuku.gallery.core.network.UploadInitRequest
 import app.shizuku.gallery.core.network.UploadInitResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 sealed interface UploadStepOutcome {
     data class Succeeded(
@@ -69,6 +75,18 @@ class UploadProcessor(
                 updatedAt = nowMs(),
             )
             outcome
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                dao.updateProgress(
+                    id = entity.id,
+                    status = UploadQueueStatus.PENDING,
+                    attemptCount = entity.attemptCount,
+                    errorCode = null,
+                    errorMessage = null,
+                    updatedAt = nowMs(),
+                )
+            }
+            throw cancelled
         } catch (err: ShizukuApiException) {
             handleFailure(entity.id, nextAttempt, err.code, err.message, err.isRetryable)
         } catch (err: Exception) {
@@ -83,6 +101,7 @@ class UploadProcessor(
     }
 
     private suspend fun processLocalImage(entity: PendingUploadEntity): UploadStepOutcome.Succeeded {
+        currentCoroutineContext().ensureActive()
         val uri = entity.localUri?.takeIf { it.isNotBlank() }
             ?: throw ShizukuApiException(400, "BAD_REQUEST", "本地图片 URI 缺失")
 
@@ -95,7 +114,11 @@ class UploadProcessor(
             )
         }
 
-        val hashed = Sha256Hasher.compute(resolved.openStream())
+        val hashed = withContext(Dispatchers.IO) {
+            Sha256Hasher.compute(resolved.openStream())
+        }
+        currentCoroutineContext().ensureActive()
+
         val collectionIds = IngestRequestMapper.decodeStringList(entity.collectionIdsJson)
         val tags = IngestRequestMapper.decodeStringList(entity.tagsJson)
 
