@@ -1,0 +1,71 @@
+# Shizuku（雫）开发、UI/UX 打磨与实机验证工作流
+
+本文档面向所有参与 Shizuku 协作的开发者与 AI Agent，统一规范从需求规划、编码实现、UI/UX 专项打磨、只读审查到实机验证的闭环流程。
+
+---
+
+## 1. 核心原则
+
+1. **UI / UX 第一原则**：Shizuku 的核心体验是「1 秒顺手收图 + 丝滑暗夜玻璃图墙与秒找转发」。任何视觉粗糙、浮层透底、动画卡顿、交互割裂都被视为功能缺陷，而非次要优化。
+2. **文档驱动、单线串行**：以 `docs/specs/` 终审设计稿为唯一上游，按 `PRD.md` → `TechStack.md` → `TASKS.md` 串行逐条推进，不在未过审的代码上并行堆叠分支。
+3. **证据驱动交付**：不凭“能编译 / 单测绿”宣告完成；所有 UI 与交互改动必须经真实浏览器 / Android 工程验证并留存可复查证据。
+4. **错误结构化固化**：每类抓出的真实 Bug 根治后，必须沉淀为架构约束、类型守卫、AST/Lint 检查或实机断言，写入 `Agent.md` 防线表，避免重复踩坑。
+
+---
+
+## 2. 角色分工与模型约定
+
+| 角色 | 职责边界 | 默认模型与兜底 |
+| --- | --- | --- |
+| **Main Agent** | 唯一业务代码与测试编写者；执行构建、单测与实机自验；过审后勾选 `TASKS.md` 并 commit/push | `antigravity/gemini-4-neon-high` |
+| **UI/UX Polish Agent** | **凡涉及 Web 或 Android 界面/交互的任务必经环节**：专门打磨视觉层次、玻璃材质、留白、动效过渡、空态/错误态与手势微交互，打磨后复跑实机验证 | **`claude/claude-opus-5-5`（`--effort high`）** |
+| **Read-Only Reviewer** | 严格只读审查完整 `git diff` 与实机证据，绝不改文件/提 commit；只审真实 Bug、安全/契约漏洞、假通过与 PRD 漏项，不以优化建议或风格偏好打回 | 优先 `codex/gpt-6.2-sol`（`high`）；额度受限时自动切 `claude/claude-opus-5-5`（`xhigh`） |
+| **Read-Only Advisor** | 严格只读顾问，仅在 4 个硬检查点介入，每次提供自包含完整上下文 | `antigravity/gemini-4-carbon-high` |
+
+---
+
+## 3. 执行节奏
+
+### Step 1：计划三件套双模型交叉定稿
+1. Main 基于 [2026-12-02-shizuku-design.md](./specs/2026-12-02-shizuku-design.md) 起草：
+   - `PRD.md`：目标、非目标、交互与视觉细节、可证伪验收标准 `AC-1..AC-N`
+   - `TechStack.md`：技术栈版本、目录契约、安全与文件上限
+   - `TASKS.md`：按依赖串行拆解 `T01..Tn`（全部 `[ ]` 未勾选）
+2. 只读 Advisor 执行 **Checkpoint (a)**，核查任务顺序、漏项与隐藏架构风险。
+3. Main 吸收全部 Must-Fix 后，单独提交计划文档，确保后续每个业务任务 diff 纯净。
+
+### Step 2：单线串行开发闭环（`T01 → Tn`）
+每条任务严格按以下顺序流转：
+1. **Main 实现 + 自验**：完成编码、单测、类型检查及对应验证脚本（暂不勾选 `TASKS.md`、暂不提交）。
+2. **UI/UX 专项打磨（UI/交互类任务必跑）**：
+   - 派 `claude/claude-opus-5-5`（`high`）对照 Shizuku 视觉规范与双端体验细则精修 UI/UX；
+   - 精修完成后重新跑通 `.claude/skills/verify/` 实机验证，并由协调者亲眼检查留存截图。
+3. **只读 Reviewer 终审**：
+   - 审完整 `git diff` 与验证证据，首行输出 `VERDICT: PASS` 或 `VERDICT: REJECT`；
+   - 每条任务最多 **5 轮**，若第 5 轮仍未过则在 `TASKS.md` 标 `[!]` 记录阻塞后进入下一条。
+4. **提交与推进**：`VERDICT: PASS` 后由 Main 勾选 `[x]`、使用中文 Conventional Commits 提交（不加 `Co-Authored-By: Claude`）并推送。
+
+### Advisor 的 4 个硬介入节点
+- **(a) 开工前**：审 `PRD.md` + `TechStack.md` + `TASKS.md`；
+- **(b) 连拒 2 次**：同一任务连续第 2 次被 Reviewer 打回时，先定性根因与最小根治方案，避免补丁打地鼠；
+- **(c) 卡壳 2 轮**：同一 Bug 调试 2 轮未定位根因时先会诊；
+- **(d) 全局终审**：一轮全部 `T01..Tn` 推送完成后，按全量 commit 范围做全局终审并输出 `FINAL REVIEW: APPROVE | CONCERNS`。
+
+---
+
+## 4. UI 与跨端实机验证闭环
+
+- **首个 UI 里程碑（M2 起步）**：第一时间按 [.claude/skills/verify/SKILL.md](../.claude/skills/verify/SKILL.md) 落地完整自动化验证脚本，并跑通 `Launch → Doctor → 1 drive → Cleanup` 冒烟，确认证据留在仓库外且临时端口完全释放。
+- **Web 必检范围**：公开图墙无边瀑布流、`LinearBlur` 顶栏、ThumbHash 占位、FLIP 全屏灯箱、动态 OG 元标签、未登录鉴权与 R2 隐私隔离、私密库上传/搜索/回收站、暗夜玻璃浮层滚底不透底、点击空白/`Esc` 关闭零跳滚、桌面与 `390×844` 移动端零横向溢出、`0` console error / pageerror / 4xx-5xx。
+- **Android 必检范围**：`./gradlew testDebugUnitTest lintDebug assembleDebug` 全绿 + Share Intent/HEIC 转码/ML Kit 降级/FileProvider 转发契约单测 + GitHub Actions Release APK 自动签名构建验证。
+- **本地预览服务纪律**：改代码与跑自动化期间关闭本地预览端口节省内存；交付人工验收前主动拉起 `4180/4181` 确认全路由 `HTTP 200`，验收完毕立即关停。
+
+---
+
+## 5. 里程碑收官交付清单
+
+每个大里程碑交付时固定附带：
+1. 对照 `AC-1..AC-N` 的逐条达成状态；
+2. Advisor `(d)` 全局终审原文结论；
+3. `[!]` 未解决/阻塞项清单（0 项亦明确写明）；
+4. 实机验证报告与关键截图证据，以及本地预览访问地址。

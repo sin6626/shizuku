@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <title>Shizuku Android Adaptive Background</title>
+  <defs>
+    <linearGradient id="abg" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0%" stop-color="#1D1F26" />
+      <stop offset="100%" stop-color="#101116" />
+    </linearGradient>
+    <radialGradient id="aglow" cx="56%" cy="48%" r="52%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#101116" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#abg)" />
+  <rect width="108" height="108" fill="url(#aglow)" />
+</svg>
