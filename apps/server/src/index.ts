@@ -5,3 +5,8 @@ export * from './media/index.js';
 export * from './uploads/index.js';
 export * from './collections/index.js';
 export * from './maintenance/index.js';
+export * from './public/index.js';
+export * from './web/index.js';
+export * from './config.js';
+export * from './app.js';
+export * from './server.js';

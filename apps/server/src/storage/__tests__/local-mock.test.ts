@@ -5,7 +5,7 @@ import path from 'node:path';
 import { MAX_UPLOAD_BYTES, PUBLIC_CACHE_CONTROL } from '@shizuku/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { LocalS3MockAdapter, StorageKeyError } from '../index.js';
+import { LocalS3MockAdapter, StorageKeyError, destroyReadableSafely } from '../index.js';
 
 const tempDirs: string[] = [];
 
@@ -212,5 +212,59 @@ describe('LocalS3MockAdapter HTTP routes, HMAC signatures, 25MB abort, and CORS'
     expect(chunksPushed).toBeLessThan(30);
     expect((await adapter.headObject('private', 'staging/oversized')).exists).toBe(false);
     expect(readdirSync(path.join(rootDir, '.tmp'))).toEqual([]);
+  });
+
+  it('produces zero uncaught exceptions across 50 rapid getObjectStream -> destroy -> delete cycles', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-mock-race-'));
+    tempDirs.push(rootDir);
+
+    const adapter = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'race-regression-secret',
+    });
+
+    const uncaughtErrors: unknown[] = [];
+    const unhandledRejections: unknown[] = [];
+    const onUncaught = (err: unknown) => {
+      uncaughtErrors.push(err);
+    };
+    const onUnhandled = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+
+    process.on('uncaughtException', onUncaught);
+    process.on('unhandledRejection', onUnhandled);
+
+    try {
+      const payload = Buffer.alloc(64 * 1024, 0x7a);
+
+      for (let i = 0; i < 50; i += 1) {
+        const key = `staging/race_${i}`;
+        await adapter.putObject('private', key, payload, 'image/png');
+        const { stream } = await adapter.getObjectStream('private', key);
+
+        // Alternate raw stream.destroy() (tests pre-opened FileHandle directly) and destroyReadableSafely().
+        if (i % 2 === 0) {
+          stream.destroy();
+        } else {
+          destroyReadableSafely(stream);
+        }
+
+        // Immediately unlink the staging file right after destroying the stream.
+        await adapter.deleteObject('private', key);
+      }
+
+      // Allow all libuv/stream close callbacks to flush before asserting.
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+
+      expect(uncaughtErrors).toEqual([]);
+      expect(unhandledRejections).toEqual([]);
+      expect((await adapter.headObject('private', 'staging/race_0')).exists).toBe(false);
+      expect((await adapter.headObject('private', 'staging/race_49')).exists).toBe(false);
+    } finally {
+      process.off('uncaughtException', onUncaught);
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

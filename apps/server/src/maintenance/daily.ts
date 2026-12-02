@@ -118,7 +118,37 @@ export async function runDailyMaintenance(
 export interface DailyMaintenanceSchedulerConfig extends DailyMaintenanceDeps {
   readonly initialDelayMs?: number;
   readonly intervalMs?: number;
+  readonly logger?: Pick<Console, 'error'>;
+  readonly onReport?: (report: DailyMaintenanceReport) => void;
   readonly onError?: (err: unknown) => void;
+}
+
+export function hasMaintenanceFailures(report: DailyMaintenanceReport): boolean {
+  return (
+    report.failedTrashMediaIds.length > 0 ||
+    report.failedUploadIds.length > 0 ||
+    report.failedReconcileIds.length > 0
+  );
+}
+
+export function formatMaintenanceFailureSummary(report: DailyMaintenanceReport): string {
+  const parts: string[] = [];
+  if (report.failedTrashMediaIds.length > 0) {
+    parts.push(
+      `failedTrashMediaIds(${report.failedTrashMediaIds.length})=[${report.failedTrashMediaIds.join(',')}]`,
+    );
+  }
+  if (report.failedUploadIds.length > 0) {
+    parts.push(
+      `failedUploadIds(${report.failedUploadIds.length})=[${report.failedUploadIds.join(',')}]`,
+    );
+  }
+  if (report.failedReconcileIds.length > 0) {
+    parts.push(
+      `failedReconcileIds(${report.failedReconcileIds.length})=[${report.failedReconcileIds.join(',')}]`,
+    );
+  }
+  return `[shizuku] Daily maintenance completed with partial failures: ${parts.join(' ')}`;
 }
 
 export function startDailyMaintenanceScheduler(
@@ -126,6 +156,7 @@ export function startDailyMaintenanceScheduler(
 ): MaintenanceSchedulerHandle {
   const initialDelayMs = config.initialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
   const intervalMs = config.intervalMs ?? DEFAULT_INTERVAL_MS;
+  const logger: Pick<Console, 'error'> = config.logger ?? console;
   let stopped = false;
   let inFlight: Promise<DailyMaintenanceReport> | null = null;
   let initialTimer: ReturnType<typeof setTimeout> | null = null;
@@ -136,8 +167,20 @@ export function startDailyMaintenanceScheduler(
       return inFlight;
     }
     inFlight = runDailyMaintenance(config)
+      .then((report) => {
+        config.onReport?.(report);
+        if (hasMaintenanceFailures(report)) {
+          logger.error(formatMaintenanceFailureSummary(report));
+        }
+        return report;
+      })
       .catch((err) => {
-        config.onError?.(err);
+        if (config.onError) {
+          config.onError(err);
+        } else {
+          const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+          logger.error(`[shizuku] Daily maintenance run failed: ${message}`);
+        }
         throw err;
       })
       .finally(() => {

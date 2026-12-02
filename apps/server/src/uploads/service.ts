@@ -33,6 +33,7 @@ import {
 } from '../media/index.js';
 import { syncPublicObjects } from '../storage/sync.js';
 import {
+  destroyReadableSafely,
   StorageNotFoundError,
   StoragePayloadTooLargeError,
   type StorageAdapter,
@@ -181,16 +182,14 @@ async function readAndHashStreamWithLimit(
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
       total += buf.byteLength;
       if (total > maxBytes) {
-        stream.destroy();
+        destroyReadableSafely(stream);
         throw new StoragePayloadTooLargeError(maxBytes);
       }
       hash.update(buf);
       chunks.push(buf);
     }
   } catch (err) {
-    if (!stream.destroyed) {
-      stream.destroy();
-    }
+    destroyReadableSafely(stream);
     throw err;
   }
 
@@ -360,7 +359,7 @@ export class UploadService {
         streamResult.contentLength !== undefined &&
         streamResult.contentLength > MAX_UPLOAD_BYTES
       ) {
-        streamResult.stream.destroy();
+        destroyReadableSafely(streamResult.stream);
         await this.cleanupUploadSession(uploadRow.id);
         throw new UploadHttpError(
           413,

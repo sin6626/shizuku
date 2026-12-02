@@ -15,6 +15,7 @@ import {
   assertNotOriginalKeyForPublic,
   assertSafeObjectKey,
   buildContentDispositionHeader,
+  destroyReadableSafely,
   inferContentTypeFromKey,
   joinPublicBaseUrl,
   readStreamWithByteLimit,
@@ -180,7 +181,7 @@ export class R2StorageAdapter implements StorageAdapter {
   ): Promise<Buffer> {
     const { stream, contentLength } = await this.getObjectStream(bucket, key);
     if (contentLength !== undefined && contentLength > maxBytes) {
-      stream.destroy();
+      destroyReadableSafely(stream);
       throw new StoragePayloadTooLargeError(maxBytes);
     }
     return readStreamWithByteLimit(stream, maxBytes);

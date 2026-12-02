@@ -168,6 +168,15 @@ export function buildContentDispositionHeader(downloadFilename: string): string 
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
 }
 
+export function destroyReadableSafely(stream: Readable): void {
+  if (stream.listenerCount('error') === 0) {
+    stream.on('error', () => undefined);
+  }
+  if (!stream.destroyed) {
+    stream.destroy();
+  }
+}
+
 export async function readStreamWithByteLimit(
   stream: Readable,
   maxBytes: number,
@@ -180,15 +189,13 @@ export async function readStreamWithByteLimit(
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
       total += buf.byteLength;
       if (total > maxBytes) {
-        stream.destroy();
+        destroyReadableSafely(stream);
         throw new StoragePayloadTooLargeError(maxBytes);
       }
       chunks.push(buf);
     }
   } catch (err) {
-    if (!stream.destroyed) {
-      stream.destroy();
-    }
+    destroyReadableSafely(stream);
     throw err;
   }
 

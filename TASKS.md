@@ -66,7 +66,7 @@
   - **验证门禁**：Agent API 筛选分页、批量操作、合集联动与三项每日清理/补偿任务测试全绿。
   - **对应验收**：`AC-3`, `AC-4`, `AC-5`, `AC-7`
 
-- [ ] **T07 · 实现公开只读与检索隔离 API、动态 OpenGraph 注入、生产 4 路由 SPA 壳与服务端启动入口**
+- [x] **T07 · 实现公开只读与检索隔离 API、动态 OpenGraph 注入、生产 4 路由 SPA 壳与服务端启动入口**
   - **交付内容**：
     - 实现 `GET /api/health`、`GET /api/v1/public/collections`（返回公开合集名、`slug`、简介、封面与公开图数，供公开顶栏流动合集胶囊使用）、`GET /api/v1/public/wall`（支持 `q`/`tag`/`cursor`/`limit`）、`GET /api/v1/public/collections/:slug`（补齐 `q`/`tag`/`cursor`/`limit` 分页与检索）、`GET /api/v1/public/media/:id`；所有公开检索**严格只查公开 `title`/`tags_text`，严禁触及私有 `note`/`ocr_text`/`agent_summary`**，响应强制走含 `sizeBytes` 的 `PublicMediaDTO` 白名单脱敏，私密或不存在一律 `404`。
     - 实现静态资源托管、动态 OG 注入与生产路由壳：

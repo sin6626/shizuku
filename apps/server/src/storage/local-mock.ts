@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
-import { copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
+import { copyFile, mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
@@ -12,6 +12,7 @@ import {
   assertNotOriginalKeyForPublic,
   assertSafeObjectKey,
   buildContentDispositionHeader,
+  destroyReadableSafely,
   inferContentTypeFromKey,
   joinPublicBaseUrl,
   readStreamWithByteLimit,
@@ -268,9 +269,9 @@ export class LocalS3MockAdapter implements StorageAdapter {
 
   async getObjectStream(bucket: StorageBucket, key: string): Promise<ObjectStreamResult> {
     const filePath = this.resolveBucketFilePath(bucket, key);
-    let fileStat;
+    let handle;
     try {
-      fileStat = await stat(filePath);
+      handle = await open(filePath, 'r');
     } catch (err) {
       if (isErrnoNotFound(err)) {
         throw new StorageNotFoundError(bucket, key);
@@ -278,15 +279,33 @@ export class LocalS3MockAdapter implements StorageAdapter {
       throw err;
     }
 
-    const meta = await this.readMeta(bucket, key);
-    return {
-      stream: createReadStream(filePath),
-      contentLength: meta?.contentLength ?? fileStat.size,
-      contentType: meta?.contentType ?? inferContentTypeFromKey(key),
-      cacheControl:
-        meta?.cacheControl ??
-        (bucket === 'public' ? resolvePublicCacheControl() : PRIVATE_CACHE_CONTROL),
-    };
+    try {
+      const fileStat = await handle.stat();
+      const meta = await this.readMeta(bucket, key);
+      const stream = handle.createReadStream({ autoClose: true, emitClose: true });
+
+      let handleClosed = false;
+      const closeHandleOnce = () => {
+        if (handleClosed) {
+          return;
+        }
+        handleClosed = true;
+        void handle.close().catch(() => undefined);
+      };
+      stream.once('close', closeHandleOnce);
+
+      return {
+        stream,
+        contentLength: meta?.contentLength ?? fileStat.size,
+        contentType: meta?.contentType ?? inferContentTypeFromKey(key),
+        cacheControl:
+          meta?.cacheControl ??
+          (bucket === 'public' ? resolvePublicCacheControl() : PRIVATE_CACHE_CONTROL),
+      };
+    } catch (err) {
+      await handle.close().catch(() => undefined);
+      throw err;
+    }
   }
 
   async getObjectBuffer(
@@ -296,7 +315,7 @@ export class LocalS3MockAdapter implements StorageAdapter {
   ): Promise<Buffer> {
     const { stream, contentLength } = await this.getObjectStream(bucket, key);
     if (contentLength !== undefined && contentLength > maxBytes) {
-      stream.destroy();
+      destroyReadableSafely(stream);
       throw new StoragePayloadTooLargeError(maxBytes);
     }
     return readStreamWithByteLimit(stream, maxBytes);

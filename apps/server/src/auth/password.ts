@@ -43,6 +43,25 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 /**
+ * Validates that a password hash uses the expected `scrypt:<saltHex>:<derivedKeyHex>` format.
+ */
+export function isValidScryptHash(storedHash: string): boolean {
+  const parts = storedHash.trim().split(':');
+  if (parts.length !== 3) {
+    return false;
+  }
+  const [scheme, saltHex, expectedHex] = parts;
+  return (
+    scheme === SCRYPT_PREFIX &&
+    Boolean(saltHex) &&
+    Boolean(expectedHex) &&
+    /^[a-f0-9]{16,128}$/i.test(saltHex ?? '') &&
+    /^[a-f0-9]+$/i.test(expectedHex ?? '') &&
+    (expectedHex?.length ?? 0) === SCRYPT_KEY_LENGTH * 2
+  );
+}
+
+/**
  * Verifies a plaintext password against a stored `scrypt:<saltHex>:<keyHex>` hash
  * using constant-time comparison. Never performs plaintext comparisons.
  */
@@ -51,21 +70,13 @@ export async function verifyPassword(password: string, storedHash: string): Prom
     return false;
   }
 
+  if (!isValidScryptHash(storedHash)) {
+    return false;
+  }
+
   const parts = storedHash.trim().split(':');
-  if (parts.length !== 3) {
-    return false;
-  }
-  const [scheme, saltHex, expectedHex] = parts;
-  if (
-    scheme !== SCRYPT_PREFIX ||
-    !saltHex ||
-    !expectedHex ||
-    !/^[a-f0-9]{16,128}$/i.test(saltHex) ||
-    !/^[a-f0-9]+$/i.test(expectedHex) ||
-    expectedHex.length !== SCRYPT_KEY_LENGTH * 2
-  ) {
-    return false;
-  }
+  const saltHex = parts[1]!;
+  const expectedHex = parts[2]!;
 
   const expectedBuf = Buffer.from(expectedHex, 'hex');
   const derivedBuf = await deriveScryptKey(password, saltHex);

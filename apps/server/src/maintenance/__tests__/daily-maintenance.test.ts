@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase, media, rebuildMediaFts, sessions, uploads } from '../../db/index.js';
 import { LocalS3MockAdapter } from '../../storage/index.js';
@@ -215,17 +215,116 @@ describe('Daily maintenance and reconciliation job', () => {
       expect((await storage.headObject('private', 'staging/up_active')).exists).toBe(true);
       expect(dbHandle.db.select().from(uploads).where(eq(uploads.id, 'up_active')).get()).toBeDefined();
 
-      // Scheduler starts & stops cleanly without leaking active handles
+      // Scheduler starts & stops cleanly without leaking active handles or spurious error logs on clean run
+      const cleanLogger = { error: vi.fn() };
       const scheduler = startDailyMaintenanceScheduler({
         sqlite: dbHandle.sqlite,
         storage,
         initialDelayMs: 60_000,
         intervalMs: MS_PER_DAY,
+        logger: cleanLogger,
         now: () => baseNow,
       });
       const manualRun = await scheduler.runNow();
       expect(manualRun.purgedTrashCount).toBe(0);
+      expect(cleanLogger.error).not.toHaveBeenCalled();
       scheduler.stop();
+    } finally {
+      dbHandle.close();
+    }
+  });
+
+  it('logs explicit error messages from scheduler when maintenance report contains non-empty failed*Ids', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-maint-fail-'));
+    tempDirs.push(rootDir);
+
+    const baseNow = 1_764_691_200_000;
+    const dbHandle = createDatabase(':memory:');
+    const baseStorage = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'maint-fail-secret',
+    });
+
+    // Storage proxy that simulates transient R2 deletion failures for all three maintenance phases
+    const failingStorage = Object.assign(Object.create(Object.getPrototypeOf(baseStorage)), baseStorage, {
+      async deleteObject(_bucket: 'private' | 'public', key: string): Promise<void> {
+        throw new Error(`Simulated R2 deleteObject failure for ${key}`);
+      },
+      async deleteObjects(_bucket: 'private' | 'public', keys: readonly string[]): Promise<void> {
+        throw new Error(`Simulated R2 deleteObjects failure for ${keys.join(',')}`);
+      },
+    }) as LocalS3MockAdapter;
+
+    try {
+      const insertMedia = (id: string, deletedAt: number | null, publicSynced: number) => {
+        dbHandle.db
+          .insert(media)
+          .values({
+            id,
+            sha256: createHash('sha256').update(id).digest('hex'),
+            mediaType: 'image',
+            mimeType: 'image/png',
+            sizeBytes: 256,
+            width: 640,
+            height: 480,
+            originalKey: `originals/2026/12/${id}.png`,
+            displayKey: `display/2026/12/${id}_1920.webp`,
+            thumbKey: `thumbs/2026/12/${id}_640.webp`,
+            thumbhash: '1QcSHQRnh493V4dIh4eXh1h4kJUI',
+            title: id,
+            visibility: 'private',
+            publicSynced,
+            createdAt: baseNow,
+            updatedAt: baseNow,
+            deletedAt,
+          })
+          .run();
+      };
+
+      // 1. Expired trash item whose R2 deletion fails -> failedTrashMediaIds
+      insertMedia('m_fail_trash', baseNow - 35 * MS_PER_DAY, 0);
+      // 2. Dirty private item with public_synced=1 whose public deletion fails -> failedReconcileIds
+      insertMedia('m_fail_reconcile', null, 1);
+      // 3. Expired upload session whose staging deletion fails -> failedUploadIds
+      dbHandle.db
+        .insert(uploads)
+        .values({
+          id: 'up_fail_staging',
+          sha256: 'f'.repeat(64),
+          sizeBytes: 128,
+          mimeType: 'image/png',
+          createdAt: baseNow - 3_600_000,
+          expiresAt: baseNow - 1_000,
+        })
+        .run();
+
+      const loggedErrors: string[] = [];
+      const scheduler = startDailyMaintenanceScheduler({
+        sqlite: dbHandle.sqlite,
+        storage: failingStorage,
+        initialDelayMs: 60_000,
+        intervalMs: MS_PER_DAY,
+        now: () => baseNow,
+        logger: {
+          error: (...args: unknown[]) => {
+            loggedErrors.push(args.map((a) => String(a)).join(' '));
+          },
+        },
+      });
+
+      const report = await scheduler.runNow();
+      scheduler.stop();
+
+      expect(report.failedTrashMediaIds).toEqual(['m_fail_trash']);
+      expect(report.failedUploadIds).toEqual(['up_fail_staging']);
+      expect(report.failedReconcileIds).toEqual(['m_fail_reconcile']);
+
+      expect(loggedErrors).toHaveLength(1);
+      expect(loggedErrors[0]).toContain('Daily maintenance completed with partial failures');
+      expect(loggedErrors[0]).toContain('failedTrashMediaIds(1)=[m_fail_trash]');
+      expect(loggedErrors[0]).toContain('failedUploadIds(1)=[up_fail_staging]');
+      expect(loggedErrors[0]).toContain('failedReconcileIds(1)=[m_fail_reconcile]');
     } finally {
       dbHandle.close();
     }
