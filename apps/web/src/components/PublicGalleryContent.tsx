@@ -1,7 +1,9 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
 import { X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 
+import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import { ErrorState } from './ErrorState';
 import { Icon } from './Icon';
 import { MasonryGrid } from './MasonryGrid';
@@ -51,6 +53,23 @@ export function PublicGalleryContent({
   testId,
 }: PublicGalleryContentProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleOpenLightbox = useCallback(
+    (selectedItem: PublicMediaDTO, originRect: RectBox) => {
+      const initialIndex = items.findIndex((entry) => entry.id === selectedItem.id);
+      const state: LightboxRouteState = {
+        backgroundLocation: location,
+        items,
+        initialIndex: initialIndex >= 0 ? initialIndex : 0,
+        originRect,
+        triggerMediaId: selectedItem.id,
+      };
+      navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
+    },
+    [items, location, navigate],
+  );
 
   useEffect(() => {
     if (!hasMore || loadingMore || loadError || loadMoreError) {
@@ -110,7 +129,11 @@ export function PublicGalleryContent({
             ariaLabel={ariaLabel}
             testId={testId}
             renderItem={(item) => (
-              <PublicMasonryTile item={item} onActionError={onTileActionError} />
+              <PublicMasonryTile
+                item={item}
+                onActionError={onTileActionError}
+                onOpenLightbox={handleOpenLightbox}
+              />
             )}
           />
 

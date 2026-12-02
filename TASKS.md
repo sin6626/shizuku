@@ -101,7 +101,7 @@
   - **UI/UX 专项门禁**：经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**顶栏留白、流动合集胶囊曲线、瀑布流纯图呼吸感、发丝线与 `390×844` 窄屏观感 → 复跑实机验证并目检默认态 + hover 态双视口截图 → 进入只读 Reviewer 终审。
   - **对应验收**：`AC-1`, `AC-8`, `AC-9`, `AC-11`
 
-- [ ] **T10 · 实现公开态 Continuity FLIP 全屏灯箱与单图公开分享页（`/m/:id`） [UI/UX 门禁]**
+- [x] **T10 · 实现公开态 Continuity FLIP 全屏灯箱与单图公开分享页（`/m/:id`） [UI/UX 门禁]**
   - **交付内容**：
     - 基于 Motion / View Transitions 实现列表卡片到全屏灯箱的 Continuity FLIP 展开与收起（`cubic-bezier(0.32, 0.72, 0, 1)`，桌面 2/3 时长 `300–460ms`，首尾帧 `0px` 跳变，中途输入立刻接管不锁死，开启 `prefers-reduced-motion` 降级 `150ms` 淡入淡出）。
     - 专注落地**公开访客态灯箱与 `/m/:id` 信息栏**（不依赖 `/login` 与编辑接口）：左侧 `#F5F5F7` 呼吸舞台完整呈现原图（左上角 `#FFFFFF` 药丸返回、右上角计数与 `Esc` 提示）；右侧 `340px` `#FFFFFF` 纯白实底信息栏展示标题、分辨率/格式/`sizeBytes` 大小、经 CORS `fetch` 一键复制高清展示图、复制公开链接与非空公开 `tags`/`source_url`，并**预留管理员动作插槽（供 T12 接入）**。

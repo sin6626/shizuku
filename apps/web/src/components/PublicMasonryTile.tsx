@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { copyTextToClipboard } from '../lib/clipboard';
+import { useLightboxVisibility } from '../lib/lightbox-context';
+import type { RectBox } from '../lib/lightbox-math';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { Icon } from './Icon';
 
 export interface PublicMasonryTileProps {
   readonly item: PublicMediaDTO;
   readonly onActionError?: (message: string) => void;
+  readonly onOpenLightbox?: (item: PublicMediaDTO, originRect: RectBox) => void;
 }
 
 type CopyState = 'idle' | 'copied' | 'error';
@@ -22,13 +25,20 @@ type CopyState = 'idle' | 'copied' | 'error';
  *   desktop hover/focus seamlessly overlays original animated `displayUrl` and unloads on leave.
  * - Top-right intent-revealed action copies the public share URL with explicit success/error feedback.
  */
-export function PublicMasonryTile({ item, onActionError }: PublicMasonryTileProps) {
+export function PublicMasonryTile({
+  item,
+  onActionError,
+  onOpenLightbox,
+}: PublicMasonryTileProps) {
+  const tileLinkRef = useRef<HTMLAnchorElement>(null);
   const thumbImgRef = useRef<HTMLImageElement>(null);
   const copyTimerRef = useRef<number | null>(null);
   const [thumbLoaded, setThumbLoaded] = useState(false);
   const [gifActive, setGifActive] = useState(false);
   const [gifReady, setGifReady] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>('idle');
+  const { hiddenMediaId } = useLightboxVisibility();
+  const hiddenByLightbox = hiddenMediaId === item.id;
 
   const thumbhashDataUrl = useMemo(
     () => decodeThumbHashDataUrl(item.thumbhash),
@@ -101,12 +111,38 @@ export function PublicMasonryTile({ item, onActionError }: PublicMasonryTileProp
         ? '复制失败'
         : '复制公开链接';
 
+  const handleTileClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      !onOpenLightbox ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const rect = tileLinkRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return;
+    }
+    event.preventDefault();
+    onOpenLightbox(item, {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  };
+
   return (
     <article
-      className="group relative w-full"
+      className={`group relative w-full ${hiddenByLightbox ? 'invisible' : ''}`}
       data-testid={`media-card-${item.id}`}
       data-media-type={item.mediaType}
       data-gif-playing={isGif && gifActive ? 'true' : 'false'}
+      data-lightbox-hidden={hiddenByLightbox ? 'true' : 'false'}
       onMouseEnter={activateGif}
       onMouseLeave={deactivateGif}
       onFocus={activateGif}
@@ -117,7 +153,9 @@ export function PublicMasonryTile({ item, onActionError }: PublicMasonryTileProp
       }}
     >
       <Link
+        ref={tileLinkRef}
         to={`/m/${encodeURIComponent(item.id)}`}
+        onClick={handleTileClick}
         data-testid={`media-tile-${item.id}`}
         data-has-thumbhash={thumbhashDataUrl ? 'true' : 'false'}
         aria-label={item.title ?? '查看图片'}

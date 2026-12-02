@@ -2,6 +2,8 @@ import { writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 
+import { runDesktopLightboxChecks, runMobileLightboxChecks } from './verify-lightbox.mjs';
+
 function httpGetRaw(urlString) {
   return new Promise((resolve, reject) => {
     const req = http.get(urlString, (res) => {
@@ -255,6 +257,14 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.cdp('Page.enable');
   await page.cdp('Runtime.enable');
   await page.cdp('Network.enable');
+  try {
+    await page.cdp('Browser.grantPermissions', {
+      origin: cfg.webUrl,
+      permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
+    });
+  } catch {
+    // Some runtimes already allow clipboard on 127.0.0.1 without Browser.grantPermissions.
+  }
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: DIAG_INIT_SCRIPT });
 
   const { webUrl, evidenceDir, seed } = cfg;
@@ -571,6 +581,23 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.click('[data-testid="public-search-clear"]', { label: 'clear public search' });
   await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
 
+  const lightboxHelpers = {
+    capturePng,
+    collectDiagnostics,
+    hasZeroErrors,
+    recordCheck,
+    waitForPageSettled,
+  };
+
+  // 3b. Desktop 1440x900 Continuity FLIP Lightbox full journey (open/0px/next/CORS copy/Esc/interrupt)
+  await runDesktopLightboxChecks({
+    page,
+    cfg,
+    checks,
+    screenshots,
+    helpers: lightboxHelpers,
+  });
+
   // 4. Collection pill navigation -> `/c/:slug` + collection-scoped q search & privacy isolation
   await page.events();
   await page.click('[data-testid="collection-pill-col_pub_cobalt"]', {
@@ -734,6 +761,15 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     { ...mobileInspect, ...homeMobileDiag },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-home-default.png')));
+
+  // Mobile 390x844 Lightbox open, screenshot & close
+  await runMobileLightboxChecks({
+    page,
+    cfg,
+    checks,
+    screenshots,
+    helpers: lightboxHelpers,
+  });
 
   // Mobile search expand & submit (zero horizontal overflow at 390px)
   await page.events();
