@@ -46,6 +46,7 @@ const { writeFile } = await import('node:fs/promises');
 const pathMod = await import('node:path');
 const cfg = globalThis.__SHIZUKU_VERIFY_CONFIG;
 const { runPublicWallSuite } = await import(cfg.publicWallModuleUrl);
+const { runPrivateAdminSuite } = await import(cfg.privateAdminModuleUrl);
 
 const checks = [];
 const screenshots = [];
@@ -68,10 +69,15 @@ try {
   );
   const page = task.page('p1');
 
-  if (cfg.suite === 'smoke' || cfg.suite === 'public' || cfg.suite === 'all') {
+  if (cfg.suite === 'smoke' || cfg.suite === 'public') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'private') {
+    await runPrivateAdminSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'all') {
+    await runPublicWallSuite({ page, cfg, checks, screenshots });
+    await runPrivateAdminSuite({ page, cfg, checks, screenshots });
   } else {
-    throw new Error('Suite "' + cfg.suite + '" is scheduled for T11/T12 and not yet implemented');
+    throw new Error('Suite "' + cfg.suite + '" is scheduled for T12 and not yet implemented');
   }
   if (checks.length === 0) {
     throw new Error('No verification checks executed');
@@ -142,6 +148,7 @@ async function main() {
     webUrl: envData.webUrl,
     profileName: opts.profileName,
     publicWallModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-public-wall.mjs')).href,
+    privateAdminModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-private-admin.mjs')).href,
     seed: {
       adminPassword: seedData.adminPassword,
       publicMediaIds: seedData.publicMediaIds,

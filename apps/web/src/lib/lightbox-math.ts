@@ -24,6 +24,7 @@ export interface LightboxRouteState {
   readonly initialIndex?: number;
   readonly originRect?: RectBox;
   readonly triggerMediaId?: string;
+  readonly isAdminContext?: boolean;
 }
 
 export const LIGHTBOX_MIN_ZOOM = 1;

@@ -1,5 +1,7 @@
 import {
+  AdminCollectionDTOSchema,
   AdminCollectionsResponseSchema,
+  AdminMediaDetailResponseSchema,
   ApiErrorResponseSchema,
   ApiTokensListResponseSchema,
   AuthMeResponseSchema,
@@ -10,17 +12,27 @@ import {
   PublicMediaDetailResponseSchema,
   PublicWallResponseSchema,
   TagsListResponseSchema,
+  UploadCompleteResponseSchema,
+  UploadInitResponseSchema,
+  type AdminCollectionDTO,
   type AdminCollectionsResponse,
+  type AdminMediaDetailResponse,
   type ApiErrorCode,
   type ApiTokensListResponse,
   type AuthMeResponse,
+  type CollectionCreateInput,
   type HealthResponse,
   type MediaListResponse,
+  type MediaType,
   type PublicCollectionDetailResponse,
   type PublicCollectionsResponse,
   type PublicMediaDetailResponse,
   type PublicWallResponse,
   type TagsListResponse,
+  type UploadCompleteInput,
+  type UploadCompleteResponse,
+  type UploadInitInput,
+  type UploadInitResponse,
 } from '@shizuku/shared';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -264,6 +276,20 @@ export async function apiRequest<TResponse>(
   return parsedBody as TResponse;
 }
 
+const AdminCollectionCreateResponseSchema: ResponseSchema<{
+  readonly collection: AdminCollectionDTO;
+}> = {
+  safeParse(input: unknown) {
+    if (typeof input !== 'object' || input === null || !('collection' in input)) {
+      return { success: false };
+    }
+    const parsed = AdminCollectionDTOSchema.safeParse(
+      (input as { readonly collection: unknown }).collection,
+    );
+    return parsed.success ? { success: true, data: { collection: parsed.data } } : { success: false };
+  },
+};
+
 export const apiClient = {
   public: {
     health(signal?: AbortSignal): Promise<HealthResponse> {
@@ -335,6 +361,7 @@ export const apiClient = {
         q?: string;
         collection?: string;
         tag?: string;
+        mediaType?: MediaType;
         visibility?: 'private' | 'public';
         unorganized?: boolean;
         trash?: 'exclude' | 'only' | 'include';
@@ -350,6 +377,13 @@ export const apiClient = {
         signal,
       });
     },
+    mediaDetail(id: string, signal?: AbortSignal): Promise<AdminMediaDetailResponse> {
+      return apiRequest({
+        path: `/api/v1/media/${encodeURIComponent(id)}`,
+        schema: AdminMediaDetailResponseSchema,
+        signal,
+      });
+    },
     collections(signal?: AbortSignal): Promise<AdminCollectionsResponse> {
       return apiRequest({
         path: '/api/v1/collections',
@@ -357,10 +391,43 @@ export const apiClient = {
         signal,
       });
     },
+    createCollection(
+      input: Partial<CollectionCreateInput> & { readonly name: string },
+      signal?: AbortSignal,
+    ): Promise<{ readonly collection: AdminCollectionDTO }> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/collections',
+        body: input,
+        schema: AdminCollectionCreateResponseSchema,
+        signal,
+      });
+    },
     tags(signal?: AbortSignal): Promise<TagsListResponse> {
       return apiRequest({
         path: '/api/v1/tags',
         schema: TagsListResponseSchema,
+        signal,
+      });
+    },
+    uploadsInit(input: UploadInitInput, signal?: AbortSignal): Promise<UploadInitResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/uploads/init',
+        body: input,
+        schema: UploadInitResponseSchema,
+        signal,
+      });
+    },
+    uploadsComplete(
+      input: UploadCompleteInput,
+      signal?: AbortSignal,
+    ): Promise<UploadCompleteResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/uploads/complete',
+        body: input,
+        schema: UploadCompleteResponseSchema,
         signal,
       });
     },
