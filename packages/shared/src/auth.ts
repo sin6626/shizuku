@@ -17,6 +17,7 @@ export const AuthMeResponseSchema = z
   .object({
     authenticated: z.boolean(),
     scopes: z.array(TokenScopeSchema).optional(),
+    expiresAt: z.number().int().positive().optional(),
   })
   .strict();
 export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;

@@ -35,7 +35,7 @@
   - **验证门禁**：双桶与 CORS 集成单测全绿（断言预签名 URL 的 `X-Amz-SignedHeaders` 同时含 `content-length` 与 `content-type`、公开副本 `Cache-Control: public, max-age=3600`、删除公开副本失败时不将 `public_synced` 误置 `0`、Mock 25MB 断流、`OPTIONS`/CORS 响应头、单图与多合集公私切换、软删除即时回收、重复调用幂等）。
   - **对应验收**：`AC-3`, `AC-6`
 
-- [ ] **T04 · 实现管理员 Session 鉴权、分权可吊销 API Token 与权限中间件**
+- [x] **T04 · 实现管理员 Session 鉴权、分权可吊销 API Token 与权限中间件**
   - **交付内容**：
     - 实现 `crypto.scrypt` 密码校验、轻量防爆破限流、`POST /api/v1/auth/login`、`POST /api/v1/auth/logout`、`GET /api/v1/auth/me`（`HttpOnly; SameSite=Lax` Cookie + SQLite `sessions` 表）。
     - 实现 `GET/POST/DELETE /api/v1/tokens`（严格仅限管理员 Web Session 访问；创建时仅返回一次明文 Token，库内仅存 SHA-256 与脱敏前缀；删除即刻写 `revoked_at` 吊销）。
