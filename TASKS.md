@@ -43,7 +43,7 @@
   - **验证门禁**：鉴权、作用域越权拦截与即时吊销单测全绿。
   - **对应验收**：`AC-1`, `AC-4`
 
-- [ ] **T05 · 实现上传入库安全闭环（`uploads` 会话表、流式 25MB 断流、服务端实算 `sha256`、`sharp ^0.34` 防像素炸弹与 EXIF 纠偏）与 V2 占位路由**
+- [x] **T05 · 实现上传入库安全闭环（`uploads` 会话表、流式 25MB 断流、服务端实算 `sha256`、`sharp ^0.34` 防像素炸弹与 EXIF 纠偏）与 V2 占位路由**
   - **交付内容**：
     - 实现 `POST /api/v1/uploads/init`：参数拦截 `> 25MB` 返回 `413`；`sha256` 命中正常记录复用并合并合集/标签/非空元数据（`deduplicated`）；命中回收站记录自动恢复并合并（`restored`）；新图写入 `uploads` 会话表（记录 `id`, `sha256`, `size_bytes`, `mime_type`, `meta_json`, `expires_at`）并签发绑定 `content-length` 与 `content-type` 的私有桶暂存 Presigned PUT（`upload_required`）。
     - 实现 `POST /api/v1/uploads/complete`：

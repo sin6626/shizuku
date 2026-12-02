@@ -17,6 +17,8 @@
     "better-sqlite3": "^12.0.0",
     "drizzle-orm": "^0.41.0",
     "hono": "^4.7.0",
+    "sharp": "^0.34.0",
+    "thumbhash": "^0.1.1",
     "ulid": "^2.3.0",
     "zod": "^3.24.4"
   },
