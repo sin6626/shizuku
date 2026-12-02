@@ -1,0 +1,203 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { APP_ROUTE_PATHS } from '../App';
+import {
+  ApiClientError,
+  apiRequest,
+  buildQueryUrl,
+  formatApiErrorMessage,
+  formatLoginErrorMessage,
+} from '../lib/api';
+import {
+  MOTION_CURVE,
+  MOTION_CURVE_CSS,
+  MOTION_DURATIONS,
+  createLightboxTransition,
+  createPanelTransition,
+  createPillTransition,
+  createStaggerItemTransition,
+} from '../lib/motion';
+
+const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Web design system tokens, continuity motion primitives, routes, and apiClient', () => {
+  it('declares all 7 canonical routes required by TechStack.md', () => {
+    expect(APP_ROUTE_PATHS).toEqual([
+      '/',
+      '/c/:slug',
+      '/m/:id',
+      '/login',
+      '/library',
+      '/library/collections/:slug',
+      '/library/settings',
+    ]);
+  });
+
+  it('defines DESIGN.md light-only blue-and-white CSS tokens with zero dark mode or gradients', () => {
+    const css = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
+    expect(css).toContain('--color-bg: #ffffff;');
+    expect(css).toContain('--color-surface-subtle: #f5f5f7;');
+    expect(css).toContain('--color-accent: #1d4ed8;');
+    expect(css).toContain('--color-accent-hover: #1e40af;');
+    expect(css).toContain('--color-text: #181818;');
+    expect(css).toContain('--color-text-secondary: #6a6a6a;');
+    expect(css).toContain('--motion-curve: cubic-bezier(0.32, 0.72, 0, 1);');
+    expect(css).toContain('color-scheme: only light;');
+    expect(css).toContain('prefers-reduced-motion: reduce');
+    expect(css).not.toContain('linear-gradient');
+    expect(css).not.toContain('radial-gradient');
+    expect(css).not.toContain('prefers-color-scheme: dark');
+  });
+
+  it('configures Continuity motion durations (desktop 2/3, 25ms stagger, 150ms reduced fade)', () => {
+    expect(MOTION_CURVE).toEqual([0.32, 0.72, 0, 1]);
+    expect(MOTION_CURVE_CSS).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
+    expect(MOTION_DURATIONS.desktop.lightboxMs).toBeGreaterThanOrEqual(300);
+    expect(MOTION_DURATIONS.desktop.lightboxMs).toBeLessThanOrEqual(460);
+    expect(MOTION_DURATIONS.desktop.panelMs).toBeGreaterThanOrEqual(230);
+    expect(MOTION_DURATIONS.desktop.panelMs).toBeLessThanOrEqual(330);
+    expect(MOTION_DURATIONS.desktop.pillMs).toBeGreaterThanOrEqual(260);
+    expect(MOTION_DURATIONS.desktop.pillMs).toBeLessThanOrEqual(300);
+    expect(MOTION_DURATIONS.menuStaggerMs).toBe(25);
+    expect(MOTION_DURATIONS.reducedFadeMs).toBe(150);
+
+    expect(createPillTransition(false)).toMatchObject({ duration: 0.28, ease: MOTION_CURVE });
+    expect(createPillTransition(true)).toMatchObject({ duration: 0.15 });
+    expect(createPanelTransition(true)).toMatchObject({ duration: 0.15 });
+    expect(createLightboxTransition(true)).toMatchObject({ duration: 0.15 });
+    expect(createStaggerItemTransition(2, false)).toMatchObject({ delay: 0.05 });
+    expect(createStaggerItemTransition(2, true)).toMatchObject({ duration: 0.15 });
+  });
+
+  it('builds clean query URLs skipping undefined values', () => {
+    const built = buildQueryUrl('/api/v1/public/wall', {
+      q: 'cobalt',
+      tag: undefined,
+      limit: 20,
+    });
+    expect(built.url).toBe('/api/v1/public/wall?q=cobalt&limit=20');
+    expect(built.cleanParams).toEqual({ q: 'cobalt', limit: 20 });
+  });
+
+  it('maps login errors strictly so only HTTP 401 reports incorrect password', () => {
+    expect(formatLoginErrorMessage(new ApiClientError(401, 'UNAUTHORIZED', 'Invalid password'))).toBe(
+      '口令不正确',
+    );
+
+    const rateLimitMsg = formatLoginErrorMessage(
+      new ApiClientError(429, 'RATE_LIMITED', 'Too many attempts'),
+    );
+    expect(rateLimitMsg).toContain('尝试次数过多');
+    expect(rateLimitMsg).not.toContain('口令不正确');
+
+    const networkMsg = formatLoginErrorMessage(
+      new ApiClientError(0, 'NETWORK_ERROR', 'Failed to fetch'),
+    );
+    expect(networkMsg).toContain('网络');
+    expect(networkMsg).not.toContain('口令不正确');
+
+    const payloadTooLargeMsg = formatLoginErrorMessage(
+      new ApiClientError(413, 'PAYLOAD_TOO_LARGE', 'Body too large'),
+    );
+    expect(payloadTooLargeMsg).toContain('超出大小限制');
+    expect(payloadTooLargeMsg).not.toContain('口令不正确');
+
+    const server500Msg = formatLoginErrorMessage(
+      new ApiClientError(500, 'INTERNAL_ERROR', 'Internal server error'),
+    );
+    expect(server500Msg).toContain('服务暂时不可用');
+    expect(server500Msg).not.toContain('口令不正确');
+
+    const server503Msg = formatLoginErrorMessage(
+      new ApiClientError(503, 'INTERNAL_ERROR', 'Service unavailable'),
+    );
+    expect(server503Msg).toContain('服务暂时不可用');
+    expect(server503Msg).not.toContain('口令不正确');
+
+    const badReqMsg = formatLoginErrorMessage(
+      new ApiClientError(400, 'VALIDATION_ERROR', 'Bad request'),
+    );
+    expect(badReqMsg).not.toContain('口令不正确');
+    expect(formatLoginErrorMessage(new Error('unexpected'))).not.toContain('口令不正确');
+  });
+
+  it('formats API data errors distinctly across network, auth, rate-limit, payload, and 5xx states', async () => {
+    expect(formatApiErrorMessage(new ApiClientError(0, 'NETWORK_ERROR', 'offline'))).toContain(
+      '网络连接失败',
+    );
+    expect(formatApiErrorMessage(new ApiClientError(401, 'UNAUTHORIZED', 'expired'))).toContain(
+      '登录状态已失效',
+    );
+    expect(formatApiErrorMessage(new ApiClientError(403, 'FORBIDDEN', 'denied'))).toContain(
+      '没有权限',
+    );
+    expect(
+      formatApiErrorMessage(new ApiClientError(413, 'PAYLOAD_TOO_LARGE', 'too large')),
+    ).toContain('超出大小限制');
+    expect(formatApiErrorMessage(new ApiClientError(429, 'RATE_LIMITED', 'slow down'))).toContain(
+      '请求过于频繁',
+    );
+    expect(formatApiErrorMessage(new ApiClientError(502, 'INTERNAL_ERROR', 'bad gateway'))).toContain(
+      '服务端响应异常',
+    );
+
+    // End-to-end apiRequest failure classification
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('network down'));
+    await expect(apiRequest({ path: '/api/v1/public/wall' })).rejects.toMatchObject({
+      status: 0,
+      code: 'NETWORK_ERROR',
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'boom' } }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await expect(apiRequest({ path: '/api/v1/public/wall' })).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL_ERROR',
+    });
+  });
+
+  it('forbids silent .catch(() => undefined) swallowing across all route modules and requires ErrorState wiring', () => {
+    const routesDir = path.join(WEB_ROOT, 'src/routes');
+    const routeFiles = readdirSync(routesDir).filter(
+      (name) => name.endsWith('.ts') || name.endsWith('.tsx'),
+    );
+
+    for (const file of routeFiles) {
+      const source = readFileSync(path.join(routesDir, file), 'utf8');
+      expect(source, `${file} must never swallow errors with .catch(() => undefined)`).not.toMatch(
+        /\.catch\(\s*\(\s*\)\s*=>\s*undefined\s*\)/,
+      );
+    }
+
+    const pagesRequiringErrorState = [
+      'PublicWallPage.tsx',
+      'PublicCollectionPage.tsx',
+      'MediaDetailPage.tsx',
+      'LoginPage.tsx',
+      'LibraryPage.tsx',
+      'LibraryCollectionPage.tsx',
+      'LibrarySettingsPage.tsx',
+    ];
+    for (const pageFile of pagesRequiringErrorState) {
+      const source = readFileSync(path.join(routesDir, pageFile), 'utf8');
+      expect(source, `${pageFile} must render ErrorState with retry`).toContain('<ErrorState');
+      expect(source, `${pageFile} must wire onRetry`).toContain('onRetry=');
+    }
+
+    const gateSource = readFileSync(path.join(routesDir, 'useAdminGate.ts'), 'utf8');
+    expect(gateSource).toContain("status: 'checking' | 'authenticated' | 'error'");
+    expect(gateSource).toContain('formatApiErrorMessage');
+  });
+});

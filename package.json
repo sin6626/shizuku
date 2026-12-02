@@ -10,7 +10,9 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
-    "build": "pnpm -r --if-present build",
+    "dev:server": "pnpm --filter @shizuku/server dev",
+    "dev:web": "pnpm --filter @shizuku/web dev",
+    "build": "pnpm --filter @shizuku/shared build && pnpm --filter @shizuku/server build && pnpm --filter @shizuku/web build",
     "typecheck": "pnpm --filter @shizuku/shared build && pnpm -r --if-present typecheck",
     "test": "pnpm --filter @shizuku/shared build && pnpm -r --if-present test",
     "check:loc": "node scripts/check-file-lines.mjs"

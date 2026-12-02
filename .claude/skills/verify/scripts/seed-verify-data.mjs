@@ -1,0 +1,327 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../../..');
+const SERVER_PKG_JSON = path.join(REPO_ROOT, 'apps/server/package.json');
+const SERVER_DIST_INDEX = path.join(REPO_ROOT, 'apps/server/dist/index.js');
+
+const requireFromServer = createRequire(SERVER_PKG_JSON);
+const sharp = requireFromServer('sharp');
+
+function buildArtworkSvg(spec) {
+  const { width, height, bg, accent, accent2, frame, shapes } = spec;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <rect width="${width}" height="${height}" fill="${bg}" />
+  ${frame ? `<rect x="40" y="40" width="${width - 80}" height="${height - 80}" rx="20" fill="none" stroke="${frame}" stroke-width="2" />` : ''}
+  ${shapes
+    .map((shape) => {
+      if (shape.kind === 'circle') {
+        return `<circle cx="${shape.cx}" cy="${shape.cy}" r="${shape.r}" fill="${shape.fill === 'accent' ? accent : shape.fill === 'accent2' ? accent2 : shape.fill}" />`;
+      }
+      return `<rect x="${shape.x}" y="${shape.y}" width="${shape.w}" height="${shape.h}" rx="${shape.rx ?? 0}" fill="${shape.fill === 'accent' ? accent : shape.fill === 'accent2' ? accent2 : shape.fill}" />`;
+    })
+    .join('\n  ')}
+</svg>`;
+}
+
+const SAMPLE_ARTWORKS = [
+  {
+    id: '01JSHIZUKUPUB0000000000001',
+    visibility: 'public',
+    title: 'Cobalt Window Light',
+    note: 'SECRET_VERIFY_NOTE_ONLY_ADMIN',
+    ocrText: 'VERIFY_SECRET_OCR_ALPHA',
+    agentSummary: 'VERIFY_SECRET_AGENT_SUMMARY',
+    tags: ['cobalt', 'architecture'],
+    collections: ['col_pub_cobalt'],
+    width: 900,
+    height: 1200,
+    bg: '#F3F6FD',
+    accent: '#1D4ED8',
+    accent2: '#DBEAFE',
+    frame: null,
+    shapes: [
+      { kind: 'rect', x: 140, y: 160, w: 620, h: 520, rx: 24, fill: 'accent2' },
+      { kind: 'circle', cx: 560, cy: 360, r: 150, fill: 'accent' },
+      { kind: 'rect', x: 140, y: 740, w: 380, h: 280, rx: 16, fill: '#FFFFFF' },
+    ],
+  },
+  {
+    id: '01JSHIZUKUPUB0000000000002',
+    visibility: 'public',
+    title: 'White Paper Study',
+    note: 'PRIVATE_NOTE_WHITE_PAPER',
+    ocrText: 'PRIVATE_OCR_WHITE_PAPER',
+    agentSummary: 'Minimal white sheet for 1px hairline verification',
+    tags: ['minimal', 'white'],
+    collections: ['col_pub_quiet'],
+    width: 1000,
+    height: 1250,
+    bg: '#FFFFFF',
+    accent: '#1D4ED8',
+    accent2: '#F5F5F7',
+    frame: null,
+    shapes: [
+      { kind: 'rect', x: 160, y: 200, w: 680, h: 640, rx: 16, fill: 'accent2' },
+      { kind: 'circle', cx: 500, cy: 520, r: 96, fill: 'accent' },
+    ],
+  },
+  {
+    id: '01JSHIZUKUPUB0000000000003',
+    visibility: 'public',
+    title: 'Horizon Line',
+    note: 'PRIVATE_NOTE_HORIZON',
+    ocrText: '',
+    agentSummary: '',
+    tags: ['cobalt', 'landscape'],
+    collections: ['col_pub_cobalt'],
+    width: 1440,
+    height: 960,
+    bg: '#EEF2FA',
+    accent: '#1D4ED8',
+    accent2: '#BFDBFE',
+    frame: null,
+    shapes: [
+      { kind: 'rect', x: 0, y: 540, w: 1440, h: 420, rx: 0, fill: 'accent2' },
+      { kind: 'circle', cx: 1020, cy: 330, r: 130, fill: 'accent' },
+      { kind: 'rect', x: 160, y: 420, w: 540, h: 220, rx: 20, fill: '#FFFFFF' },
+    ],
+  },
+  {
+    id: '01JSHIZUKUPUB0000000000004',
+    visibility: 'public',
+    title: 'Square Porcelain',
+    note: 'PRIVATE_NOTE_SQUARE',
+    ocrText: '',
+    agentSummary: '',
+    tags: ['minimal', 'ceramic'],
+    collections: ['col_pub_quiet'],
+    width: 1080,
+    height: 1080,
+    bg: '#F5F5F7',
+    accent: '#1E40AF',
+    accent2: '#FFFFFF',
+    frame: null,
+    shapes: [
+      { kind: 'circle', cx: 540, cy: 540, r: 340, fill: 'accent2' },
+      { kind: 'circle', cx: 540, cy: 540, r: 140, fill: 'accent' },
+    ],
+  },
+  {
+    id: '01JSHIZUKUPRV0000000000005',
+    visibility: 'private',
+    title: 'CONFIDENTIAL_PRIVATE_DROP',
+    note: 'CONFIDENTIAL_NOTE_TOKEN_777',
+    ocrText: 'CONFIDENTIAL_OCR_CHINESE_私密发票',
+    agentSummary: 'CONFIDENTIAL_SUMMARY_PRIVATE',
+    tags: ['private-draft'],
+    collections: ['col_priv_vault'],
+    width: 960,
+    height: 1200,
+    bg: '#E8EEF9',
+    accent: '#181818',
+    accent2: '#FFFFFF',
+    frame: null,
+    shapes: [{ kind: 'rect', x: 200, y: 260, w: 560, h: 680, rx: 24, fill: 'accent2' }],
+  },
+];
+
+async function main() {
+  const verifyDir = process.env.VERIFY_DIR;
+  if (!verifyDir) {
+    throw new Error('VERIFY_DIR environment variable is required');
+  }
+  const apiPort = Number(process.env.API_PORT ?? 4190);
+  const dbPath = path.join(verifyDir, 'shizuku.db');
+  const mockS3Dir = path.join(verifyDir, 'mock-s3');
+  const siteBaseUrl = `http://127.0.0.1:${apiPort}`;
+
+  const serverMod = await import(pathToFileURL(SERVER_DIST_INDEX).href);
+  const {
+    createDatabase,
+    LocalS3MockAdapter,
+    hashPassword,
+    processImageBuffer,
+    rebuildMediaFts,
+    syncPublicObjects,
+  } = serverMod;
+
+  const adminPassword = `verify-${randomBytes(8).toString('hex')}`;
+  const adminPasswordHash = await hashPassword(adminPassword);
+  const sessionSecret = randomBytes(32).toString('hex');
+
+  const db = createDatabase(dbPath);
+  const storage = new LocalS3MockAdapter({
+    rootDir: mockS3Dir,
+    baseUrl: siteBaseUrl,
+    publicBaseUrl: `${siteBaseUrl}/_mock-s3/public`,
+    signingSecret: sessionSecret,
+  });
+
+  const baseNow = Date.now() - 60_000;
+
+  try {
+    const collections = [
+      {
+        id: 'col_pub_cobalt',
+        slug: 'cobalt-study',
+        name: '蓝白研究',
+        description: 'Pure light cobalt compositions',
+        visibility: 'public',
+        sortOrder: 1,
+      },
+      {
+        id: 'col_pub_quiet',
+        slug: 'quiet-frames',
+        name: '静物构图',
+        description: 'Whitespace and proportion',
+        visibility: 'public',
+        sortOrder: 2,
+      },
+      {
+        id: 'col_priv_vault',
+        slug: 'private-vault',
+        name: 'CONFIDENTIAL_VAULT_COLLECTION',
+        description: 'Private verification collection',
+        visibility: 'private',
+        sortOrder: 3,
+      },
+    ];
+
+    for (const col of collections) {
+      db.sqlite
+        .prepare(
+          `INSERT INTO collections (
+            id, slug, name, description, cover_media_id, visibility, sort_order, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+        )
+        .run(
+          col.id,
+          col.slug,
+          col.name,
+          col.description,
+          col.visibility,
+          col.sortOrder,
+          baseNow,
+          baseNow,
+        );
+    }
+
+    for (let index = 0; index < SAMPLE_ARTWORKS.length; index += 1) {
+      const art = SAMPLE_ARTWORKS[index];
+      const svg = buildArtworkSvg(art);
+      const pngBuffer = await sharp(Buffer.from(svg, 'utf8')).png().toBuffer();
+      const sha256 = createHash('sha256').update(pngBuffer).digest('hex');
+
+      const processed = await processImageBuffer(pngBuffer, {
+        mediaType: 'image',
+        mimeType: 'image/png',
+        extension: 'png',
+      });
+
+      const originalKey = `originals/2026/12/${art.id}.png`;
+      const thumbKey = `thumbs/2026/12/${art.id}_640.webp`;
+      const displayKey = `display/2026/12/${art.id}_1920.webp`;
+
+      await storage.putObject('private', originalKey, pngBuffer, 'image/png', 'private, max-age=3600');
+      await storage.putObject(
+        'private',
+        thumbKey,
+        processed.thumbBuffer,
+        processed.thumbMimeType,
+        'private, max-age=3600',
+      );
+      await storage.putObject(
+        'private',
+        displayKey,
+        processed.displayBuffer,
+        processed.displayMimeType,
+        'private, max-age=3600',
+      );
+
+      const createdAt = baseNow + index * 1000;
+      db.sqlite
+        .prepare(
+          `INSERT INTO media (
+            id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
+            original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
+            dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
+            ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+          ) VALUES (
+            ?, ?, 'image', 'image/png', ?, ?, ?, NULL,
+            ?, ?, ?, NULL, 0, ?,
+            ?, ?, ?, 'https://example.com/shizuku-study', 'web', 'upload', ?,
+            'done', ?, '{}', ?, ?, ?, NULL
+          )`,
+        )
+        .run(
+          art.id,
+          sha256,
+          pngBuffer.byteLength,
+          processed.width,
+          processed.height,
+          originalKey,
+          displayKey,
+          thumbKey,
+          processed.thumbhash,
+          processed.dominantColor,
+          art.title,
+          art.note,
+          art.ocrText,
+          art.agentSummary,
+          art.visibility,
+          createdAt,
+          createdAt,
+        );
+
+      for (const tagName of art.tags) {
+        const tagId = `tag_${createHash('sha256').update(tagName).digest('hex').slice(0, 12)}`;
+        db.sqlite
+          .prepare('INSERT OR IGNORE INTO tags (id, name, created_at) VALUES (?, ?, ?)')
+          .run(tagId, tagName, createdAt);
+        db.sqlite
+          .prepare('INSERT OR IGNORE INTO media_tags (media_id, tag_id) VALUES (?, ?)')
+          .run(art.id, tagId);
+      }
+
+      for (const colId of art.collections) {
+        db.sqlite
+          .prepare('INSERT OR IGNORE INTO collection_media (collection_id, media_id, added_at) VALUES (?, ?, ?)')
+          .run(colId, art.id, createdAt);
+      }
+
+      rebuildMediaFts(db.sqlite, art.id);
+      await syncPublicObjects(db.sqlite, storage, art.id);
+    }
+
+    const seedManifest = {
+      dbPath,
+      mockS3Dir,
+      siteBaseUrl,
+      adminPassword,
+      adminPasswordHash,
+      sessionSecret,
+      publicMediaIds: SAMPLE_ARTWORKS.filter((a) => a.visibility === 'public').map((a) => a.id),
+      privateMediaId: '01JSHIZUKUPRV0000000000005',
+      publicCollectionSlugs: ['cobalt-study', 'quiet-frames'],
+      privateCollectionSlug: 'private-vault',
+      privateCollectionName: 'CONFIDENTIAL_VAULT_COLLECTION',
+      privateMediaTitle: 'CONFIDENTIAL_PRIVATE_DROP',
+      privateSecretNote: 'SECRET_VERIFY_NOTE_ONLY_ADMIN',
+    };
+
+    await writeFile(path.join(verifyDir, 'seed.json'), JSON.stringify(seedManifest, null, 2), 'utf8');
+  } finally {
+    db.close();
+  }
+}
+
+main().catch((err) => {
+  console.error('[verify:seed] Failed:', err);
+  process.exit(1);
+});

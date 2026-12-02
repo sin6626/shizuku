@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays']);
+
+function parseArgs(argv) {
+  const opts = {
+    suite: 'smoke',
+    verifyDir: process.env.VERIFY_DIR ?? '',
+    profileName: process.env.EGO_PROFILE_NAME ?? '',
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--suite' && argv[i + 1]) {
+      opts.suite = argv[i + 1];
+      i += 1;
+    } else if (arg === '--verify-dir' && argv[i + 1]) {
+      opts.verifyDir = argv[i + 1];
+      i += 1;
+    } else if (arg === '--profile' && argv[i + 1]) {
+      opts.profileName = argv[i + 1];
+      i += 1;
+    }
+  }
+
+  if (!VALID_SUITES.has(opts.suite)) {
+    throw new Error(`Invalid --suite "${opts.suite}". Expected one of: ${[...VALID_SUITES].join(', ')}`);
+  }
+  if (!opts.verifyDir) {
+    throw new Error('Missing --verify-dir <path> or VERIFY_DIR environment variable');
+  }
+  return opts;
+}
+
+function buildEgoDriverScript(config) {
+  return `
+globalThis.__SHIZUKU_VERIFY_CONFIG = ${JSON.stringify(config)};
+
+const { writeFile } = await import('node:fs/promises');
+const pathMod = await import('node:path');
+const cfg = globalThis.__SHIZUKU_VERIFY_CONFIG;
+const { runPublicWallSuite } = await import(cfg.publicWallModuleUrl);
+
+const checks = [];
+const screenshots = [];
+const startedAt = new Date().toISOString();
+let task = null;
+let failure = null;
+
+try {
+  const availableProfiles = await profiles();
+  const preferredProfile =
+    (cfg.profileName
+      ? availableProfiles.find((p) => p.name === cfg.profileName)
+      : undefined) ??
+    availableProfiles.find((p) => /chrome/i.test(p.name)) ??
+    availableProfiles[0];
+
+  task = await taskSpace(
+    'shizuku-verify-' + cfg.suite,
+    preferredProfile ? { profileId: preferredProfile.id } : undefined,
+  );
+  const page = task.page('p1');
+
+  if (cfg.suite === 'smoke' || cfg.suite === 'public' || cfg.suite === 'all') {
+    await runPublicWallSuite({ page, cfg, checks, screenshots });
+  } else {
+    throw new Error('Suite "' + cfg.suite + '" is scheduled for T11/T12 and not yet implemented');
+  }
+  if (checks.length === 0) {
+    throw new Error('No verification checks executed');
+  }
+} catch (err) {
+  const cause = err && typeof err === 'object' && 'cause' in err && err.cause ? ' | cause=' + String(err.cause) : '';
+  failure = (err instanceof Error ? err.message : String(err)) + cause;
+} finally {
+  if (task) {
+    try {
+      await task.finish({ keep: [] });
+    } catch (finishErr) {
+      console.error('[verify] Failed to finish ego-browser taskSpace:', finishErr);
+    }
+  }
+}
+
+const report = {
+  suite: cfg.suite,
+  runId: cfg.runId,
+  startedAt,
+  finishedAt: new Date().toISOString(),
+  passed: failure === null && checks.every((c) => c.passed),
+  failure,
+  checkCount: checks.length,
+  checks,
+  screenshots,
+};
+
+const reportPath = pathMod.join(cfg.evidenceDir, 'report.json');
+await writeFile(reportPath, JSON.stringify(report, null, 2), 'utf8');
+console.log(JSON.stringify({ reportPath, passed: report.passed, checkCount: report.checkCount, screenshots, failure }, null, 2));
+
+if (!report.passed) {
+  process.exitCode = 1;
+}
+`;
+}
+
+async function runEgoBrowserScript(scriptSource) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('ego-browser', ['nodejs'], {
+      stdio: ['pipe', 'inherit', 'inherit'],
+    });
+
+    child.once('error', reject);
+    child.once('exit', (code, signal) => {
+      resolve({ code, signal });
+    });
+
+    child.stdin.write(scriptSource, 'utf8');
+    child.stdin.end();
+  });
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const verifyDir = path.resolve(opts.verifyDir);
+  const envData = JSON.parse(await readFile(path.join(verifyDir, 'env.json'), 'utf8'));
+  const seedData = JSON.parse(await readFile(path.join(verifyDir, 'seed.json'), 'utf8'));
+
+  const driverConfig = {
+    suite: opts.suite,
+    runId: envData.runId,
+    verifyDir,
+    evidenceDir: envData.evidenceDir,
+    apiUrl: envData.apiUrl,
+    webUrl: envData.webUrl,
+    profileName: opts.profileName,
+    publicWallModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-public-wall.mjs')).href,
+    seed: {
+      adminPassword: seedData.adminPassword,
+      publicMediaIds: seedData.publicMediaIds,
+      privateMediaId: seedData.privateMediaId,
+      publicCollectionSlugs: seedData.publicCollectionSlugs,
+      privateCollectionSlug: seedData.privateCollectionSlug,
+      privateCollectionName: seedData.privateCollectionName,
+      privateMediaTitle: seedData.privateMediaTitle,
+      privateSecretNote: seedData.privateSecretNote,
+    },
+  };
+
+  const script = buildEgoDriverScript(driverConfig);
+  const result = await runEgoBrowserScript(script);
+  if (result.code !== 0) {
+    process.exit(result.code ?? 1);
+  }
+}
+
+main().catch((err) => {
+  console.error('[verify-interactions] Fatal error:', err);
+  process.exit(1);
+});

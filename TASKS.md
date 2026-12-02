@@ -82,7 +82,7 @@
 
 ## Milestone 2 · Web 蓝白公开图墙、私密管理端与实机验证闭环（`apps/web` + `.claude/skills/verify/`）
 
-- [ ] **T08 · 初始化 `apps/web` 蓝白纯浅色设计系统、7 路由骨架、代理闭环与 `.claude/skills/verify/` 实机冒烟 [UI/UX 门禁]**
+- [x] **T08 · 初始化 `apps/web` 蓝白纯浅色设计系统、7 路由骨架、代理闭环与 `.claude/skills/verify/` 实机冒烟 [UI/UX 门禁]**
   - **交付内容**：
     - 搭建 React + Vite + Tailwind CSS v4 + Motion + React Router 工程，接入 `assets/icon/`（`favicon-32.png`、`apple-touch-icon.png`、`icon-light.svg`、`icon-monochrome.svg`）。
     - 100% 落地 [DESIGN.md](./DESIGN.md) 蓝白纯浅色令牌（`#FFFFFF`/`#F5F5F7`/`#1D4ED8`/`#181818`/`#6A6A6A`、`Geist` + CJK 回退、`4px` 栅格、1.5× 留白、`16px`/`12px` 缝隙、`12px` 圆角、`1.5px` 线性图标 `24×24` 框内 `18px` 图形、零渐变、零暗色、零框套框）与 [docs/animation-spec.md](./docs/animation-spec.md) 动效原语（`cubic-bezier(0.32, 0.72, 0, 1)`、桌面 2/3 时长、断点静态切换零过渡、`prefers-reduced-motion` 150ms 淡入淡出）。

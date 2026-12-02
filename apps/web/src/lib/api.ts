@@ -1,0 +1,375 @@
+import {
+  AdminCollectionsResponseSchema,
+  ApiErrorResponseSchema,
+  ApiTokensListResponseSchema,
+  AuthMeResponseSchema,
+  HealthResponseSchema,
+  MediaListResponseSchema,
+  PublicCollectionDetailResponseSchema,
+  PublicCollectionsResponseSchema,
+  PublicMediaDetailResponseSchema,
+  PublicWallResponseSchema,
+  TagsListResponseSchema,
+  type AdminCollectionsResponse,
+  type ApiErrorCode,
+  type ApiTokensListResponse,
+  type AuthMeResponse,
+  type HealthResponse,
+  type MediaListResponse,
+  type PublicCollectionDetailResponse,
+  type PublicCollectionsResponse,
+  type PublicMediaDetailResponse,
+  type PublicWallResponse,
+  type TagsListResponse,
+} from '@shizuku/shared';
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+export interface ResponseSchema<TResponse> {
+  safeParse(input: unknown): { readonly success: true; readonly data: TResponse } | { readonly success: false };
+}
+
+export interface ApiRequestOptions<TResponse> {
+  readonly method?: HttpMethod;
+  readonly path: string;
+  readonly params?: Record<string, string | number | boolean | undefined>;
+  readonly body?: unknown;
+  readonly headers?: Record<string, string>;
+  readonly schema?: ResponseSchema<TResponse>;
+  readonly signal?: AbortSignal;
+}
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
+  readonly details?: Record<string, unknown>;
+
+  constructor(
+    status: number,
+    code: ApiErrorCode | 'NETWORK_ERROR' | 'INVALID_RESPONSE',
+    message: string,
+    details?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function formatApiErrorMessage(err: unknown, fallback = '加载失败，请稍后重试'): string {
+  if (err instanceof ApiClientError) {
+    if (err.status === 0 || err.code === 'NETWORK_ERROR') {
+      return '网络连接失败，请检查服务是否可用后重试';
+    }
+    if (err.status === 401) {
+      return '登录状态已失效，请重新登录';
+    }
+    if (err.status === 403) {
+      return '没有权限执行此操作';
+    }
+    if (err.status === 413) {
+      return '请求内容超出大小限制';
+    }
+    if (err.status === 429) {
+      return '请求过于频繁，请稍后再试';
+    }
+    if (err.status >= 500) {
+      return '服务端响应异常，请稍后重试';
+    }
+    if (err.code === 'INVALID_RESPONSE') {
+      return '服务端返回数据格式异常，请稍后重试';
+    }
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
+/**
+ * Maps login failures strictly by HTTP status so non-401 failures (network, 5xx, 413, 429)
+ * are never misreported as an incorrect password.
+ */
+export function formatLoginErrorMessage(err: unknown): string {
+  if (err instanceof ApiClientError) {
+    if (err.status === 401) {
+      return '口令不正确';
+    }
+    if (err.status === 429) {
+      return '尝试次数过多，请稍后再试';
+    }
+    if (err.status === 0 || err.code === 'NETWORK_ERROR') {
+      return '无法连接服务器，请检查网络后重试';
+    }
+    if (err.status === 413) {
+      return '请求内容超出大小限制';
+    }
+    if (err.status >= 500) {
+      return '服务暂时不可用，请稍后重试';
+    }
+    return '登录请求异常，请稍后重试';
+  }
+  return '登录失败，请稍后重试';
+}
+
+export function buildQueryUrl(
+  path: string,
+  params?: Record<string, string | number | boolean | undefined>,
+): { readonly url: string; readonly cleanParams: Record<string, string | number | boolean> } {
+  const cleanParams: Record<string, string | number | boolean> = {};
+  if (!params) {
+    return { url: path, cleanParams };
+  }
+
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) {
+      continue;
+    }
+    cleanParams[key] = value;
+    search.set(key, String(value));
+  }
+
+  const query = search.toString();
+  return {
+    url: query.length > 0 ? `${path}?${query}` : path,
+    cleanParams,
+  };
+}
+
+function sanitizeLoggedBody(body: unknown): unknown {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return body;
+  }
+  const clone: Record<string, unknown> = { ...(body as Record<string, unknown>) };
+  if ('password' in clone) {
+    clone.password = '[REDACTED]';
+  }
+  return clone;
+}
+
+function sanitizeLoggedHeaders(headers: Record<string, string>): Record<string, string> {
+  const sanitized: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    sanitized[key] = key.toLowerCase() === 'authorization' ? '[REDACTED]' : value;
+  }
+  return sanitized;
+}
+
+function shouldLogDevApi(): boolean {
+  if (typeof import.meta === 'undefined' || !import.meta.env) {
+    return false;
+  }
+  return Boolean(import.meta.env.DEV) && import.meta.env.VITE_SILENT_API_LOG !== '1';
+}
+
+function logDevApiExchange(entry: {
+  readonly statusCode: number;
+  readonly method: HttpMethod;
+  readonly url: string;
+  readonly params: Record<string, string | number | boolean>;
+  readonly headers: Record<string, string>;
+  readonly body?: unknown;
+  readonly response: unknown;
+}): void {
+  if (!shouldLogDevApi()) {
+    return;
+  }
+  const fullUrl =
+    typeof window !== 'undefined' && entry.url.startsWith('/')
+      ? `${window.location.origin}${entry.url}`
+      : entry.url;
+  console.debug('[shizuku:api]', {
+    statusCode: entry.statusCode,
+    method: entry.method,
+    url: fullUrl,
+    params: entry.params,
+    headers: sanitizeLoggedHeaders(entry.headers),
+    ...(entry.body !== undefined ? { body: sanitizeLoggedBody(entry.body) } : {}),
+    response: entry.response,
+  });
+}
+
+export async function apiRequest<TResponse>(
+  options: ApiRequestOptions<TResponse>,
+): Promise<TResponse> {
+  const method: HttpMethod = options.method ?? 'GET';
+  const { url, cleanParams } = buildQueryUrl(options.path, options.params);
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    ...options.headers,
+  };
+
+  let serializedBody: string | undefined;
+  if (options.body !== undefined) {
+    requestHeaders['Content-Type'] = requestHeaders['Content-Type'] ?? 'application/json';
+    serializedBody = JSON.stringify(options.body);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: requestHeaders,
+      body: serializedBody,
+      credentials: 'same-origin',
+      signal: options.signal,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Network request failed';
+    throw new ApiClientError(0, 'NETWORK_ERROR', message);
+  }
+
+  let parsedBody: unknown = null;
+  const contentType = res.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    try {
+      parsedBody = await res.json();
+    } catch {
+      parsedBody = null;
+    }
+  }
+
+  logDevApiExchange({
+    statusCode: res.status,
+    method,
+    url,
+    params: cleanParams,
+    headers: requestHeaders,
+    body: options.body,
+    response: parsedBody,
+  });
+
+  if (!res.ok) {
+    const apiErr = ApiErrorResponseSchema.safeParse(parsedBody);
+    if (apiErr.success) {
+      throw new ApiClientError(
+        res.status,
+        apiErr.data.error.code,
+        apiErr.data.error.message,
+        apiErr.data.error.details,
+      );
+    }
+    throw new ApiClientError(res.status, 'INTERNAL_ERROR', `HTTP ${res.status}`);
+  }
+
+  if (options.schema) {
+    const validated = options.schema.safeParse(parsedBody);
+    if (!validated.success) {
+      throw new ApiClientError(res.status, 'INVALID_RESPONSE', 'Unexpected API response shape');
+    }
+    return validated.data;
+  }
+
+  return parsedBody as TResponse;
+}
+
+export const apiClient = {
+  public: {
+    health(signal?: AbortSignal): Promise<HealthResponse> {
+      return apiRequest({ path: '/api/health', schema: HealthResponseSchema, signal });
+    },
+    collections(signal?: AbortSignal): Promise<PublicCollectionsResponse> {
+      return apiRequest({
+        path: '/api/v1/public/collections',
+        schema: PublicCollectionsResponseSchema,
+        signal,
+      });
+    },
+    wall(
+      params?: { q?: string; tag?: string; cursor?: string; limit?: number },
+      signal?: AbortSignal,
+    ): Promise<PublicWallResponse> {
+      return apiRequest({
+        path: '/api/v1/public/wall',
+        params,
+        schema: PublicWallResponseSchema,
+        signal,
+      });
+    },
+    collectionDetail(
+      slug: string,
+      params?: { q?: string; tag?: string; cursor?: string; limit?: number },
+      signal?: AbortSignal,
+    ): Promise<PublicCollectionDetailResponse> {
+      return apiRequest({
+        path: `/api/v1/public/collections/${encodeURIComponent(slug)}`,
+        params,
+        schema: PublicCollectionDetailResponseSchema,
+        signal,
+      });
+    },
+    mediaDetail(id: string, signal?: AbortSignal): Promise<PublicMediaDetailResponse> {
+      return apiRequest({
+        path: `/api/v1/public/media/${encodeURIComponent(id)}`,
+        schema: PublicMediaDetailResponseSchema,
+        signal,
+      });
+    },
+  },
+  auth: {
+    me(signal?: AbortSignal): Promise<AuthMeResponse> {
+      return apiRequest({ path: '/api/v1/auth/me', schema: AuthMeResponseSchema, signal });
+    },
+    login(password: string, signal?: AbortSignal): Promise<AuthMeResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/auth/login',
+        body: { password },
+        schema: AuthMeResponseSchema,
+        signal,
+      });
+    },
+    logout(signal?: AbortSignal): Promise<AuthMeResponse> {
+      return apiRequest({
+        method: 'POST',
+        path: '/api/v1/auth/logout',
+        schema: AuthMeResponseSchema,
+        signal,
+      });
+    },
+  },
+  library: {
+    media(
+      params?: {
+        q?: string;
+        collection?: string;
+        tag?: string;
+        visibility?: 'private' | 'public';
+        unorganized?: boolean;
+        trash?: 'exclude' | 'only' | 'include';
+        cursor?: string;
+        limit?: number;
+      },
+      signal?: AbortSignal,
+    ): Promise<MediaListResponse> {
+      return apiRequest({
+        path: '/api/v1/media',
+        params,
+        schema: MediaListResponseSchema,
+        signal,
+      });
+    },
+    collections(signal?: AbortSignal): Promise<AdminCollectionsResponse> {
+      return apiRequest({
+        path: '/api/v1/collections',
+        schema: AdminCollectionsResponseSchema,
+        signal,
+      });
+    },
+    tags(signal?: AbortSignal): Promise<TagsListResponse> {
+      return apiRequest({
+        path: '/api/v1/tags',
+        schema: TagsListResponseSchema,
+        signal,
+      });
+    },
+    tokens(signal?: AbortSignal): Promise<ApiTokensListResponse> {
+      return apiRequest({
+        path: '/api/v1/tokens',
+        schema: ApiTokensListResponseSchema,
+        signal,
+      });
+    },
+  },
+};
