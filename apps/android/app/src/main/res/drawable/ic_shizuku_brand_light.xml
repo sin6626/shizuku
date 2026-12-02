@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted 1:1 from assets/icon/icon-light.svg (Plan M Light Brand Mark) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+
+    <!-- Outer rounded tile gradient surface -->
+    <path android:pathData="M28,0 L100,0 A28,28 0 0,1 128,28 L128,100 A28,28 0 0,1 100,128 L28,128 A28,28 0 0,1 0,100 L0,28 A28,28 0 0,1 28,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="32"
+                android:endY="128"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#FFFAFBFD"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFEAEFF6"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft cobalt radial glow -->
+    <path android:pathData="M28,0 L100,0 A28,28 0 0,1 128,28 L128,100 A28,28 0 0,1 100,128 L28,128 A28,28 0 0,1 0,100 L0,28 A28,28 0 0,1 28,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="71.68"
+                android:centerY="61.44"
+                android:gradientRadius="66.56"
+                android:type="radial">
+                <item
+                    android:color="#1A3B82F6"
+                    android:offset="0.0" />
+                <item
+                    android:color="#00EAEFF6"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Hairline border -->
+    <path
+        android:pathData="M28,0.75 L100,0.75 A27.25,27.25 0 0,1 127.25,28 L127.25,100 A27.25,27.25 0 0,1 100,127.25 L28,127.25 A27.25,27.25 0 0,1 0.75,100 L0.75,28 A27.25,27.25 0 0,1 28,0.75 Z"
+        android:strokeAlpha="0.08"
+        android:strokeColor="#FF18181B"
+        android:strokeWidth="1.5" />
+
+    <!-- Tilted back photo layer -->
+    <group
+        android:pivotX="60"
+        android:pivotY="59"
+        android:rotation="-7">
+        <path
+            android:fillAlpha="0.22"
+            android:fillColor="#FF18181B"
+            android:pathData="M36,24 L84,24 A14,14 0 0,1 98,38 L98,80 A14,14 0 0,1 84,94 L36,94 A14,14 0 0,1 22,80 L22,38 A14,14 0 0,1 36,24 Z" />
+    </group>
+
+    <!-- Front photo fill -->
+    <path
+        android:fillColor="#FFF7F9FC"
+        android:pathData="M42,34 L90,34 A14,14 0 0,1 104,48 L104,90 A14,14 0 0,1 90,104 L42,104 A14,14 0 0,1 28,90 L28,48 A14,14 0 0,1 42,34 Z" />
+
+    <!-- Clipped inner hills and cobalt drop -->
+    <group>
+        <clip-path android:pathData="M42,34 L90,34 A14,14 0 0,1 104,48 L104,90 A14,14 0 0,1 90,104 L42,104 A14,14 0 0,1 28,90 L28,48 A14,14 0 0,1 42,34 Z" />
+
+        <path
+            android:fillAlpha="0.06"
+            android:fillColor="#FF18181B"
+            android:pathData="M28,34 L104,34 L104,104 L28,104 Z" />
+
+        <path
+            android:fillAlpha="0.32"
+            android:fillColor="#FF18181B"
+            android:pathData="M24,88 Q54,66 76,80 Q98,94 108,74 L108,108 L24,108 Z" />
+
+        <path
+            android:fillAlpha="0.92"
+            android:fillColor="#FF18181B"
+            android:pathData="M24,96 Q48,76 68,88 Q88,100 108,86 L108,108 L24,108 Z" />
+
+        <path android:pathData="M77,45 C77,45 86,54.5 86,60.5 C86,65.5 82,69.5 77,69.5 C72,69.5 68,65.5 68,60.5 C68,54.5 77,45 77,45 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="82.4"
+                    android:endY="69.5"
+                    android:startX="71.6"
+                    android:startY="45"
+                    android:type="linear">
+                    <item
+                        android:color="#FF60A5FA"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#FF2563EB"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+
+    <!-- Front photo crisp outline -->
+    <path
+        android:pathData="M42,34 L90,34 A14,14 0 0,1 104,48 L104,90 A14,14 0 0,1 90,104 L42,104 A14,14 0 0,1 28,90 L28,48 A14,14 0 0,1 42,34 Z"
+        android:strokeAlpha="0.88"
+        android:strokeColor="#FF18181B"
+        android:strokeWidth="4" />
+</vector>

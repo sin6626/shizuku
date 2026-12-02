@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Shizuku</string>
+    <string name="share_ingest_label">存入 Shizuku</string>
 </resources>

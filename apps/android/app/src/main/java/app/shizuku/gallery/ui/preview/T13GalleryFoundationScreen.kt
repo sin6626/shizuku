@@ -2,6 +2,7 @@ package app.shizuku.gallery.ui.preview
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,10 +36,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.shizuku.gallery.R
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -370,40 +372,9 @@ private fun CapsuleNavItem(
 
 @Composable
 private fun ShizukuBrandMark(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = w * 0.06f)
-        drawRoundRect(
-            color = ShizukuColors.SurfaceSubtle,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = CornerRadius(w * 0.24f, h * 0.24f),
-        )
-        drawRoundRect(
-            color = ShizukuColors.Separator,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = CornerRadius(w * 0.24f, h * 0.24f),
-            style = stroke,
-        )
-        drawRoundRect(
-            color = ShizukuColors.Background,
-            topLeft = Offset(w * 0.22f, h * 0.28f),
-            size = Size(w * 0.58f, h * 0.52f),
-            cornerRadius = CornerRadius(w * 0.11f, h * 0.11f),
-        )
-        drawRoundRect(
-            color = ShizukuColors.TextPrimary,
-            topLeft = Offset(w * 0.22f, h * 0.28f),
-            size = Size(w * 0.58f, h * 0.52f),
-            cornerRadius = CornerRadius(w * 0.11f, h * 0.11f),
-            style = Stroke(width = w * 0.055f),
-        )
-        drawCircle(
-            color = ShizukuColors.Primary,
-            radius = w * 0.1f,
-            center = Offset(w * 0.62f, h * 0.48f),
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
+        contentDescription = "Shizuku",
+        modifier = modifier,
+    )
 }

@@ -4,11 +4,13 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkManager
 import app.shizuku.gallery.core.ingest.IngestRequest
 import app.shizuku.gallery.core.ingest.IngestRequestMapper
+import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.flow.Flow
 
 class UploadQueueRepository(
     private val dao: PendingUploadDao,
     private val workManager: WorkManager,
+    private val stagedStorage: StagedIngestStorage? = null,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
 ) {
     fun observeQueue(): Flow<List<PendingUploadEntity>> = dao.observeAll()
@@ -48,8 +50,10 @@ class UploadQueueRepository(
     }
 
     suspend fun remove(uploadId: String) {
+        val existing = dao.getById(uploadId)
         workManager.cancelUniqueWork(uniqueWorkName(uploadId))
         dao.deleteById(uploadId)
+        stagedStorage?.deleteIfOwned(existing?.localUri)
     }
 
     companion object {

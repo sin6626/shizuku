@@ -15,6 +15,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Shizuku">
 
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr_chinese" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -22,6 +26,25 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.share.ShareIngestActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_ingest_label"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Shizuku.Transparent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
     </application>

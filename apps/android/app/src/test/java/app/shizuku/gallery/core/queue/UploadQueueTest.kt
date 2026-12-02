@@ -15,7 +15,14 @@ import app.shizuku.gallery.ShizukuContainer
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.ingest.IngestRequest
+import app.shizuku.gallery.core.media.ImageTranscoder
+import app.shizuku.gallery.core.media.PassThroughImageTranscoder
+import app.shizuku.gallery.core.media.TranscodedImage
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.core.ocr.NoOpPendingOcrEngine
+import app.shizuku.gallery.core.ocr.OcrResult
+import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
+import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -30,14 +37,18 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -45,6 +56,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class UploadQueueTest {
+    @Rule
+    @JvmField
+    val tempFolder = TemporaryFolder()
+
     private lateinit var context: Context
     private lateinit var database: ShizukuDatabase
     private lateinit var server: MockWebServer
@@ -104,6 +119,9 @@ class UploadQueueTest {
                 override val apiClient: ShizukuApiClient get() = this@UploadQueueTest.apiClient
                 override val database: ShizukuDatabase get() = this@UploadQueueTest.database
                 override val contentResolver: UploadContentResolver get() = fakeResolver
+                override val stagedStorage: StagedIngestStorage get() = StagedIngestStorage(context)
+                override val imageTranscoder: ImageTranscoder get() = PassThroughImageTranscoder
+                override val ocrEngine: OnDeviceOcrEngine get() = NoOpPendingOcrEngine
                 override val uploadProcessor: UploadProcessor get() = processor
                 override val uploadQueueRepository: UploadQueueRepository get() = repository
             },
@@ -275,5 +293,210 @@ class UploadQueueTest {
         } finally {
             releaseServer.countDown()
         }
+    }
+
+    @Test
+    fun heicTranscodeAndOcrDonePipelineUploadsWebpAndCleansUpStagedCopy() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_ingest")
+        val transcodeDir = tempFolder.newFolder("transcoded_tmp")
+        val storage = StagedIngestStorage(stagedDir)
+        val heicBytes = "fake-heic-payload-bytes".toByteArray()
+        val webpBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50)
+        val staged = storage.stageFromStream("image/heic") { ByteArrayInputStream(heicBytes) }
+        assertTrue(staged.stagedFile.exists())
+
+        var createdTranscodedFile: File? = null
+        val fakeTranscoder = object : ImageTranscoder {
+            override suspend fun transcodeIfNeeded(
+                sourceFile: File,
+                mimeType: String,
+                outputDir: File,
+            ): TranscodedImage {
+                assertEquals("image/heic", mimeType)
+                val out = File(outputDir, "converted.webp").apply { writeBytes(webpBytes) }
+                createdTranscodedFile = out
+                return TranscodedImage(
+                    file = out,
+                    mimeType = "image/webp",
+                    isTemporaryOutput = true,
+                )
+            }
+        }
+        val fakeOcr = object : OnDeviceOcrEngine {
+            override suspend fun recognize(file: File, mimeType: String): OcrResult {
+                assertEquals("image/webp", mimeType)
+                return OcrResult.Completed("蓝白发票 2026")
+            }
+        }
+
+        val dao = database.pendingUploadDao()
+        val repository = UploadQueueRepository(
+            dao = dao,
+            workManager = workManager,
+            stagedStorage = storage,
+        )
+        val processor = UploadProcessor(
+            dao = dao,
+            apiClient = apiClient,
+            contentResolver = AndroidUploadContentResolver(context),
+            imageTranscoder = fakeTranscoder,
+            ocrEngine = fakeOcr,
+            stagedStorage = storage,
+            tempDirProvider = { transcodeDir },
+        )
+
+        val enqueued = repository.enqueue(
+            IngestRequest.LocalImages(
+                uris = listOf(staged.fileUri),
+                mimeTypesByUri = mapOf(staged.fileUri to "image/heic"),
+                tags = listOf("heic", "ocr"),
+            ),
+        )
+        val itemId = enqueued.first().id
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "status": "upload_required",
+                      "uploadId": "01JUPHEIC000000000000001",
+                      "putUrl": "/_mock-s3/private/staging/01JUPHEIC000000000000001",
+                      "expiresAt": 1900000000000,
+                      "requiredHeaders": {
+                        "content-type": "image/webp",
+                        "content-length": "${webpBytes.size}"
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(201)
+                .setBody(
+                    """
+                    {
+                      "media": {
+                        "id": "01JMEDIAHEIC000000000001",
+                        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "mediaType": "image",
+                        "mimeType": "image/webp",
+                        "sizeBytes": ${webpBytes.size},
+                        "width": 1200,
+                        "height": 1600,
+                        "thumbUrl": "https://cdn.example.com/t.webp",
+                        "displayUrl": "https://cdn.example.com/d.webp",
+                        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+                        "visibility": "private",
+                        "publicSynced": false,
+                        "tags": ["heic", "ocr"],
+                        "collectionIds": [],
+                        "createdAt": 1700000000000,
+                        "updatedAt": 1700000000000
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val outcome = processor.process(itemId)
+        assertTrue(outcome is UploadStepOutcome.Succeeded)
+        val succeeded = outcome as UploadStepOutcome.Succeeded
+        assertEquals(UploadQueueStatus.COMPLETED, succeeded.status)
+        assertEquals("01JMEDIAHEIC000000000001", succeeded.remoteMediaId)
+
+        val initBody = server.takeRequest().body.readUtf8()
+        assertTrue("Expected image/webp in init body: $initBody", initBody.contains("\"mimeType\":\"image/webp\""))
+        assertTrue("Expected OCR text in init body: $initBody", initBody.contains("\"ocrText\":\"蓝白发票 2026\""))
+        assertTrue("Expected ocrStatus=done in init body: $initBody", initBody.contains("\"ocrStatus\":\"done\""))
+
+        val putReq = server.takeRequest()
+        assertEquals("PUT", putReq.method)
+        assertEquals(webpBytes.size.toLong(), putReq.bodySize)
+
+        val completeBody = server.takeRequest().body.readUtf8()
+        assertTrue("Expected OCR text in complete body: $completeBody", completeBody.contains("\"ocrText\":\"蓝白发票 2026\""))
+        assertTrue("Expected ocrStatus=done in complete body: $completeBody", completeBody.contains("\"ocrStatus\":\"done\""))
+
+        assertFalse("Temporary transcoded WebP must be deleted", createdTranscodedFile!!.exists())
+        assertFalse("Owned staged HEIC copy must be cleaned up on completion", staged.stagedFile.exists())
+        assertEquals(UploadQueueStatus.COMPLETED, dao.getById(itemId)?.status)
+    }
+
+    @Test
+    fun ocrPendingFallbackDoesNotBlockUploadAndSendsPendingStatus() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_ocr_pending")
+        val storage = StagedIngestStorage(stagedDir)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val staged = storage.stageFromStream("image/png") { ByteArrayInputStream(pngBytes) }
+
+        val pendingOcr = object : OnDeviceOcrEngine {
+            override suspend fun recognize(file: File, mimeType: String): OcrResult =
+                OcrResult.Pending("module_not_ready")
+        }
+
+        val dao = database.pendingUploadDao()
+        val repository = UploadQueueRepository(
+            dao = dao,
+            workManager = workManager,
+            stagedStorage = storage,
+        )
+        val processor = UploadProcessor(
+            dao = dao,
+            apiClient = apiClient,
+            contentResolver = AndroidUploadContentResolver(context),
+            imageTranscoder = PassThroughImageTranscoder,
+            ocrEngine = pendingOcr,
+            stagedStorage = storage,
+        )
+
+        val enqueued = repository.enqueue(
+            IngestRequest.LocalImages(
+                uris = listOf(staged.fileUri),
+                mimeTypesByUri = mapOf(staged.fileUri to "image/png"),
+            ),
+        )
+        val itemId = enqueued.first().id
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "status": "deduplicated",
+                      "media": {
+                        "id": "01JMEDIAOCR0000000000001",
+                        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        "mediaType": "image",
+                        "mimeType": "image/png",
+                        "sizeBytes": ${pngBytes.size},
+                        "width": 64,
+                        "height": 64,
+                        "thumbUrl": "https://cdn.example.com/t.webp",
+                        "displayUrl": "https://cdn.example.com/d.webp",
+                        "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+                        "visibility": "private",
+                        "publicSynced": false,
+                        "tags": [],
+                        "collectionIds": [],
+                        "createdAt": 1700000000000,
+                        "updatedAt": 1700000000000
+                      }
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val outcome = processor.process(itemId)
+        assertTrue(outcome is UploadStepOutcome.Succeeded)
+        assertEquals(UploadQueueStatus.DEDUPLICATED, (outcome as UploadStepOutcome.Succeeded).status)
+
+        val initBody = server.takeRequest().body.readUtf8()
+        assertTrue("Expected ocrStatus=pending in init body: $initBody", initBody.contains("\"ocrStatus\":\"pending\""))
+        assertFalse("Owned staged copy must be cleaned up on deduplicated completion", staged.stagedFile.exists())
     }
 }

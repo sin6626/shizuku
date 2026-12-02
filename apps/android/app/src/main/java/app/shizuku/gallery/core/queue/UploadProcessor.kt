@@ -1,6 +1,10 @@
 package app.shizuku.gallery.core.queue
 
 import app.shizuku.gallery.core.ingest.IngestRequestMapper
+import app.shizuku.gallery.core.media.AndroidHeicTranscoder
+import app.shizuku.gallery.core.media.ImageTranscoder
+import app.shizuku.gallery.core.media.PassThroughImageTranscoder
+import app.shizuku.gallery.core.media.TranscodedImage
 import app.shizuku.gallery.core.network.RemoteUrlIngestRequest
 import app.shizuku.gallery.core.network.Sha256Hasher
 import app.shizuku.gallery.core.network.ShizukuApiClient
@@ -9,12 +13,18 @@ import app.shizuku.gallery.core.network.ShizukuApiException
 import app.shizuku.gallery.core.network.UploadCompleteRequest
 import app.shizuku.gallery.core.network.UploadInitRequest
 import app.shizuku.gallery.core.network.UploadInitResponse
+import app.shizuku.gallery.core.ocr.NoOpPendingOcrEngine
+import app.shizuku.gallery.core.ocr.OcrResult
+import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
+import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
 
 sealed interface UploadStepOutcome {
     data class Succeeded(
@@ -37,6 +47,10 @@ class UploadProcessor(
     private val dao: PendingUploadDao,
     private val apiClient: ShizukuApiClient,
     private val contentResolver: UploadContentResolver,
+    private val imageTranscoder: ImageTranscoder = PassThroughImageTranscoder,
+    private val ocrEngine: OnDeviceOcrEngine = NoOpPendingOcrEngine,
+    private val stagedStorage: StagedIngestStorage? = null,
+    private val tempDirProvider: () -> File = { File(System.getProperty("java.io.tmpdir", "/tmp")) },
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
 ) {
@@ -74,6 +88,7 @@ class UploadProcessor(
                 remoteMediaId = outcome.remoteMediaId,
                 updatedAt = nowMs(),
             )
+            stagedStorage?.deleteIfOwned(entity.localUri)
             outcome
         } catch (cancelled: CancellationException) {
             withContext(NonCancellable) {
@@ -88,10 +103,10 @@ class UploadProcessor(
             }
             throw cancelled
         } catch (err: ShizukuApiException) {
-            handleFailure(entity.id, nextAttempt, err.code, err.message, err.isRetryable)
+            handleFailure(entity, nextAttempt, err.code, err.message, err.isRetryable)
         } catch (err: Exception) {
             handleFailure(
-                id = entity.id,
+                entity = entity,
                 attemptCount = nextAttempt,
                 code = "INTERNAL_ERROR",
                 message = err.message ?: "上传任务执行异常",
@@ -106,75 +121,136 @@ class UploadProcessor(
             ?: throw ShizukuApiException(400, "BAD_REQUEST", "本地图片 URI 缺失")
 
         val resolved = contentResolver.resolve(uri, entity.mimeType)
-        if (resolved.mimeType !in ShizukuApiConstants.ALLOWED_MIME_TYPES) {
-            throw ShizukuApiException(
-                httpStatus = 415,
-                code = "UNSUPPORTED_MEDIA_TYPE",
-                message = "不支持的图片格式：${resolved.mimeType}",
-            )
-        }
+        var transcoded: TranscodedImage? = null
 
-        val hashed = withContext(Dispatchers.IO) {
-            Sha256Hasher.compute(resolved.openStream())
-        }
-        currentCoroutineContext().ensureActive()
+        try {
+            val effectiveMime: String
+            val effectiveStreamOpener: () -> java.io.InputStream
+            val effectiveLocalFile: File?
 
-        val collectionIds = IngestRequestMapper.decodeStringList(entity.collectionIdsJson)
-        val tags = IngestRequestMapper.decodeStringList(entity.tagsJson)
-
-        val initRequest = UploadInitRequest(
-            sha256 = hashed.sha256Hex,
-            mimeType = resolved.mimeType,
-            sizeBytes = hashed.sizeBytes,
-            collectionIds = collectionIds.takeIf { it.isNotEmpty() },
-            tags = tags.takeIf { it.isNotEmpty() },
-            visibility = entity.visibility,
-            title = entity.title,
-            note = entity.note,
-            sourceUrl = entity.sourceUrl,
-            sourceApp = entity.sourceApp,
-            ocrText = entity.ocrText,
-            ocrStatus = entity.ocrStatus,
-        )
-
-        return when (val initRes = apiClient.uploadsInit(initRequest)) {
-            is UploadInitResponse.Deduplicated -> UploadStepOutcome.Succeeded(
-                status = UploadQueueStatus.DEDUPLICATED,
-                remoteMediaId = initRes.media.id,
-            )
-
-            is UploadInitResponse.Restored -> UploadStepOutcome.Succeeded(
-                status = UploadQueueStatus.RESTORED,
-                remoteMediaId = initRes.media.id,
-            )
-
-            is UploadInitResponse.UploadRequired -> {
-                val requiredLength = initRes.requiredHeaders.contentLength.toLongOrNull() ?: hashed.sizeBytes
-                apiClient.putToPresignedUrl(
-                    putUrl = initRes.putUrl,
-                    contentType = initRes.requiredHeaders.contentType,
-                    contentLength = requiredLength,
-                    openStream = resolved.openStream,
+            if (resolved.localFile != null) {
+                val result = imageTranscoder.transcodeIfNeeded(
+                    sourceFile = resolved.localFile,
+                    mimeType = resolved.mimeType,
+                    outputDir = tempDirProvider(),
                 )
-                val completed = apiClient.uploadsComplete(
-                    UploadCompleteRequest(
-                        uploadId = initRes.uploadId,
-                        collectionIds = collectionIds.takeIf { it.isNotEmpty() },
-                        tags = tags.takeIf { it.isNotEmpty() },
-                        visibility = entity.visibility,
-                        title = entity.title,
-                        note = entity.note,
-                        sourceUrl = entity.sourceUrl,
-                        sourceApp = entity.sourceApp,
-                        ocrText = entity.ocrText,
-                        ocrStatus = entity.ocrStatus,
-                    ),
-                )
-                UploadStepOutcome.Succeeded(
-                    status = UploadQueueStatus.COMPLETED,
-                    remoteMediaId = completed.id,
+                transcoded = result
+                effectiveMime = result.mimeType
+                effectiveLocalFile = result.file
+                effectiveStreamOpener = { FileInputStream(result.file) }
+            } else {
+                if (AndroidHeicTranscoder.isHeicOrHeif(resolved.mimeType)) {
+                    throw ShizukuApiException(
+                        httpStatus = 415,
+                        code = "UNSUPPORTED_MEDIA_TYPE",
+                        message = "HEIC 图片需先落盘再进行硬件转码",
+                    )
+                }
+                effectiveMime = resolved.mimeType
+                effectiveLocalFile = null
+                effectiveStreamOpener = resolved.openStream
+            }
+
+            if (effectiveMime !in ShizukuApiConstants.ALLOWED_MIME_TYPES) {
+                throw ShizukuApiException(
+                    httpStatus = 415,
+                    code = "UNSUPPORTED_MEDIA_TYPE",
+                    message = "不支持的图片格式：$effectiveMime",
                 )
             }
+
+            // Run on-device OCR if not already completed; failures degrade to "pending" without blocking
+            val (resolvedOcrText, resolvedOcrStatus) = resolveOcrPayload(
+                entity = entity,
+                localFile = effectiveLocalFile,
+                mimeType = effectiveMime,
+            )
+
+            val hashed = withContext(Dispatchers.IO) {
+                Sha256Hasher.compute(effectiveStreamOpener())
+            }
+            currentCoroutineContext().ensureActive()
+
+            val collectionIds = IngestRequestMapper.decodeStringList(entity.collectionIdsJson)
+            val tags = IngestRequestMapper.decodeStringList(entity.tagsJson)
+
+            val initRequest = UploadInitRequest(
+                sha256 = hashed.sha256Hex,
+                mimeType = effectiveMime,
+                sizeBytes = hashed.sizeBytes,
+                collectionIds = collectionIds.takeIf { it.isNotEmpty() },
+                tags = tags.takeIf { it.isNotEmpty() },
+                visibility = entity.visibility,
+                title = entity.title,
+                note = entity.note,
+                sourceUrl = entity.sourceUrl,
+                sourceApp = entity.sourceApp,
+                ocrText = resolvedOcrText,
+                ocrStatus = resolvedOcrStatus,
+            )
+
+            return when (val initRes = apiClient.uploadsInit(initRequest)) {
+                is UploadInitResponse.Deduplicated -> UploadStepOutcome.Succeeded(
+                    status = UploadQueueStatus.DEDUPLICATED,
+                    remoteMediaId = initRes.media.id,
+                )
+
+                is UploadInitResponse.Restored -> UploadStepOutcome.Succeeded(
+                    status = UploadQueueStatus.RESTORED,
+                    remoteMediaId = initRes.media.id,
+                )
+
+                is UploadInitResponse.UploadRequired -> {
+                    val requiredLength =
+                        initRes.requiredHeaders.contentLength.toLongOrNull() ?: hashed.sizeBytes
+                    apiClient.putToPresignedUrl(
+                        putUrl = initRes.putUrl,
+                        contentType = initRes.requiredHeaders.contentType,
+                        contentLength = requiredLength,
+                        openStream = effectiveStreamOpener,
+                    )
+                    val completed = apiClient.uploadsComplete(
+                        UploadCompleteRequest(
+                            uploadId = initRes.uploadId,
+                            collectionIds = collectionIds.takeIf { it.isNotEmpty() },
+                            tags = tags.takeIf { it.isNotEmpty() },
+                            visibility = entity.visibility,
+                            title = entity.title,
+                            note = entity.note,
+                            sourceUrl = entity.sourceUrl,
+                            sourceApp = entity.sourceApp,
+                            ocrText = resolvedOcrText,
+                            ocrStatus = resolvedOcrStatus,
+                        ),
+                    )
+                    UploadStepOutcome.Succeeded(
+                        status = UploadQueueStatus.COMPLETED,
+                        remoteMediaId = completed.id,
+                    )
+                }
+            }
+        } finally {
+            if (transcoded != null && transcoded.isTemporaryOutput) {
+                transcoded.file.delete()
+            }
+        }
+    }
+
+    private suspend fun resolveOcrPayload(
+        entity: PendingUploadEntity,
+        localFile: File?,
+        mimeType: String,
+    ): Pair<String?, String?> {
+        if (entity.ocrStatus == "done" || entity.ocrStatus == "skipped") {
+            return entity.ocrText to entity.ocrStatus
+        }
+        if (localFile == null) {
+            return entity.ocrText to entity.ocrStatus
+        }
+        return when (val ocr = ocrEngine.recognize(localFile, mimeType)) {
+            is OcrResult.Completed -> ocr.text to "done"
+            is OcrResult.Pending -> entity.ocrText to "pending"
+            OcrResult.Skipped -> "" to "skipped"
         }
     }
 
@@ -200,7 +276,7 @@ class UploadProcessor(
     }
 
     private suspend fun handleFailure(
-        id: String,
+        entity: PendingUploadEntity,
         attemptCount: Int,
         code: String,
         message: String,
@@ -208,13 +284,16 @@ class UploadProcessor(
     ): UploadStepOutcome {
         val shouldRetry = retryable && attemptCount < maxAttempts
         dao.updateProgress(
-            id = id,
+            id = entity.id,
             status = if (shouldRetry) UploadQueueStatus.PENDING else UploadQueueStatus.FAILED,
             attemptCount = attemptCount,
             errorCode = code,
             errorMessage = message,
             updatedAt = nowMs(),
         )
+        if (!shouldRetry) {
+            stagedStorage?.deleteIfOwned(entity.localUri)
+        }
         return if (shouldRetry) {
             UploadStepOutcome.RetryableFailure(code = code, message = message)
         } else {

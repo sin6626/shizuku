@@ -36,6 +36,8 @@ sealed interface IngestRequest {
         override val visibility: MediaVisibility = MediaVisibility.PRIVATE,
         val ocrText: String? = null,
         val ocrStatus: String? = null,
+        val mimeTypesByUri: Map<String, String> = emptyMap(),
+        val ocrByUri: Map<String, Pair<String?, String?>> = emptyMap(),
     ) : IngestRequest {
         init {
             require(uris.isNotEmpty()) { "LocalImages 至少需要 1 个图片 URI" }
@@ -101,13 +103,16 @@ object IngestRequestMapper {
                 val normalizedSourceUrl = request.sourceUrl?.trim()?.takeIf { it.isNotEmpty() }
                 val normalizedSourceApp = request.sourceApp?.trim()?.takeIf { it.isNotEmpty() }
                 val normalizedTitle = request.title?.trim()?.takeIf { it.isNotEmpty() }
-                request.uris.map { uri ->
+                request.uris.map { rawUri ->
+                    val trimmedUri = rawUri.trim()
+                    val perUriOcr = request.ocrByUri[trimmedUri] ?: request.ocrByUri[rawUri]
+                    val resolvedMime = request.mimeTypesByUri[trimmedUri] ?: request.mimeTypesByUri[rawUri]
                     PendingUploadEntity(
                         id = idFactory(),
                         ingestKind = UploadQueueKind.LOCAL_IMAGE,
-                        localUri = uri.trim(),
+                        localUri = trimmedUri,
                         remoteUrl = null,
-                        mimeType = null,
+                        mimeType = resolvedMime,
                         sourceUrl = normalizedSourceUrl,
                         sourceApp = normalizedSourceApp,
                         title = normalizedTitle,
@@ -115,8 +120,8 @@ object IngestRequestMapper {
                         visibility = request.visibility.wireValue,
                         collectionIdsJson = encodedCollections,
                         tagsJson = encodedTags,
-                        ocrText = request.ocrText,
-                        ocrStatus = request.ocrStatus,
+                        ocrText = perUriOcr?.first ?: request.ocrText,
+                        ocrStatus = perUriOcr?.second ?: request.ocrStatus,
                         status = UploadQueueStatus.PENDING,
                         attemptCount = 0,
                         remoteMediaId = null,

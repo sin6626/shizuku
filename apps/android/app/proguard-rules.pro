@@ -26,3 +26,11 @@
 # Room
 -keep class * extends androidx.room.RoomDatabase
 -dontwarn androidx.room.paging.**
+
+# Coil 3
+-dontwarn coil3.**
+
+# ML Kit unbundled Chinese text recognition
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
+-keep class com.google.mlkit.vision.text.** { *; }
