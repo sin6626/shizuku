@@ -34,6 +34,16 @@ export async function copyTextToClipboard(text: string): Promise<void> {
   throw new Error('无法写入剪贴板，请手动复制链接');
 }
 
+function encodePngInWorker(bitmap: ImageBitmap): Promise<Blob> {
+  const worker = new Worker(new URL('./png-worker.ts', import.meta.url), { type: 'module' });
+  return new Promise<Blob>((resolve, reject) => {
+    const fail = () => reject(new Error('PNG 编码失败'));
+    worker.onmessage = ({ data }: MessageEvent<Blob | null>) => (data ? resolve(data) : fail());
+    worker.onerror = fail;
+    worker.postMessage(bitmap, [bitmap]);
+  }).finally(() => worker.terminate());
+}
+
 async function convertBlobToPngBlob(sourceBlob: Blob): Promise<Blob> {
   if (sourceBlob.type === 'image/png') {
     return sourceBlob;
@@ -43,29 +53,8 @@ async function convertBlobToPngBlob(sourceBlob: Blob): Promise<Blob> {
     throw new Error('当前环境不支持图片格式转换');
   }
 
-  if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(sourceBlob);
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('无法初始化画布上下文');
-      }
-      ctx.drawImage(bitmap, 0, 0);
-      return await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((blob) => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            reject(new Error('PNG 编码失败'));
-          }
-        }, 'image/png');
-      });
-    } finally {
-      bitmap.close();
-    }
+  if (typeof OffscreenCanvas === 'function') {
+    return encodePngInWorker(await createImageBitmap(sourceBlob));
   }
 
   const objectUrl = URL.createObjectURL(sourceBlob);
