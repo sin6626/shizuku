@@ -20,6 +20,8 @@ export function useTileLink(onOpen: (originRect: RectBox | null) => void, rectOf
       return;
     }
     event.preventDefault();
+    // Closing the viewer goes back to this entry. The page must stay where it is, not where the browser left it once.
+    window.history.scrollRestoration = 'manual';
     const rect = (rectOf ? rectOf() : ref.current)?.getBoundingClientRect();
     onOpen(
       rect && rect.width > 0

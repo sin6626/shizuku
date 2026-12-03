@@ -58,6 +58,13 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
   const { hiddenMediaId } = useLightboxVisibility();
   const active = items.find((item) => item.id === activeId) ?? items[0];
 
+  // Follow the viewer, so the picture it closes on is already the one on show here.
+  useEffect(() => {
+    if (hiddenMediaId) {
+      setActiveId(hiddenMediaId);
+    }
+  }, [hiddenMediaId]);
+
   // Touch has no hover, so the row passing the middle of the list is the one on show.
   useEffect(() => {
     const list = listRef.current;

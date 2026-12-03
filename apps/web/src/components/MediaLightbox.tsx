@@ -89,14 +89,6 @@ function readElementRect(el: Element | null | undefined): RectBox | null {
     : null;
 }
 
-/** Going back in history restores the old scroll position. After walking far along the wall, the new one holds. */
-function keepScrollThroughBack(): void {
-  const { scrollX, scrollY } = window;
-  const keep = () => window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
-  window.addEventListener('scroll', keep, { once: true });
-  window.setTimeout(() => window.removeEventListener('scroll', keep), 300);
-}
-
 export function MediaLightbox({
   mode,
   media,
@@ -488,16 +480,11 @@ export function MediaLightbox({
     phaseRef.current = 'closing';
     const source = querySourceTileElement(media.id);
     let origin = readElementRect(source);
-    const walkedFar =
-      origin !== null && !isRectWithinViewport(origin, viewport.width, viewport.height);
-    if (walkedFar) {
+    if (origin && !isRectWithinViewport(origin, viewport.width, viewport.height)) {
       source!.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       origin = readElementRect(source);
     }
     const finish = () => {
-      if (walkedFar) {
-        keepScrollThroughBack();
-      }
       requestFocusOnReveal(media.id);
       setHiddenMediaId(null);
       onClose?.();
