@@ -175,7 +175,7 @@
 
 ## Milestone 收官 · 全量双视口实机扫雷与防线固化
 
-- [ ] **T17 · 全量双视口实机扫雷（5 张功能卡）+ 生产壳直连验证 + 同步更新 `Agent.md` 防线表与文档 [UI/UX 复核门禁]**
+- [x] **T17 · 全量双视口实机扫雷（5 张功能卡）+ 生产壳直连验证 + 同步更新 `Agent.md` 防线表与文档 [UI/UX 复核门禁]**
   - **交付内容**：
     - 在隔离端口 `4190/4191` 运行完整实机验证 `scripts/verify-interactions.mjs --suite all`（完整覆盖 5 张功能验证卡、桌面 `1440×900` 与移动 `390×844` 双视口、默认态 + hover 态截图、直连 `4190` 动态 OG 与私密 `404`、公开墙与公开合集 `q`/`tag` 检索隐私隔离、R2 双桶同步与有界缓存/CORS 复制图片、中英文检索、蓝白 `#FFFFFF` 实底浮层不透字、Continuity 连续动效与 `prefers-reduced-motion` 150ms 降级、零横向溢出与 `0` 控制台/网络报错）。
     - 执行 `pnpm build` 后追加直连服务端 `127.0.0.1:4190` 的 `curl` 生产模式路由断言：验证 `/`、`/c/:slug`、`/m/:id`（动态 OG 与私密 `404`）、4 条私库路由 `/login`、`/library`、`/library/collections/:slug`、`/library/settings`（`HTTP 200` 且零私密数据）以及未知路径（真实 `HTTP 404`）。
