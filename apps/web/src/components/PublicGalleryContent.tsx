@@ -2,6 +2,7 @@ import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
 import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { useLoadUntilShown } from '../lib/lightbox-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import type { ViewMode } from '../lib/view-mode';
 import { CollectionLead, CollectionOpening } from './CollectionOpening';
@@ -90,6 +91,8 @@ export function PublicGalleryContent({
     observer.observe(target);
     return () => observer.disconnect();
   }, [hasMore, loadingMore, loadError, loadMoreError, onLoadMore, viewMode, items.length]);
+
+  useLoadUntilShown(items, hasMore && !loadingMore && !loadMoreError ? onLoadMore : null);
 
   if (loadError) {
     return <ErrorState message={loadError} onRetry={onRetryMain} />;

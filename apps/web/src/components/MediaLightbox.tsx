@@ -89,6 +89,16 @@ function readElementRect(el: Element | null | undefined): RectBox | null {
     : null;
 }
 
+/** Brings a picture back on screen on the page behind, if it has left it, and returns it. */
+function showOnPage(mediaId: string): HTMLElement | null {
+  const source = querySourceTileElement(mediaId);
+  const rect = readElementRect(source);
+  if (rect && !isRectWithinViewport(rect, window.innerWidth, window.innerHeight)) {
+    source!.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  }
+  return source;
+}
+
 export function MediaLightbox({
   mode,
   media,
@@ -334,6 +344,14 @@ export function MediaLightbox({
     };
   }, [isModal]);
 
+  // Browser back takes the viewer away without closing it. The page must still show the picture last looked at.
+  const lastShownRef = useRef(media.id);
+  lastShownRef.current = media.id;
+  useLayoutEffect(
+    () => (isModal ? () => void showOnPage(lastShownRef.current) : undefined),
+    [isModal],
+  );
+
   // Stepping up to the wall, before the first paint.
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -478,12 +496,7 @@ export function MediaLightbox({
       return;
     }
     phaseRef.current = 'closing';
-    const source = querySourceTileElement(media.id);
-    let origin = readElementRect(source);
-    if (origin && !isRectWithinViewport(origin, viewport.width, viewport.height)) {
-      source!.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-      origin = readElementRect(source);
-    }
+    const origin = readElementRect(showOnPage(media.id));
     const finish = () => {
       requestFocusOnReveal(media.id);
       setHiddenMediaId(null);

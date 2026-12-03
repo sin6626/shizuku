@@ -19,6 +19,7 @@ import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { subscribeLibraryMutated } from '../lib/library-events';
+import { useLoadUntilShown } from '../lib/lightbox-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import { useUploads } from '../lib/use-uploads';
 import { useStoredNumber } from '../lib/view-mode';
@@ -377,6 +378,8 @@ export function LibraryPage() {
     observer.observe(target);
     return () => observer.disconnect();
   }, [handleLoadMore, loadMoreError, loadingMore, mediaError, nextCursor]);
+
+  useLoadUntilShown(items, nextCursor && !loadingMore && !loadMoreError ? handleLoadMore : null);
 
   const handleOpenLightbox = useCallback(
     (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {

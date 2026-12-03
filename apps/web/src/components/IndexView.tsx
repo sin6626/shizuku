@@ -58,6 +58,9 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
   const { hiddenMediaId } = useLightboxVisibility();
   const active = items.find((item) => item.id === activeId) ?? items[0];
 
+  const viewerOpenRef = useRef(false);
+  viewerOpenRef.current = hiddenMediaId !== null;
+
   // Follow the viewer, so the picture it closes on is already the one on show here.
   useEffect(() => {
     if (hiddenMediaId) {
@@ -74,7 +77,7 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
     const observer = new IntersectionObserver(
       (entries) => {
         const row = entries.find((entry) => entry.isIntersecting)?.target as HTMLElement | undefined;
-        if (row?.dataset.indexId) {
+        if (row?.dataset.indexId && !viewerOpenRef.current) {
           setActiveId(row.dataset.indexId);
         }
       },
