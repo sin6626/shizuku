@@ -1,8 +1,6 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
 import type { Location } from 'react-router';
 
-import { LIGHTBOX_DISMISS_MIN_SCALE } from './motion';
-
 export interface RectBox {
   readonly left: number;
   readonly top: number;
@@ -29,8 +27,6 @@ export interface LightboxRouteState {
 
 export const LIGHTBOX_MIN_ZOOM = 1;
 export const LIGHTBOX_MAX_ZOOM = 4;
-export const PULL_DISMISS_THRESHOLD_PX = 110;
-export const PULL_DISMISS_DISTANCE_PX = 260;
 
 /**
  * Computes exact center-anchored FLIP transform mapping `targetRect` visually onto `originRect`
@@ -90,34 +86,6 @@ export function clampPan(
   };
 }
 
-export interface PullToDismissMetrics {
-  readonly progress: number;
-  readonly scale: number;
-  readonly backdropOpacity: number;
-  readonly shouldDismiss: boolean;
-}
-
-/**
- * 1:1 pull-down-to-dismiss kinematics: scales smoothly down to 0.82 per DESIGN.md & animation-spec.md.
- */
-export function computePullToDismissMetrics(
-  deltaY: number,
-  velocityY = 0,
-): PullToDismissMetrics {
-  const clampedY = Math.max(0, deltaY);
-  const progress = Math.min(1, clampedY / PULL_DISMISS_DISTANCE_PX);
-  const scale = 1 - progress * (1 - LIGHTBOX_DISMISS_MIN_SCALE);
-  const backdropOpacity = Math.max(0.15, 1 - progress * 0.85);
-  const shouldDismiss = clampedY >= PULL_DISMISS_THRESHOLD_PX || (clampedY >= 44 && velocityY >= 0.65);
-
-  return {
-    progress,
-    scale,
-    backdropOpacity,
-    shouldDismiss,
-  };
-}
-
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) {
     return '0 B';
@@ -129,15 +97,6 @@ export function formatFileSize(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-export function formatMimeLabel(mimeType: string): string {
-  const clean = mimeType.trim().toLowerCase();
-  const subtype = clean.startsWith('image/') ? clean.slice('image/'.length) : clean;
-  if (subtype === 'jpeg') {
-    return 'JPG';
-  }
-  return subtype.toUpperCase() || 'IMAGE';
 }
 
 export function sanitizeExternalUrl(url: string | null | undefined): string | null {

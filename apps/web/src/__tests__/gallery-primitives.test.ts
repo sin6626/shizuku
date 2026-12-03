@@ -11,7 +11,6 @@ import {
 } from '../lib/gallery-layout';
 import { computeDayLayout, formatDayLabel } from '../lib/library-layout';
 import { MOTION_CURVE } from '../lib/motion';
-import { pickPalette } from '../lib/palette';
 import { findSearchHit } from '../lib/search-hit';
 import { formatPublicSearchInput, parsePublicSearchInput } from '../lib/search';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
@@ -45,7 +44,7 @@ function expectSoundLayout(layout: GalleryLayout<AspectItem>, width: number) {
   }
 }
 
-describe('Gallery layouts, palette, ThumbHash and search primitives', () => {
+describe('Gallery layouts, ThumbHash and search primitives', () => {
   it.each([
     [390, 844],
     [820, 1180],
@@ -122,17 +121,6 @@ describe('Gallery layouts, palette, ThumbHash and search primitives', () => {
       ['昨天', 3],
     ]);
     expect(days.tiles[2]!.y).toBeGreaterThan(days.headings[1]!.y);
-  });
-
-  it('reads distinct colours from pixels and ignores transparent ones', () => {
-    const pixels = [
-      ...Array.from({ length: 20 }, () => [10, 83, 190, 255]).flat(),
-      ...Array.from({ length: 10 }, () => [250, 200, 30, 255]).flat(),
-      ...Array.from({ length: 5 }, () => [12, 85, 192, 255]).flat(),
-      ...Array.from({ length: 50 }, () => [255, 0, 0, 0]).flat(),
-    ];
-    expect(pickPalette(pixels)).toEqual(['#0A53BE', '#FAC81E']);
-    expect(pickPalette([])).toEqual([]);
   });
 
   it('shows where a library search matched, with the words around it', () => {

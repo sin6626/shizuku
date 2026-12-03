@@ -9,13 +9,10 @@ import {
   clampPan,
   clampZoom,
   computeFlipDelta,
-  computePullToDismissMetrics,
   formatFileSize,
-  formatMimeLabel,
   isRectWithinViewport,
   sanitizeExternalUrl,
 } from '../lib/lightbox-math';
-import { LIGHTBOX_DISMISS_MIN_SCALE } from '../lib/motion';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -50,7 +47,7 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     expect(computeFlipDelta({ left: 0, top: 0, width: 0, height: 100 }, target)).toBeNull();
   });
 
-  it('clamps zoom (1x-4x), pan offsets, and 1:1 pull-to-dismiss kinematics down to 0.82 scale', () => {
+  it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {
     expect(clampZoom(0.2)).toBe(1);
     expect(clampZoom(2.5)).toBe(2.5);
     expect(clampZoom(9)).toBe(4);
@@ -58,23 +55,6 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
 
     expect(clampPan(120, -80, 600, 400, 1)).toEqual({ x: 0, y: 0 });
     expect(clampPan(500, -500, 600, 400, 2)).toEqual({ x: 300, y: -200 });
-
-    const rest = computePullToDismissMetrics(0);
-    expect(rest.scale).toBe(1);
-    expect(rest.backdropOpacity).toBe(1);
-    expect(rest.shouldDismiss).toBe(false);
-
-    const mid = computePullToDismissMetrics(130);
-    expect(mid.scale).toBeGreaterThan(LIGHTBOX_DISMISS_MIN_SCALE);
-    expect(mid.scale).toBeLessThan(1);
-    expect(mid.shouldDismiss).toBe(true);
-
-    const fullPull = computePullToDismissMetrics(400);
-    expect(fullPull.scale).toBeCloseTo(LIGHTBOX_DISMISS_MIN_SCALE, 5);
-    expect(fullPull.shouldDismiss).toBe(true);
-
-    const fastFlick = computePullToDismissMetrics(60, 0.8);
-    expect(fastFlick.shouldDismiss).toBe(true);
 
     expect(isRectWithinViewport({ left: 32, top: 96, width: 300, height: 200 }, 1440, 900)).toBe(
       true,
@@ -84,14 +64,10 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     );
   });
 
-  it('formats file sizes, mime labels, and sanitizes external source URLs safely', () => {
+  it('formats file sizes and sanitizes external source URLs safely', () => {
     expect(formatFileSize(512)).toBe('512 B');
     expect(formatFileSize(34406)).toBe('33.6 KB');
     expect(formatFileSize(2 * 1024 * 1024)).toBe('2.00 MB');
-
-    expect(formatMimeLabel('image/jpeg')).toBe('JPG');
-    expect(formatMimeLabel('image/webp')).toBe('WEBP');
-    expect(formatMimeLabel('image/gif')).toBe('GIF');
 
     expect(sanitizeExternalUrl('https://example.com/art?id=1')).toBe('https://example.com/art?id=1');
     expect(sanitizeExternalUrl('http://example.com/a')).toBe('http://example.com/a');
@@ -150,13 +126,11 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     ).rejects.toThrow('HTTP 403');
   });
 
-  it('reserves T12 adminSlot in LightboxInspector and exposes zero private fields in public visitor UI', () => {
+  it('exposes zero private fields in public visitor UI', () => {
     const inspectorSrc = readFileSync(
       path.join(WEB_ROOT, 'src/components/LightboxInspector.tsx'),
       'utf8',
     );
-    expect(inspectorSrc).toContain('adminSlot?: ReactNode');
-    expect(inspectorSrc).toContain('data-testid="lightbox-admin-slot"');
     expect(inspectorSrc).not.toMatch(/\bmedia\.note\b/);
     expect(inspectorSrc).not.toMatch(/\bmedia\.ocrText\b/);
     expect(inspectorSrc).not.toMatch(/\bmedia\.agentSummary\b/);

@@ -281,6 +281,8 @@
     animation-duration: 150ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    /* Fades only: without this, every moved or resized element would glide for 150ms */
+    transition-property: opacity, color, background-color !important;
     transition-duration: 150ms !important;
     scroll-behavior: auto !important;
   }

@@ -1,32 +1,45 @@
-import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Info, Link2 } from 'lucide-react';
+import type { PublicMediaDTO } from '@shizuku/shared';
+import { Check, Copy, Info, LayoutGrid } from 'lucide-react';
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import { Link } from 'react-router';
 
+import { computeSpreads, spreadOptionsFor } from '../lib/gallery-layout';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import {
-  clampPan,
-  clampZoom,
   computeFlipDelta,
-  computePullToDismissMetrics,
   isRectWithinViewport,
   LIGHTBOX_MIN_ZOOM,
   type RectBox,
 } from '../lib/lightbox-math';
 import { MOTION_CURVE_CSS, MOTION_DURATIONS, useReducedMotionFlag } from '../lib/motion';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
-import { readStored, writeStored } from '../lib/view-mode';
-import { useMediaActions } from '../lib/use-media-actions';
-import { Filmstrip } from './Filmstrip';
+import { useCopyImage } from '../lib/use-copy-image';
+import { useViewport } from '../lib/use-viewport';
+import {
+  REST,
+  useWallGestures,
+  type Direction,
+  type Lens,
+} from '../lib/use-wall-gestures';
+import {
+  cameraAt,
+  LABEL_BESIDE_MIN_WIDTH,
+  LABEL_WIDTH,
+  neighbourTowards,
+  rectOnScreen,
+  standBefore,
+  type Camera,
+} from '../lib/wall-camera';
 import { Icon } from './Icon';
 import { LightboxInspector } from './LightboxInspector';
 import { Toast } from './Toast';
@@ -34,7 +47,6 @@ import { Toast } from './Toast';
 export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
   readonly media: PublicMediaDTO;
-  readonly collections: readonly PublicCollectionDTO[];
   readonly items?: readonly PublicMediaDTO[];
   readonly activeIndex?: number;
   readonly originRect?: RectBox | null;
@@ -42,66 +54,52 @@ export interface MediaLightboxProps {
   readonly onClose?: () => void;
   readonly metaError?: string | null;
   readonly onRetryMeta?: () => void;
-  readonly showPublicCopyLink?: boolean;
   readonly backTo?: string;
-  /** Owner controls inside the information panel. */
+  /** The owner's editable title and note. */
   readonly adminSlot?: ReactNode;
   /** What the copy button puts on the clipboard: the original for the owner, the display image otherwise. */
   readonly copyUrl?: string;
 }
 
-type LightboxPhase = 'opening' | 'open' | 'closing';
+type Phase = 'opening' | 'open' | 'closing';
 
-interface DragGesture {
-  readonly pointerId: number;
-  readonly mode: 'pan' | 'pull';
-  readonly startX: number;
-  readonly startY: number;
-  readonly startPanX: number;
-  readonly startPanY: number;
-  readonly lastY: number;
-  readonly lastTime: number;
-  readonly velocityY: number;
-  readonly moved: boolean;
+/** How a picture on the wall looks: its opacity, and how much blue and white lies over its colour. */
+interface Look {
+  readonly opacity: number;
+  readonly shade: number;
 }
+const COLOUR: Look = { opacity: 1, shade: 0 };
+const BLUE: Look = { opacity: 0.46, shade: 1 };
+const GONE: Look = { opacity: 0, shade: 1 };
 
-interface PinchGesture {
-  readonly startDistance: number;
-  readonly startZoom: number;
-}
+const CLICK_ZOOM = 2;
+const SIGN_IDLE_MS = 2400;
+/** The second half of a double click must not undo, or go past, what the first half did. */
+const DOUBLE_CLICK_MS = 500;
 
-const INFO_STORAGE_KEY = 'shizuku:info';
-const SHEET_QUERY = '(max-width: 859px)';
-const CLICK_ZOOM_MIN = 1.6;
-const CLICK_ZOOM_MAX = 3;
-
-/** The picture on the wall that this one grew out of, if it is still hanging there. */
+/** The picture on the page behind that this one grew out of, if it is still there. */
 function querySourceTileElement(mediaId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-flip-id="${CSS.escape(mediaId)}"]`);
 }
 
-/** Phones start with the picture alone; wider screens remember the last choice. */
-function readInitialInfoOpen(): boolean {
-  return !window.matchMedia(SHEET_QUERY).matches && readStored(INFO_STORAGE_KEY) !== 'closed';
+function readElementRect(el: Element | null | undefined): RectBox | null {
+  const rect = el?.getBoundingClientRect();
+  return rect && rect.width > 0
+    ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    : null;
 }
 
-function readElementRect(el: HTMLElement | null): RectBox | null {
-  if (!el) {
-    return null;
-  }
-  const rect = el.getBoundingClientRect();
-  return {
-    left: rect.left,
-    top: rect.top,
-    width: rect.width,
-    height: rect.height,
-  };
+/** Going back in history restores the old scroll position. After walking far along the wall, the new one holds. */
+function keepScrollThroughBack(): void {
+  const { scrollX, scrollY } = window;
+  const keep = () => window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+  window.addEventListener('scroll', keep, { once: true });
+  window.setTimeout(() => window.removeEventListener('scroll', keep), 300);
 }
 
 export function MediaLightbox({
   mode,
   media,
-  collections,
   items = [],
   activeIndex = -1,
   originRect = null,
@@ -109,792 +107,749 @@ export function MediaLightbox({
   onClose,
   metaError,
   onRetryMeta,
-  showPublicCopyLink = true,
   backTo = '/',
   adminSlot,
   copyUrl = media.displayUrl,
 }: MediaLightboxProps) {
   const isModal = mode === 'modal';
   const reducedMotion = useReducedMotionFlag();
+  const viewport = useViewport();
   const { setHiddenMediaId, requestFocusOnReveal } = useLightboxVisibility();
+  const copyImage = useCopyImage(media.id, copyUrl);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const chromeTopRef = useRef<HTMLDivElement>(null);
-  const inspectorWrapRef = useRef<HTMLDivElement>(null);
-  const stripWrapRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const stageInnerRef = useRef<HTMLDivElement>(null);
+  const wallRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
-  const displayImgRef = useRef<HTMLImageElement>(null);
+  const signRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLDivElement>(null);
   const backBtnRef = useRef<HTMLButtonElement>(null);
+  const displayRef = useRef<HTMLImageElement>(null);
 
-  const phaseRef = useRef<LightboxPhase>(isModal ? 'opening' : 'open');
-  const activeAnimsRef = useRef<Animation[]>([]);
-  const activeMediaIdRef = useRef<string>(media.id);
-  const hasPlayedOpenRef = useRef(false);
-  const suppressStageClickRef = useRef(false);
+  const phaseRef = useRef<Phase>(isModal ? 'opening' : 'open');
+  const runningRef = useRef<Animation[]>([]);
+  /** Set right before the picture or its label changes; the next matching commit flies from here. */
+  const departureRef = useRef<{
+    readonly camera: Camera;
+    readonly looks: ReadonlyMap<string, Look>;
+    readonly labelled: boolean;
+    readonly signOpacity: string;
+    readonly from: string;
+    readonly to: string;
+  } | null>(null);
+  const clickedAtRef = useRef(performance.now());
 
-  const actions = useMediaActions(media.id, copyUrl);
-  const [infoOpen, setInfoOpen] = useState(readInitialInfoOpen);
-  const frameRectBeforeInfo = useRef<RectBox | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [signIdle, setSignIdle] = useState(false);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [view, setView] = useState({ id: media.id, lens: REST });
+  // A new picture always starts at rest, in the same commit that shows it.
+  const lens = view.id === media.id ? view.lens : REST;
+  const setLens = (next: Lens) => setView({ id: media.id, lens: next });
 
-  const toggleInfo = useCallback(() => {
-    frameRectBeforeInfo.current = readElementRect(frameRef.current);
-    setInfoOpen((prev) => {
-      writeStored(INFO_STORAGE_KEY, prev ? 'closed' : 'open');
-      return !prev;
-    });
-  }, []);
-
-  const [displayLoaded, setDisplayLoaded] = useState(false);
-  const [zoom, setZoom] = useState(LIGHTBOX_MIN_ZOOM);
-  const [pan, setPan] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 });
-  const [pullState, setPullState] = useState<{
-    readonly active: boolean;
-    readonly dx: number;
-    readonly dy: number;
-    readonly scale: number;
-  }>({ active: false, dx: 0, dy: 0, scale: 1 });
-
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const panRef = useRef(pan);
-  panRef.current = pan;
-  activeMediaIdRef.current = media.id;
-
-  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const dragRef = useRef<DragGesture | null>(null);
-  const pinchRef = useRef<PinchGesture | null>(null);
-
-  const thumbhashDataUrl = useMemo(
-    () => decodeThumbHashDataUrl(media.thumbhash),
-    [media.thumbhash],
+  // The same wall the public page hangs. Navigation clones `items`, so identity says nothing.
+  const onWall = activeIndex >= 0;
+  const hung = onWall ? items : [media];
+  const index = onWall ? activeIndex : 0;
+  const signature = hung.map((item) => item.id).join();
+  const tiles = useMemo(() => {
+    const width = viewport.width - (viewport.width < 700 ? 8 : 12);
+    return computeSpreads(hung, width, spreadOptionsFor(width, viewport.height)).tiles;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, viewport]);
+  const here = tiles[index]!;
+  const camera = useMemo(
+    () => standBefore(here, viewport, infoOpen),
+    [here, viewport, infoOpen],
   );
+  const frame = rectOnScreen(here, camera);
 
-  const hasListContext = items.length > 0 && activeIndex >= 0;
-  const hasPrev = hasListContext && activeIndex > 0;
-  const hasNext = hasListContext && activeIndex < items.length - 1;
+  const isInView = (tile: (typeof tiles)[number], from: Camera) =>
+    isRectWithinViewport(rectOnScreen(tile, from), viewport.width, viewport.height);
 
-  const cancelRunningAnimations = useCallback(() => {
-    for (const anim of activeAnimsRef.current) {
-      try {
-        anim.cancel();
-      } catch {
-        // Ignore already-finished animation cancellation errors.
+  /** Where the viewer is right now, also halfway through a move, a drag or a closer look. */
+  const readCamera = (): Camera => {
+    const flat = cameraAt(here, readElementRect(frameRef.current) ?? frame);
+    // The label's room may be half open. A picture beyond it shows how far.
+    const [axis, side, from] =
+      viewport.width >= LABEL_BESIDE_MIN_WIDTH
+        ? (['x', 'left', here.x + here.w] as const)
+        : (['y', 'top', here.y + here.h] as const);
+    const beyond = tiles.findIndex((tile) => tile[axis] >= from - 1 && isInView(tile, camera));
+    const seen = readElementRect(wallRef.current?.querySelector(`[data-hang="${beyond}"]`));
+    return {
+      ...flat,
+      room: seen
+        ? { axis, from, size: seen[side] - rectOnScreen(tiles[beyond]!, flat)[side] }
+        : camera.room,
+    };
+  };
+
+  const readLooks = (): ReadonlyMap<string, Look> =>
+    new Map(
+      [...(wallRef.current?.querySelectorAll<HTMLElement>('[data-hang]') ?? [])].map((node) => [
+        tiles[Number(node.dataset.hang)]!.item.id,
+        {
+          opacity: Number(getComputedStyle(node).opacity),
+          shade: Number(getComputedStyle(node.querySelector('.sz-shade')!).opacity),
+        },
+      ]),
+    );
+
+  /** True when the page behind is this very wall, so the two can trade places without a seam. */
+  const isSameWallBehind = (home: Camera) =>
+    tiles.every((tile) => {
+      if (!isInView(tile, home)) {
+        return true;
       }
+      const expected = rectOnScreen(tile, home);
+      const actual = readElementRect(querySourceTileElement(tile.item.id));
+      return (
+        actual !== null &&
+        Math.abs(actual.left - expected.left) < 2 &&
+        Math.abs(actual.top - expected.top) < 2 &&
+        Math.abs(actual.width - expected.width) < 2
+      );
+    });
+
+  const stopRunning = () => {
+    for (const animation of runningRef.current) {
+      animation.cancel();
     }
-    activeAnimsRef.current = [];
-  }, []);
+    runningRef.current = [];
+  };
 
-  // Reset per-image display & zoom state whenever active media switches
-  useEffect(() => {
-    const imgEl = displayImgRef.current;
-    setDisplayLoaded(Boolean(imgEl && imgEl.complete && imgEl.naturalWidth > 0));
-    setZoom(LIGHTBOX_MIN_ZOOM);
-    setPan({ x: 0, y: 0 });
-    setPullState({ active: false, dx: 0, dy: 0, scale: 1 });
-  }, [media.id, media.displayUrl]);
+  /** Moves every picture that is in view at either end, each with its own change of look. */
+  const fly = (
+    from: Camera,
+    to: Camera,
+    duration: number,
+    before: (id: string) => Look,
+    after: (id: string) => Look,
+  ): Animation[] => {
+    const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
+    const animations: Animation[] = [];
+    for (const node of wallRef.current?.querySelectorAll<HTMLElement>('[data-hang]') ?? []) {
+      const tile = tiles[Number(node.dataset.hang)];
+      if (!tile || !(isInView(tile, from) || isInView(tile, to) || isInView(tile, camera))) {
+        continue;
+      }
+      const rest = rectOnScreen(tile, camera);
+      const shade = node.querySelector('.sz-shade')!;
+      const start = before(tile.item.id);
+      const end = after(tile.item.id);
+      animations.push(
+        node.animate(
+          [
+            {
+              transform: computeFlipDelta(rectOnScreen(tile, from), rest)?.transform,
+              opacity: start.opacity,
+            },
+            {
+              transform: computeFlipDelta(rectOnScreen(tile, to), rest)?.transform,
+              opacity: end.opacity,
+            },
+          ],
+          timing,
+        ),
+        shade.animate([{ opacity: start.shade }, { opacity: end.shade }], timing),
+      );
+    }
+    return animations;
+  };
 
-  // Hide the matching background wall tile while modal lightbox is mounted (prevents ghost double image)
+  /** Sign and label only appear once the picture they belong to has nearly arrived. */
+  const writeAfter = (duration: number, ...elements: (HTMLElement | null)[]): Animation[] =>
+    elements.flatMap((el) =>
+      el
+        ? [
+            el.animate([{ opacity: 0 }, { opacity: 1 }], {
+              delay: duration * 0.6,
+              duration: duration * 0.4,
+              fill: 'both',
+            }),
+          ]
+        : [],
+    );
+
+  /** Starts from what is on screen, so an interrupted fade or clip never jumps. */
+  const fadeTo = (el: HTMLElement | null, opacity: number, duration: number): Animation[] =>
+    el
+      ? [
+          el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity }], {
+            duration,
+            easing: MOTION_CURVE_CSS,
+            fill: 'both',
+          }),
+        ]
+      : [];
+
+  const run = (animations: Animation[], done: () => void) => {
+    runningRef.current = animations;
+    const [first] = animations;
+    if (first) {
+      first.onfinish = done;
+    } else {
+      done();
+    }
+  };
+
+  /** What every picture ends up as while one of them is open. */
+  const lookOf = (id: string) => (id === media.id ? COLOUR : BLUE);
+
+  const settle = () => {
+    if (phaseRef.current !== 'closing') {
+      phaseRef.current = 'open';
+      stopRunning();
+    }
+  };
+
+  // Already in the browser cache: the sharp picture is there from the first frame.
+  useLayoutEffect(() => {
+    if (displayRef.current?.complete && displayRef.current.naturalWidth > 0) {
+      setLoadedUrl(media.displayUrl);
+    }
+  }, [media.displayUrl]);
+
+  // Hide the picture on the page behind (prevents a ghost double image) and lock that page's scroll.
   useEffect(() => {
     if (!isModal) {
       return;
     }
     setHiddenMediaId(media.id);
-    return () => {
-      setHiddenMediaId(null);
-    };
+    return () => setHiddenMediaId(null);
   }, [isModal, media.id, setHiddenMediaId]);
 
-  // Lock background page scroll via html overflow:hidden (preserves scrollY and scrollbar-gutter: stable).
-  // Only applies body padding-right compensation if a browser collapses the gutter under overflow:hidden.
-  useEffect(() => {
-    if (!isModal || typeof document === 'undefined') {
-      return;
-    }
-
-    const html = document.documentElement;
-    const body = document.body;
-    const prevOverflow = html.style.overflow;
-    const prevBodyPaddingRight = body.style.paddingRight;
-    const bodyWidthBefore = body.clientWidth;
-
-    html.style.overflow = 'hidden';
-
-    const widthDelta = body.clientWidth - bodyWidthBefore;
-    if (widthDelta > 0) {
-      const currentPaddingRight = Number.parseFloat(getComputedStyle(body).paddingRight) || 0;
-      body.style.paddingRight = `${currentPaddingRight + widthDelta}px`;
-    }
-
-    return () => {
-      html.style.overflow = prevOverflow;
-      body.style.paddingRight = prevBodyPaddingRight;
-    };
-  }, [isModal]);
-
-  // Move keyboard focus into the lightbox upon modal open
   useEffect(() => {
     if (!isModal) {
       return;
     }
+    const html = document.documentElement;
+    const { body } = document;
+    const previousOverflow = html.style.overflow;
+    const previousPadding = body.style.paddingRight;
+    const widthBefore = body.clientWidth;
+    html.style.overflow = 'hidden';
+    // Only browsers that drop the stable scrollbar gutter need this.
+    const widened = body.clientWidth - widthBefore;
+    if (widened > 0) {
+      body.style.paddingRight = `${(Number.parseFloat(getComputedStyle(body).paddingRight) || 0) + widened}px`;
+    }
     backBtnRef.current?.focus({ preventScroll: true });
+    return () => {
+      html.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPadding;
+    };
   }, [isModal]);
 
-  // Opening Continuity FLIP animation (runs synchronously before first paint)
+  // Stepping up to the wall, before the first paint.
   useLayoutEffect(() => {
-    if (!isModal || hasPlayedOpenRef.current) {
+    const root = rootRef.current;
+    if (phaseRef.current !== 'opening' || !root) {
       return;
     }
-    hasPlayedOpenRef.current = true;
-
-    const rootEl = rootRef.current;
-    const backdropEl = backdropRef.current;
-    const frameEl = frameRef.current;
-    const chromeEls = [
-      chromeTopRef.current,
-      inspectorWrapRef.current,
-      stripWrapRef.current,
-    ].filter(
-      (el): el is HTMLDivElement => el !== null,
-    );
-
-    if (!rootEl || !backdropEl || !frameEl || typeof frameEl.animate !== 'function') {
-      phaseRef.current = 'open';
-      return;
-    }
-
+    stopRunning();
     if (reducedMotion) {
-      const fadeAnim = rootEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: MOTION_DURATIONS.reducedFadeMs,
-        easing: 'linear',
-        fill: 'both',
-      });
-      activeAnimsRef.current = [fadeAnim];
-      fadeAnim.onfinish = () => {
-        if (phaseRef.current === 'opening') {
-          phaseRef.current = 'open';
-          cancelRunningAnimations();
-        }
-      };
+      run(
+        [
+          root.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: MOTION_DURATIONS.reducedFadeMs,
+            fill: 'both',
+          }),
+        ],
+        settle,
+      );
       return;
     }
-
     const duration = MOTION_DURATIONS.desktop.lightboxMs;
-    const targetRect = readElementRect(frameEl);
-    const liveOriginRect = originRect ?? readElementRect(querySourceTileElement(media.id));
-    const delta = liveOriginRect && targetRect ? computeFlipDelta(liveOriginRect, targetRect) : null;
-
-    const anims: Animation[] = [];
-    const backdropAnim = backdropEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
+    const origin = originRect ?? readElementRect(querySourceTileElement(media.id));
+    const home = origin ? cameraAt(here, origin) : standBefore(here, viewport, false);
+    const sameWall = origin !== null && isSameWallBehind(home);
+    const animations = fly(
+      home,
+      camera,
       duration,
-      easing: MOTION_CURVE_CSS,
-      fill: 'both',
-    });
-    anims.push(backdropAnim);
+      (id) => ((id === media.id ? origin : sameWall) ? COLOUR : GONE),
+      lookOf,
+    );
+    const bar = readElementRect(document.querySelector('.sz-top'));
+    // The background is on its own: walking on before it has arrived must not finish it early.
+    const background =
+      sameWall && bar
+        ? // The wall rises over the top bar instead of replacing it.
+          root.animate(
+            [
+              { clipPath: `inset(${Math.max(0, bar.top + bar.height)}px 0px 0px)` },
+              { clipPath: 'inset(0px 0px 0px)' },
+            ],
+            timing,
+          )
+        : backdropRef.current!.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    background.onfinish = () => background.cancel();
+    animations.push(...writeAfter(duration, signRef.current, labelRef.current));
+    run(animations, settle);
+    // Runs once; everything it reads belongs to the first render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    // Asymmetric incoming fade (~45% spatial progress delay per docs/animation-spec.md)
-    const chromeDelay = Math.round(duration * 0.42);
-    const chromeDuration = Math.max(120, duration - chromeDelay);
-    for (const el of chromeEls) {
-      anims.push(
-        el.animate([{ opacity: 0 }, { opacity: 1 }], {
-          delay: chromeDelay,
-          duration: chromeDuration,
-          easing: MOTION_CURVE_CSS,
-          fill: 'both',
-        }),
-      );
-    }
-
-    const frameKeyframes: Keyframe[] = delta
-      ? [{ transform: delta.transform }, { transform: 'translate3d(0px, 0px, 0) scale(1, 1)' }]
-      : [
-          { transform: 'scale(0.94)', opacity: 0 },
-          { transform: 'scale(1)', opacity: 1 },
-        ];
-    const frameAnim = frameEl.animate(frameKeyframes, {
-      duration,
-      easing: MOTION_CURVE_CSS,
-      fill: 'both',
-    });
-    anims.push(frameAnim);
-    activeAnimsRef.current = anims;
-
-    frameAnim.onfinish = () => {
-      if (phaseRef.current === 'opening') {
-        phaseRef.current = 'open';
-        cancelRunningAnimations();
-      }
-    };
-  }, [cancelRunningAnimations, isModal, media.id, originRect, reducedMotion]);
-
-  // The picture slides to its new place when the information panel takes or gives back room.
+  // Walking to another picture, or making room for the label. Checked on every commit, acts on the matching one.
   useLayoutEffect(() => {
-    const from = frameRectBeforeInfo.current;
-    const frameEl = frameRef.current;
-    const to = readElementRect(frameEl);
-    frameRectBeforeInfo.current = null;
-    const delta = from && to ? computeFlipDelta(from, to) : null;
-    if (frameEl && delta && !reducedMotion) {
-      frameEl.animate([{ transform: delta.transform }, { transform: 'none' }], {
-        duration: MOTION_DURATIONS.desktop.panelMs,
-        easing: MOTION_CURVE_CSS,
-      });
+    const departure = departureRef.current;
+    if (!departure || departure.to !== media.id) {
+      return;
     }
-  }, [infoOpen, reducedMotion]);
+    departureRef.current = null;
+    settle();
+    if (reducedMotion) {
+      return;
+    }
+    const moved = departure.from !== media.id;
+    const duration = moved
+      ? MOTION_DURATIONS.desktop.lightboxMs
+      : MOTION_DURATIONS.desktop.panelMs;
+    const animations = fly(
+      departure.camera,
+      camera,
+      duration,
+      (id) => departure.looks.get(id) ?? BLUE,
+      lookOf,
+    );
+    if (moved) {
+      animations.push(...writeAfter(duration, signRef.current, labelRef.current));
+    } else {
+      // Sign and label hang on the picture's corners and travel with them.
+      const was = rectOnScreen(here, departure.camera);
+      const down = was.top + was.height - (frame.top + frame.height);
+      const travel = (el: HTMLElement | null, across: number, start?: Keyframe) =>
+        el!.animate(
+          [{ translate: `${across}px ${down}px`, ...start }, { translate: '0px 0px' }],
+          { duration, easing: MOTION_CURVE_CSS },
+        );
+      animations.push(
+        travel(signRef.current, was.left - frame.left, { opacity: departure.signOpacity }),
+      );
+      if (departure.labelled) {
+        animations.push(
+          travel(labelRef.current, was.left + was.width - (frame.left + frame.width)),
+        );
+      } else {
+        animations.push(...writeAfter(duration, labelRef.current));
+      }
+    }
+    run(animations, settle);
+  });
 
-  const finishCloseAndRestoreFocus = useCallback(() => {
-    const targetId = activeMediaIdRef.current;
-    cancelRunningAnimations();
-    requestFocusOnReveal(targetId);
-    setHiddenMediaId(null);
-    onClose?.();
-  }, [cancelRunningAnimations, onClose, requestFocusOnReveal, setHiddenMediaId]);
+  // The neighbour that was chosen is gone from the tab order; keep the keyboard inside the viewer.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      backBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [media.id]);
 
-  const requestClose = useCallback(() => {
-    if (!isModal || phaseRef.current === 'closing') {
+  const depart = (to: string) => {
+    departureRef.current = {
+      camera: readCamera(),
+      looks: readLooks(),
+      labelled: infoOpen,
+      signOpacity: getComputedStyle(signRef.current!).opacity,
+      from: media.id,
+      to,
+    };
+  };
+
+  const select = (next: number) => {
+    const target = tiles[next];
+    if (phaseRef.current === 'closing' || !target || !onSelectIndex) {
+      return false;
+    }
+    depart(target.item.id);
+    onSelectIndex(next);
+    return true;
+  };
+
+  const toggleInfo = () => {
+    depart(media.id);
+    setLens(REST);
+    setInfoOpen((open) => !open);
+  };
+
+  const backToRest = () => {
+    depart(media.id);
+    setLens(REST);
+  };
+
+  const requestClose = () => {
+    const root = rootRef.current;
+    const wall = wallRef.current;
+    if (!isModal || phaseRef.current === 'closing' || !root || !wall) {
       return;
     }
     phaseRef.current = 'closing';
-
-    const rootEl = rootRef.current;
-    const backdropEl = backdropRef.current;
-    const frameEl = frameRef.current;
-    const chromeEls = [
-      chromeTopRef.current,
-      inspectorWrapRef.current,
-      stripWrapRef.current,
-    ].filter(
-      (el): el is HTMLDivElement => el !== null,
-    );
-
-    if (!rootEl || !backdropEl || !frameEl || typeof frameEl.animate !== 'function') {
-      finishCloseAndRestoreFocus();
-      return;
+    const source = querySourceTileElement(media.id);
+    let origin = readElementRect(source);
+    const walkedFar =
+      origin !== null && !isRectWithinViewport(origin, viewport.width, viewport.height);
+    if (walkedFar) {
+      source!.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      origin = readElementRect(source);
     }
-
-    // Capture exact live visual frame BEFORE cancelling any in-flight opening or pull gesture
-    const liveRootOpacity = Number(getComputedStyle(rootEl).opacity) || 1;
-    const liveBackdropOpacity = Number(getComputedStyle(backdropEl).opacity) || 1;
-    const liveFrameRect = readElementRect(frameEl);
-    const liveChromeOpacities = chromeEls.map((el) => Number(getComputedStyle(el).opacity) || 0);
-
-    cancelRunningAnimations();
-    frameEl.style.transform = '';
-    backdropEl.style.opacity = '';
-
+    const finish = () => {
+      if (walkedFar) {
+        keepScrollThroughBack();
+      }
+      requestFocusOnReveal(media.id);
+      setHiddenMediaId(null);
+      onClose?.();
+    };
     if (reducedMotion) {
-      const fadeOut = rootEl.animate([{ opacity: liveRootOpacity }, { opacity: 0 }], {
-        duration: MOTION_DURATIONS.reducedFadeMs,
-        easing: 'linear',
-        fill: 'both',
-      });
-      activeAnimsRef.current = [fadeOut];
-      fadeOut.onfinish = finishCloseAndRestoreFocus;
+      run(
+        [root.animate({ opacity: 0 }, { duration: MOTION_DURATIONS.reducedFadeMs, fill: 'both' })],
+        finish,
+      );
       return;
     }
 
-    const closeDuration = Math.max(300, MOTION_DURATIONS.desktop.lightboxMs - 40);
-    const restTargetRect = readElementRect(frameEl);
-    const sourceTileRect = readElementRect(querySourceTileElement(activeMediaIdRef.current));
-    const canFlyBack =
-      sourceTileRect !== null &&
-      isRectWithinViewport(sourceTileRect, window.innerWidth, window.innerHeight);
-
-    const fromDelta =
-      liveFrameRect && restTargetRect ? computeFlipDelta(liveFrameRect, restTargetRect) : null;
-    const toDelta =
-      canFlyBack && sourceTileRect && restTargetRect
-        ? computeFlipDelta(sourceTileRect, restTargetRect)
-        : null;
-
-    const anims: Animation[] = [];
-    anims.push(
-      backdropEl.animate([{ opacity: liveBackdropOpacity }, { opacity: 0 }], {
-        duration: closeDuration,
-        easing: MOTION_CURVE_CSS,
-        fill: 'both',
-      }),
+    const from = readCamera();
+    const looks = readLooks();
+    const interrupted = runningRef.current;
+    wall.style.transform = 'none';
+    const home = origin ? cameraAt(here, origin) : from;
+    const sameWall = origin !== null && isSameWallBehind(home);
+    const duration = MOTION_DURATIONS.desktop.lightboxMs - 40;
+    const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
+    const bar = readElementRect(document.querySelector('.sz-top'));
+    const animations = fly(
+      from,
+      home,
+      duration,
+      (id) => looks.get(id) ?? BLUE,
+      (id) => ((id === media.id ? origin : sameWall) ? COLOUR : GONE),
     );
+    const { clipPath } = getComputedStyle(root);
+    const cover = sameWall && bar ? Math.max(0, bar.top + bar.height) : 0;
+    animations.push(
+      ...fadeTo(signRef.current, 0, 100),
+      ...fadeTo(labelRef.current, 0, 100),
+      ...fadeTo(backdropRef.current, sameWall ? 1 : 0, duration),
+      root.animate(
+        [
+          { clipPath: clipPath === 'none' ? 'inset(0px 0px 0px)' : clipPath },
+          { clipPath: `inset(${cover}px 0px 0px)` },
+        ],
+        timing,
+      ),
+    );
+    run(animations, finish);
+    for (const animation of interrupted) {
+      animation.cancel();
+    }
+  };
 
-    // Outgoing-only chrome fades within the first 30% of collapse progress
-    const chromeFadeDuration = Math.round(closeDuration * 0.32);
-    chromeEls.forEach((el, idx) => {
-      anims.push(
-        el.animate([{ opacity: liveChromeOpacities[idx] ?? 1 }, { opacity: 0 }], {
-          duration: chromeFadeDuration,
-          easing: MOTION_CURVE_CSS,
-          fill: 'both',
-        }),
-      );
-    });
+  const step = (dx: Direction, dy: Direction) =>
+    onWall && select(neighbourTowards(tiles, index, dx, dy));
 
-    const fromTransform = fromDelta ? fromDelta.transform : 'translate3d(0px, 0px, 0) scale(1, 1)';
-    const frameKeyframes: Keyframe[] = toDelta
-      ? [{ transform: fromTransform }, { transform: toDelta.transform }]
-      : [
-          { transform: fromTransform, opacity: 1 },
-          { transform: `${fromTransform} scale(0.92)`, opacity: 0 },
-        ];
+  /** Every click on the wall asks here first, and each one that counts starts the wait again. */
+  const acceptClick = () => {
+    const now = performance.now();
+    const accepted = phaseRef.current === 'open' && now - clickedAtRef.current > DOUBLE_CLICK_MS;
+    if (accepted) {
+      clickedAtRef.current = now;
+    }
+    return accepted;
+  };
 
-    const frameAnim = frameEl.animate(frameKeyframes, {
-      duration: closeDuration,
-      easing: MOTION_CURVE_CSS,
-      fill: 'both',
-    });
-    anims.push(frameAnim);
-    activeAnimsRef.current = anims;
-    frameAnim.onfinish = finishCloseAndRestoreFocus;
-  }, [cancelRunningAnimations, finishCloseAndRestoreFocus, isModal, reducedMotion]);
+  const { zoomAt, pointerProps } = useWallGestures({
+    rootRef,
+    labelRef,
+    frame,
+    lens,
+    setLens,
+    // Zooming hides the label, and with it the field being written in.
+    isOpen: () =>
+      phaseRef.current === 'open' && !(document.activeElement instanceof HTMLTextAreaElement),
+    onStep: step,
+    onRest: backToRest,
+    onTap: (clientX, clientY) => {
+      const wall = wallRef.current;
+      if (!acceptClick()) {
+        return;
+      }
+      if (lens.zoom > LIGHTBOX_MIN_ZOOM) {
+        backToRest();
+      } else if (isModal) {
+        requestClose();
+      } else if (wall) {
+        const { transform } = getComputedStyle(wall);
+        zoomAt(clientX, clientY, CLICK_ZOOM);
+        if (!reducedMotion) {
+          wall.animate([{ transform }], {
+            duration: MOTION_DURATIONS.desktop.panelMs,
+            easing: MOTION_CURVE_CSS,
+          });
+        }
+      }
+    },
+  });
 
-  // Keyboard shortcuts: Esc (interrupts opening immediately), Left / Right arrows
+  // While the owner is writing, a click on the wall only puts the pen down.
+  const penDownRef = useRef(false);
+  const handlePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    const field = document.activeElement;
+    penDownRef.current =
+      field instanceof HTMLTextAreaElement &&
+      !(event.target as Element).closest('.sz-label-area, .sz-sign');
+    if (penDownRef.current) {
+      clickedAtRef.current = performance.now();
+      event.stopPropagation();
+      (field as HTMLTextAreaElement).blur();
+    }
+  };
+  const handleClickCapture = (event: ReactMouseEvent<HTMLElement>) => {
+    if (penDownRef.current) {
+      penDownRef.current = false;
+      event.stopPropagation();
+    }
+  };
+
+  // The window listener subscribes once and always calls the newest handlers.
+  const handlers = { requestClose, step, toggleInfo };
+  const handlersRef = useRef(handlers);
+  handlersRef.current = handlers;
+
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (isModal) {
-          event.preventDefault();
-          requestClose();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const act = handlersRef.current;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const field = target?.closest<HTMLElement>('input, textarea, select, [contenteditable]');
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        if (field) {
+          field.blur();
+        } else {
+          act.requestClose();
         }
         return;
       }
-
-      if (phaseRef.current === 'closing') {
-        return;
-      }
-
-      const target = event.target instanceof HTMLElement ? event.target : null;
       if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
+        phaseRef.current === 'closing' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        field
       ) {
         return;
       }
-
-      if (event.key.toLowerCase() === 'i' && !event.metaKey && !event.ctrlKey) {
-        toggleInfo();
-        return;
-      }
-      // Space closes like a quick look, unless a focused control wants it.
-      if (event.key === ' ' && isModal && !target?.closest('button, a, [role="switch"]')) {
+      if (event.key.toLowerCase() === 'i') {
+        act.toggleInfo();
+      } else if (event.key === ' ' && !target?.closest('button, a')) {
+        // Space closes like a quick look, unless a focused control wants it.
         event.preventDefault();
-        requestClose();
-        return;
-      }
-
-      if (event.key === 'ArrowLeft' && hasPrev && onSelectIndex) {
-        event.preventDefault();
-        onSelectIndex(activeIndex - 1);
-      } else if (event.key === 'ArrowRight' && hasNext && onSelectIndex) {
-        event.preventDefault();
-        onSelectIndex(activeIndex + 1);
+        act.requestClose();
+      } else {
+        const towards = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        } as const;
+        const way = towards[event.key as keyof typeof towards];
+        if (way && act.step(way[0], way[1])) {
+          event.preventDefault();
+        }
       }
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, hasNext, hasPrev, isModal, onSelectIndex, requestClose, toggleInfo]);
-
-  // Non-passive wheel listener for smooth zoom without passive preventDefault console warnings
-  useEffect(() => {
-    const stageEl = stageRef.current;
-    if (!stageEl) {
-      return;
-    }
-    const handleWheel = (event: WheelEvent) => {
-      if (phaseRef.current === 'closing') {
-        return;
-      }
-      event.preventDefault();
-      const factor = event.ctrlKey ? 1 - event.deltaY * 0.01 : event.deltaY < 0 ? 1.16 : 1 / 1.16;
-      const nextZoom = clampZoom(zoomRef.current * factor);
-      setZoom(nextZoom);
-      if (nextZoom <= LIGHTBOX_MIN_ZOOM) {
-        setPan({ x: 0, y: 0 });
-      } else if (frameRef.current) {
-        const { offsetWidth, offsetHeight } = frameRef.current;
-        setPan((prev) => clampPan(prev.x, prev.y, offsetWidth, offsetHeight, nextZoom));
-      }
-    };
-
-    stageEl.addEventListener('wheel', handleWheel, { passive: false });
-    return () => stageEl.removeEventListener('wheel', handleWheel);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  /** Zooms towards the clicked point, as far as the picture has pixels to show. */
-  const toggleClickZoom = (clientX: number, clientY: number) => {
-    const frameEl = frameRef.current;
-    if (!frameEl || phaseRef.current === 'closing') {
-      return;
-    }
-    const from = getComputedStyle(frameEl).transform;
-    let nextZoom = LIGHTBOX_MIN_ZOOM;
-    let nextPan = { x: 0, y: 0 };
-    if (zoomRef.current <= LIGHTBOX_MIN_ZOOM) {
-      const rect = frameEl.getBoundingClientRect();
-      nextZoom = Math.min(CLICK_ZOOM_MAX, Math.max(CLICK_ZOOM_MIN, media.width / rect.width));
-      nextPan = clampPan(
-        (clientX - rect.left - rect.width / 2) * (1 - nextZoom),
-        (clientY - rect.top - rect.height / 2) * (1 - nextZoom),
-        rect.width,
-        rect.height,
-        nextZoom,
-      );
-    }
-    setZoom(nextZoom);
-    setPan(nextPan);
-    if (!reducedMotion) {
-      activeAnimsRef.current = [
-        frameEl.animate(
-          [
-            { transform: from === 'none' ? 'translate3d(0, 0, 0) scale(1)' : from },
-            { transform: `translate3d(${nextPan.x}px, ${nextPan.y}px, 0) scale(${nextZoom})` },
-          ],
-          { duration: MOTION_DURATIONS.desktop.panelMs, easing: MOTION_CURVE_CSS },
-        ),
-      ];
-    }
-  };
-
-  const handleFramePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (phaseRef.current === 'closing' || event.button !== 0) {
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-    if (pointersRef.current.size === 2) {
-      const [p1, p2] = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(p2!.x - p1!.x, p2!.y - p1!.y);
-      pinchRef.current = { startDistance: Math.max(1, dist), startZoom: zoomRef.current };
-      dragRef.current = null;
-      return;
-    }
-
-    if (pointersRef.current.size === 1) {
-      dragRef.current = {
-        pointerId: event.pointerId,
-        mode: zoomRef.current > LIGHTBOX_MIN_ZOOM ? 'pan' : 'pull',
-        startX: event.clientX,
-        startY: event.clientY,
-        startPanX: panRef.current.x,
-        startPanY: panRef.current.y,
-        lastY: event.clientY,
-        lastTime: performance.now(),
-        velocityY: 0,
-        moved: false,
-      };
-    }
-  };
-
-  const handleFramePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.has(event.pointerId)) {
-      return;
-    }
-    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-    if (pointersRef.current.size === 2 && pinchRef.current) {
-      const [p1, p2] = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(p2!.x - p1!.x, p2!.y - p1!.y);
-      const nextZoom = clampZoom(pinchRef.current.startZoom * (dist / pinchRef.current.startDistance));
-      setZoom(nextZoom);
-      if (nextZoom <= LIGHTBOX_MIN_ZOOM) {
-        setPan({ x: 0, y: 0 });
-      }
-      return;
-    }
-
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    const moved = drag.moved || Math.hypot(dx, dy) > 6;
-
-    const now = performance.now();
-    const dt = Math.max(1, now - drag.lastTime);
-    const velocityY = (event.clientY - drag.lastY) / dt;
-    dragRef.current = { ...drag, lastY: event.clientY, lastTime: now, velocityY, moved };
-
-    if (drag.mode === 'pan') {
-      const clamped = clampPan(
-        drag.startPanX + dx,
-        drag.startPanY + dy,
-        frameRef.current?.offsetWidth ?? 0,
-        frameRef.current?.offsetHeight ?? 0,
-        zoomRef.current,
-      );
-      setPan(clamped);
-      return;
-    }
-
-    // 1:1 pull-down-to-dismiss only in modal mode when unzoomed
-    if (isModal && dy > 0) {
-      const metrics = computePullToDismissMetrics(dy, velocityY);
-      setPullState({
-        active: true,
-        dx: dx * 0.25,
-        dy,
-        scale: reducedMotion ? 1 : metrics.scale,
-      });
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = String(metrics.backdropOpacity);
-      }
-    }
-  };
-
-  const finishPointerGesture = (event: ReactPointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(event.pointerId);
-    if (pointersRef.current.size < 2) {
-      pinchRef.current = null;
-    }
-
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    dragRef.current = null;
-
-    if (!drag.moved && event.type === 'pointerup') {
-      toggleClickZoom(event.clientX, event.clientY);
-      return;
-    }
-
-    if (drag.moved) {
-      suppressStageClickRef.current = true;
-      window.setTimeout(() => {
-        suppressStageClickRef.current = false;
-      }, 60);
-    }
-
-    if (drag.mode === 'pull' && pullState.active) {
-      const metrics = computePullToDismissMetrics(pullState.dy, drag.velocityY);
-      if (metrics.shouldDismiss) {
-        requestClose();
+  // The sign leaves the picture alone while the mouse rests. Touch has no hover to bring it back, so it stays.
+  useEffect(() => {
+    let timer = 0;
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') {
         return;
       }
+      setSignIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.clearTimeout(timer);
+    };
+  }, []);
 
-      // Snap back smoothly to resting center with continuity curve
-      const frameEl = frameRef.current;
-      const backdropEl = backdropRef.current;
-      const fromTransform = `translate3d(${pullState.dx}px, ${pullState.dy}px, 0) scale(${pullState.scale})`;
-      const fromOpacity = backdropEl ? Number(getComputedStyle(backdropEl).opacity) || 1 : 1;
-      setPullState({ active: false, dx: 0, dy: 0, scale: 1 });
-      if (backdropEl) {
-        backdropEl.style.opacity = '';
-      }
-      if (!reducedMotion && frameEl && typeof frameEl.animate === 'function') {
-        frameEl.animate(
-          [{ transform: fromTransform }, { transform: 'translate3d(0px, 0px, 0) scale(1)' }],
-          { duration: MOTION_DURATIONS.desktop.panelMs, easing: MOTION_CURVE_CSS },
-        );
-      }
-      if (backdropEl && typeof backdropEl.animate === 'function') {
-        backdropEl.animate([{ opacity: fromOpacity }, { opacity: 1 }], {
-          duration: reducedMotion ? MOTION_DURATIONS.reducedFadeMs : MOTION_DURATIONS.desktop.panelMs,
-          easing: reducedMotion ? 'linear' : MOTION_CURVE_CSS,
-        });
-      }
-    }
-  };
-
-  const handleStageBackgroundClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!isModal || suppressStageClickRef.current) {
-      return;
-    }
-    if (event.target === stageRef.current || event.target === stageInnerRef.current) {
-      requestClose();
-    }
-  };
-
-  const ratio = media.width > 0 && media.height > 0 ? media.width / media.height : 1;
-  const frameTransform = pullState.active
-    ? `translate3d(${pullState.dx}px, ${pullState.dy}px, 0) scale(${pullState.scale})`
-    : zoom > LIGHTBOX_MIN_ZOOM
-      ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
-      : undefined;
-
-  const zoomed = zoom > LIGHTBOX_MIN_ZOOM;
+  const thumbhashUrl = useMemo(() => decodeThumbHashDataUrl(media.thumbhash), [media.thumbhash]);
+  const place = (rect: RectBox): CSSProperties => ({
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  });
+  const atRest = lens.zoom === LIGHTBOX_MIN_ZOOM && lens.x === 0 && lens.y === 0;
+  const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
+  // Sign and label follow a drag, and step aside for a closer look.
+  const writing: CSSProperties | undefined = zoomed
+    ? { visibility: 'hidden' }
+    : atRest
+      ? undefined
+      : { translate: `${lens.x}px ${lens.y}px` };
 
   return (
     <div
       ref={rootRef}
       role={isModal ? 'dialog' : undefined}
       aria-modal={isModal ? 'true' : undefined}
-      aria-label={media.title ?? '图片预览'}
+      aria-label={media.title ?? '看图'}
       data-testid={isModal ? 'media-lightbox' : 'media-detail-page'}
       data-lightbox-mode={mode}
       data-active-media-id={media.id}
       data-info={infoOpen}
+      data-zoomed={zoomed}
+      onPointerDownCapture={handlePointerDownCapture}
+      onClickCapture={handleClickCapture}
       className="sz-lightbox"
+      style={
+        {
+          '--label-width': `${LABEL_WIDTH}px`,
+          '--frame-left': `${frame.left}px`,
+          '--frame-right': `${frame.left + frame.width}px`,
+          '--frame-bottom': `${frame.top + frame.height}px`,
+        } as CSSProperties
+      }
     >
-      <div ref={backdropRef} data-testid="lightbox-backdrop" className="sz-ambience">
-        <div className="sz-cyan">
-          <img src={media.thumbUrl} alt="" aria-hidden="true" className="sz-mono" />
+      <div
+        ref={backdropRef}
+        data-testid="lightbox-backdrop"
+        className="sz-lightbox-wall"
+        onClick={() => acceptClick() && requestClose()}
+      />
+
+      <div
+        ref={wallRef}
+        className="sz-near"
+        style={{
+          transform: atRest
+            ? undefined
+            : `translate3d(${lens.x}px, ${lens.y}px, 0) scale(${lens.zoom})`,
+          transformOrigin: `${frame.left + frame.width / 2}px ${frame.top + frame.height / 2}px`,
+        }}
+      >
+        {tiles.map((tile, i) => {
+          const { item } = tile;
+          return i === index ? null : (
+            <button
+              key={item.id}
+              type="button"
+              data-hang={i}
+              data-testid={`lightbox-neighbour-${item.id}`}
+              aria-label={item.title ?? `第 ${i + 1} 张`}
+              tabIndex={isInView(tile, camera) ? undefined : -1}
+              onClick={() => acceptClick() && select(i)}
+              className="sz-neighbour"
+              style={place(rectOnScreen(tile, camera))}
+            >
+              <img src={item.thumbUrl} alt="" draggable={false} loading="lazy" />
+              <span className="sz-shade sz-cyan">
+                <img src={item.thumbUrl} alt="" draggable={false} loading="lazy" className="sz-mono" />
+              </span>
+            </button>
+          );
+        })}
+
+        <div
+          ref={frameRef}
+          key={media.id}
+          data-hang={index}
+          data-testid="lightbox-stage-frame"
+          data-zoom={lens.zoom.toFixed(2)}
+          {...pointerProps}
+          className="sz-frame"
+          style={{
+            ...place(frame),
+            backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
+          }}
+        >
+          <img src={media.thumbUrl} alt="" draggable={false} />
+          <img
+            ref={displayRef}
+            src={media.displayUrl}
+            alt={media.title ?? ''}
+            data-testid="lightbox-display-image"
+            draggable={false}
+            decoding="async"
+            onLoad={() => setLoadedUrl(media.displayUrl)}
+            style={{ opacity: loadedUrl === media.displayUrl ? 1 : 0 }}
+          />
+          <span className="sz-shade sz-cyan" style={{ opacity: 0 }}>
+            <img src={media.thumbUrl} alt="" draggable={false} className="sz-mono" />
+          </span>
         </div>
       </div>
 
-      <div ref={chromeTopRef} className="sz-lightbox-top">
+      <div
+        ref={signRef}
+        data-idle={signIdle && !infoOpen}
+        className="sz-notch sz-sign"
+        style={writing}
+      >
+        {media.title && !infoOpen && <span>{media.title}</span>}
+        <button
+          type="button"
+          onClick={toggleInfo}
+          data-testid="lightbox-info-toggle"
+          aria-label="详细"
+          aria-expanded={infoOpen}
+          title="详细（I）"
+        >
+          <Icon icon={Info} />
+        </button>
+        <button
+          type="button"
+          onClick={() => void copyImage.copy()}
+          disabled={copyImage.state === 'busy'}
+          data-testid="lightbox-copy-image-btn"
+          data-copy-state={copyImage.state}
+          aria-label="复制图片"
+          title="复制图片"
+        >
+          <Icon icon={copyImage.state === 'copied' ? Check : Copy} />
+        </button>
         {isModal ? (
           <button
             ref={backBtnRef}
             type="button"
-            onClick={requestClose}
+            onClick={() => requestClose()}
             data-testid="lightbox-back-btn"
-            aria-label="返回"
-            title="返回（Esc）"
-            className="sz-icon-btn"
+            aria-label="退回图墙"
+            title="退回图墙（Esc）"
           >
-            <Icon icon={ArrowLeft} />
+            <Icon icon={LayoutGrid} />
           </button>
         ) : (
           <Link
             to={backTo}
             data-testid="lightbox-back-btn"
-            aria-label="返回"
-            className="sz-icon-btn"
+            aria-label="去图墙"
+            title="去图墙"
           >
-            <Icon icon={ArrowLeft} />
+            <Icon icon={LayoutGrid} />
           </Link>
         )}
-        <p>
-          {media.title && !infoOpen && <span>{media.title}</span>}
-          {hasListContext && (
-            <span data-testid="lightbox-counter-pill" className="tabular-nums">
-              {activeIndex + 1} / {items.length}
-            </span>
-          )}
-        </p>
-        {!infoOpen && (
-          <>
-            <button
-              type="button"
-              onClick={() => void actions.copyImage()}
-              aria-label="复制图片"
-              title="复制图片"
-              className="sz-icon-btn"
-            >
-              <Icon icon={Copy} />
-            </button>
-            {showPublicCopyLink && (
-              <button
-                type="button"
-                onClick={() => void actions.copyLink()}
-                aria-label="复制公开链接"
-                title="复制公开链接"
-                className="sz-icon-btn"
-              >
-                <Icon icon={Link2} />
-              </button>
-            )}
-          </>
-        )}
-        <button
-          type="button"
-          onClick={toggleInfo}
-          data-testid="lightbox-info-toggle"
-          aria-label="图片信息"
-          aria-expanded={infoOpen}
-          title="图片信息（I）"
-          className="sz-icon-btn"
-        >
-          <Icon icon={Info} />
-        </button>
       </div>
 
-      <div
-        ref={stageRef}
-        data-testid="lightbox-stage"
-        data-zoomed={zoomed}
-        onClick={handleStageBackgroundClick}
-        className="sz-stage"
-      >
-        {hasPrev && onSelectIndex && (
-          <button
-            type="button"
-            onClick={() => onSelectIndex(activeIndex - 1)}
-            data-testid="lightbox-prev-btn"
-            data-side="prev"
-            aria-label="上一张"
-            className="sz-turn"
-          >
-            <Icon icon={ChevronLeft} />
-          </button>
-        )}
-        {hasNext && onSelectIndex && (
-          <button
-            type="button"
-            onClick={() => onSelectIndex(activeIndex + 1)}
-            data-testid="lightbox-next-btn"
-            data-side="next"
-            aria-label="下一张"
-            className="sz-turn"
-          >
-            <Icon icon={ChevronRight} />
-          </button>
-        )}
-
-        {/* Container units give the picture its final geometry on the very first frame */}
-        <div ref={stageInnerRef} onClick={handleStageBackgroundClick} className="sz-stage-box">
-          <div
-            ref={frameRef}
-            data-testid="lightbox-stage-frame"
-            data-zoom={zoom.toFixed(2)}
-            data-zoomed={zoomed}
-            onPointerDown={handleFramePointerDown}
-            onPointerMove={handleFramePointerMove}
-            onPointerUp={finishPointerGesture}
-            onPointerCancel={finishPointerGesture}
-            className="sz-frame"
-            style={{
-              width: `min(100cqw, calc(100cqh * ${ratio}))`,
-              height: `min(100cqh, calc(100cqw / ${ratio}))`,
-              backgroundImage: thumbhashDataUrl ? `url("${thumbhashDataUrl}")` : undefined,
-              transform: frameTransform,
-            }}
-          >
-            <img src={media.thumbUrl} alt="" aria-hidden="true" draggable={false} />
-            <img
-              ref={displayImgRef}
-              key={media.displayUrl}
-              src={media.displayUrl}
-              alt={media.title ?? ''}
-              data-testid="lightbox-display-image"
-              draggable={false}
-              decoding="async"
-              onLoad={() => setDisplayLoaded(true)}
-              style={{ opacity: displayLoaded ? 1 : 0 }}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div ref={stripWrapRef} className="sz-strip-area">
-        {items.length > 1 && activeIndex >= 0 && onSelectIndex && (
-          <Filmstrip items={items} activeIndex={activeIndex} onSelect={onSelectIndex} />
-        )}
-      </div>
-
-      <div ref={inspectorWrapRef} className="sz-info-area">
+      <div ref={labelRef} className="sz-label-area" style={writing}>
         <LightboxInspector
           media={media}
-          collections={collections}
-          actions={actions}
           metaError={metaError}
           onRetryMeta={onRetryMeta}
-          showPublicCopyLink={showPublicCopyLink}
           adminSlot={adminSlot}
-          onNavigateAway={() => setHiddenMediaId(null)}
         />
       </div>
 
-      <Toast message={actions.notice} thumbUrl={media.thumbUrl} />
+      <Toast message={copyImage.notice} thumbUrl={media.thumbUrl} />
     </div>
   );
 }

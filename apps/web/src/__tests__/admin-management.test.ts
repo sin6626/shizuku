@@ -6,37 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   computeShiftSelectionRange,
   formatTimestampLabel,
-  isMediaEffectivelyPublic,
   parseTagInput,
 } from '../lib/admin-helpers';
 import { apiClient } from '../lib/api';
 
 describe('T12 admin management helpers & API contract', () => {
-  it('computes effective public visibility accurately (never true when trashed)', () => {
-    expect(
-      isMediaEffectivelyPublic({ visibility: 'public', deletedAt: null }, []),
-    ).toBe(true);
-
-    expect(
-      isMediaEffectivelyPublic({ visibility: 'private', deletedAt: null }, [
-        { visibility: 'private' },
-      ]),
-    ).toBe(false);
-
-    expect(
-      isMediaEffectivelyPublic({ visibility: 'private', deletedAt: null }, [
-        { visibility: 'private' },
-        { visibility: 'public' },
-      ]),
-    ).toBe(true);
-
-    expect(
-      isMediaEffectivelyPublic({ visibility: 'public', deletedAt: 1700000000000 }, [
-        { visibility: 'public' },
-      ]),
-    ).toBe(false);
-  });
-
   it('computes Shift+Click selection ranges in both directions', () => {
     const ids = ['m1', 'm2', 'm3', 'm4', 'm5'];
     expect(computeShiftSelectionRange(ids, 'm2', 'm4')).toEqual(['m2', 'm3', 'm4']);

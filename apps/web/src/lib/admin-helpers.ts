@@ -1,22 +1,3 @@
-import type { AdminCollectionDTO, AdminMediaDTO } from '@shizuku/shared';
-
-/**
- * Determine whether a media item is currently reachable on the public gallery.
- * Trashed items are never publicly reachable.
- */
-export function isMediaEffectivelyPublic(
-  media: Pick<AdminMediaDTO, 'visibility' | 'deletedAt'>,
-  collections: readonly Pick<AdminCollectionDTO, 'visibility'>[],
-): boolean {
-  if (media.deletedAt !== null) {
-    return false;
-  }
-  if (media.visibility === 'public') {
-    return true;
-  }
-  return collections.some((col) => col.visibility === 'public');
-}
-
 /**
  * Compute inclusive ID range between an anchor item and the newly shift-clicked target.
  */

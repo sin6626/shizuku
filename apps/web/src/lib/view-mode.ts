@@ -10,7 +10,7 @@ export function parseViewMode(raw: string | null | undefined): ViewMode {
   return VIEW_MODES.find((mode) => mode === raw) ?? 'wall';
 }
 
-export function readStored(key: string): string | null {
+function readStored(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -19,7 +19,7 @@ export function readStored(key: string): string | null {
   }
 }
 
-export function writeStored(key: string, value: string): void {
+function writeStored(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {

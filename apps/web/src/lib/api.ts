@@ -32,7 +32,6 @@ import {
   type MediaBatchRequest,
   type MediaBatchResponse,
   type MediaListResponse,
-  type MediaOcrUpdateInput,
   type MediaType,
   type MediaUpdateInput,
   type PublicCollectionDetailResponse,
@@ -60,6 +59,8 @@ export interface ApiRequestOptions<TResponse> {
   readonly headers?: Record<string, string>;
   readonly schema?: ResponseSchema<TResponse>;
   readonly signal?: AbortSignal;
+  /** Lets the request finish after the page is gone. */
+  readonly keepalive?: boolean;
 }
 
 export class ApiClientError extends Error {
@@ -237,6 +238,7 @@ export async function apiRequest<TResponse>(
       body: serializedBody,
       credentials: 'same-origin',
       signal: options.signal,
+      keepalive: options.keepalive,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Network request failed';
@@ -448,19 +450,7 @@ export const apiClient = {
         body: input,
         schema: AdminMediaDetailResponseSchema,
         signal,
-      });
-    },
-    updateMediaOcr(
-      id: string,
-      input: MediaOcrUpdateInput,
-      signal?: AbortSignal,
-    ): Promise<{ readonly media: AdminMediaDTO }> {
-      return apiRequest({
-        method: 'PATCH',
-        path: `/api/v1/media/${encodeURIComponent(id)}/ocr`,
-        body: input,
-        schema: AdminMediaEnvelopeSchema,
-        signal,
+        keepalive: true,
       });
     },
     deleteMedia(

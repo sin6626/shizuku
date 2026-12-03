@@ -23,7 +23,6 @@ export const MOTION_DURATIONS = {
   reducedFadeMs: 150,
 } as const;
 
-export const LIGHTBOX_DISMISS_MIN_SCALE = 0.82;
 export const PANEL_BACKDROP_CONTENT_SCALE = 0.94;
 
 export function createPillTransition(reducedMotion: boolean): Transition {

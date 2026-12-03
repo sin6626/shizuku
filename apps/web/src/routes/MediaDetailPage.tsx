@@ -1,10 +1,4 @@
-import type {
-  AdminCollectionDTO,
-  AdminMediaDTO,
-  AdminMediaDetailResponse,
-  PublicCollectionDTO,
-  PublicMediaDTO,
-} from '@shizuku/shared';
+import type { AdminMediaDTO, AdminMediaDetailResponse, PublicMediaDTO } from '@shizuku/shared';
 import { ArrowLeft } from 'lucide-react';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -12,16 +6,13 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { MediaLightbox } from '../components/MediaLightbox';
-import { isMediaEffectivelyPublic } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import type { LightboxRouteState } from '../lib/lightbox-math';
 import { NotFoundPage } from './NotFoundPage';
 
-const LightboxAdminPanel = lazy(() =>
-  import('../components/LightboxAdminPanel').then((mod) => ({
-    default: mod.LightboxAdminPanel,
-  })),
+const OwnerWords = lazy(() =>
+  import('../components/OwnerWords').then((mod) => ({ default: mod.OwnerWords })),
 );
 
 function projectAdminMediaForLightbox(item: AdminMediaDTO): PublicMediaDTO {
@@ -44,32 +35,13 @@ function projectAdminMediaForLightbox(item: AdminMediaDTO): PublicMediaDTO {
   };
 }
 
-function projectAdminCollectionsForLightbox(
-  cols: readonly AdminCollectionDTO[],
-): PublicCollectionDTO[] {
-  return cols
-    .filter((col) => col.visibility === 'public')
-    .map((col) => ({
-      id: col.id,
-      slug: col.slug,
-      name: col.name,
-      description: col.description,
-      coverThumbUrl: col.coverThumbUrl,
-      publicMediaCount: col.mediaCount,
-      sortOrder: col.sortOrder,
-    }));
-}
-
 /**
  * Cold-entry `/m/:id` standalone route (supports both public visitors and authenticated admin).
  */
 export function MediaDetailPage() {
   const { id = '' } = useParams();
-  const navigate = useNavigate();
   const [media, setMedia] = useState<PublicMediaDTO | null>(null);
-  const [collections, setCollections] = useState<PublicCollectionDTO[]>([]);
-  const [adminDetail, setAdminDetail] = useState<AdminMediaDetailResponse | null>(null);
-  const [allAdminCollections, setAllAdminCollections] = useState<AdminCollectionDTO[]>([]);
+  const [owned, setOwned] = useState<AdminMediaDTO | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -78,7 +50,7 @@ export function MediaDetailPage() {
     const controller = new AbortController();
     setNotFound(false);
     setLoadError(null);
-    setAdminDetail(null);
+    setOwned(null);
 
     const run = async () => {
       let isAdmin = false;
@@ -99,17 +71,11 @@ export function MediaDetailPage() {
 
       if (isAdmin) {
         try {
-          const [detailRes, colsRes] = await Promise.all([
-            apiClient.library.mediaDetail(id, controller.signal),
-            apiClient.library.collections(controller.signal),
-          ]);
-          if (controller.signal.aborted) {
-            return;
+          const detail = await apiClient.library.mediaDetail(id, controller.signal);
+          if (!controller.signal.aborted) {
+            setOwned(detail.media);
+            setMedia(projectAdminMediaForLightbox(detail.media));
           }
-          setAdminDetail(detailRes);
-          setAllAdminCollections(colsRes.items);
-          setMedia(projectAdminMediaForLightbox(detailRes.media));
-          setCollections(projectAdminCollectionsForLightbox(detailRes.collections));
           return;
         } catch (adminErr: unknown) {
           if (controller.signal.aborted) {
@@ -128,7 +94,6 @@ export function MediaDetailPage() {
         const res = await apiClient.public.mediaDetail(id, controller.signal);
         if (!controller.signal.aborted) {
           setMedia(res.media);
-          setCollections(res.collections);
         }
       } catch (err: unknown) {
         if (controller.signal.aborted) {
@@ -146,17 +111,11 @@ export function MediaDetailPage() {
     return () => controller.abort();
   }, [id, reloadTick]);
 
-  const handleAdminUpdated = useCallback((detail: AdminMediaDetailResponse) => {
-    setAdminDetail(detail);
+  const handleOwnerUpdated = useCallback((detail: AdminMediaDetailResponse) => {
+    setOwned(detail.media);
     setMedia(projectAdminMediaForLightbox(detail.media));
-    setCollections(projectAdminCollectionsForLightbox(detail.collections));
     dispatchLibraryMutated();
   }, []);
-
-  const handleAdminRemoved = useCallback(() => {
-    dispatchLibraryMutated();
-    void navigate('/library', { replace: true });
-  }, [navigate]);
 
   if (notFound) {
     return <NotFoundPage />;
@@ -180,30 +139,18 @@ export function MediaDetailPage() {
     return <div data-testid="media-detail-page" className="min-h-screen w-full" />;
   }
 
-  const showPublicCopyLink = adminDetail
-    ? isMediaEffectivelyPublic(adminDetail.media, adminDetail.collections)
-    : true;
-
   return (
     <MediaLightbox
       mode="page"
       media={media}
-      collections={collections}
-      showPublicCopyLink={showPublicCopyLink}
-      backTo={adminDetail ? '/library' : '/'}
-      copyUrl={adminDetail?.media.originalUrl ?? undefined}
+      backTo={owned ? '/library' : '/'}
+      copyUrl={owned?.originalUrl ?? undefined}
       adminSlot={
-        adminDetail ? (
+        owned && (
           <Suspense fallback={null}>
-            <LightboxAdminPanel
-              media={adminDetail.media}
-              mediaCollections={adminDetail.collections}
-              allCollections={allAdminCollections}
-              onMediaUpdated={handleAdminUpdated}
-              onMediaRemoved={handleAdminRemoved}
-            />
+            <OwnerWords key={owned.id} media={owned} onMediaUpdated={handleOwnerUpdated} />
           </Suspense>
-        ) : undefined
+        )
       }
     />
   );
@@ -225,22 +172,15 @@ export function MediaLightboxModalRoute() {
   const itemFromList = activeIndex >= 0 ? items[activeIndex] ?? null : null;
 
   const [fetchedMedia, setFetchedMedia] = useState<PublicMediaDTO | null>(null);
-  const [collectionsById, setCollectionsById] = useState<
-    Readonly<Record<string, readonly PublicCollectionDTO[]>>
-  >({});
-  const [adminDetailById, setAdminDetailById] = useState<
-    Readonly<Record<string, AdminMediaDetailResponse>>
-  >({});
-  const [allAdminCollections, setAllAdminCollections] = useState<AdminCollectionDTO[]>([]);
+  const [ownedById, setOwnedById] = useState<Readonly<Record<string, AdminMediaDTO>>>({});
   const [metaError, setMetaError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const activeAdminDetail = adminDetailById[id] ?? null;
-  const activeMedia = activeAdminDetail
-    ? projectAdminMediaForLightbox(activeAdminDetail.media)
+  const owned = ownedById[id] ?? null;
+  const activeMedia = owned
+    ? projectAdminMediaForLightbox(owned)
     : (itemFromList ?? (fetchedMedia?.id === id ? fetchedMedia : null));
-  const activeCollections = collectionsById[id] ?? [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -249,20 +189,10 @@ export function MediaLightboxModalRoute() {
 
     const loadAdminData = async () => {
       try {
-        const [detailRes, colsRes] = await Promise.all([
-          apiClient.library.mediaDetail(id, controller.signal),
-          apiClient.library.collections(controller.signal),
-        ]);
-        if (controller.signal.aborted) {
-          return;
+        const { media } = await apiClient.library.mediaDetail(id, controller.signal);
+        if (!controller.signal.aborted) {
+          setOwnedById((prev) => ({ ...prev, [media.id]: media }));
         }
-        setAllAdminCollections(colsRes.items);
-        setAdminDetailById((prev) => ({ ...prev, [detailRes.media.id]: detailRes }));
-        setFetchedMedia(projectAdminMediaForLightbox(detailRes.media));
-        setCollectionsById((prev) => ({
-          ...prev,
-          [detailRes.media.id]: projectAdminCollectionsForLightbox(detailRes.collections),
-        }));
       } catch (err: unknown) {
         if (controller.signal.aborted) {
           return;
@@ -271,7 +201,7 @@ export function MediaLightboxModalRoute() {
           setNotFound(true);
           return;
         }
-        setMetaError(formatApiErrorMessage(err, '图片管理信息加载失败，请重试'));
+        setMetaError(formatApiErrorMessage(err, '备注加载失败，请重试'));
       }
     };
 
@@ -282,10 +212,6 @@ export function MediaLightboxModalRoute() {
           return;
         }
         setFetchedMedia(res.media);
-        setCollectionsById((prev) => ({
-          ...prev,
-          [res.media.id]: res.collections,
-        }));
 
         // Check if current browser also holds a valid admin session to surface admin controls
         try {
@@ -304,7 +230,7 @@ export function MediaLightboxModalRoute() {
           setNotFound(true);
           return;
         }
-        setMetaError(formatApiErrorMessage(err, '合集信息加载失败，请重试'));
+        setMetaError(formatApiErrorMessage(err, '图片信息加载失败，请重试'));
       }
     };
 
@@ -348,42 +274,10 @@ export function MediaLightboxModalRoute() {
     navigate(fallbackUrl, { replace: true });
   }, [navigate, routeState?.backgroundLocation]);
 
-  const handleAdminUpdated = useCallback((detail: AdminMediaDetailResponse) => {
-    setAdminDetailById((prev) => ({ ...prev, [detail.media.id]: detail }));
-    setFetchedMedia(projectAdminMediaForLightbox(detail.media));
-    setCollectionsById((prev) => ({
-      ...prev,
-      [detail.media.id]: projectAdminCollectionsForLightbox(detail.collections),
-    }));
+  const handleOwnerUpdated = useCallback(({ media }: AdminMediaDetailResponse) => {
+    setOwnedById((prev) => ({ ...prev, [media.id]: media }));
     dispatchLibraryMutated();
   }, []);
-
-  const handleAdminRemoved = useCallback(
-    (removedId: string) => {
-      dispatchLibraryMutated();
-      const remaining = items.filter((entry) => entry.id !== removedId);
-      if (remaining.length > 0 && activeIndex >= 0) {
-        const nextIdx = Math.min(activeIndex, remaining.length - 1);
-        const target = remaining[nextIdx];
-        if (target) {
-          const nextState: LightboxRouteState = {
-            backgroundLocation: routeState?.backgroundLocation,
-            items: remaining,
-            initialIndex: nextIdx,
-            triggerMediaId: target.id,
-            isAdminContext,
-          };
-          navigate(`/m/${encodeURIComponent(target.id)}`, {
-            replace: true,
-            state: nextState,
-          });
-          return;
-        }
-      }
-      handleClose();
-    },
-    [activeIndex, handleClose, isAdminContext, items, navigate, routeState?.backgroundLocation],
-  );
 
   if (notFound) {
     return <NotFoundPage />;
@@ -405,15 +299,10 @@ export function MediaLightboxModalRoute() {
     return null;
   }
 
-  const showPublicCopyLink = activeAdminDetail
-    ? isMediaEffectivelyPublic(activeAdminDetail.media, activeAdminDetail.collections)
-    : !isAdminContext;
-
   return (
     <MediaLightbox
       mode="modal"
       media={activeMedia}
-      collections={activeCollections}
       items={items}
       activeIndex={activeIndex}
       originRect={routeState?.originRect ?? null}
@@ -421,20 +310,13 @@ export function MediaLightboxModalRoute() {
       onClose={handleClose}
       metaError={metaError}
       onRetryMeta={() => setReloadTick((prev) => prev + 1)}
-      showPublicCopyLink={showPublicCopyLink}
-      copyUrl={activeAdminDetail?.media.originalUrl ?? undefined}
+      copyUrl={owned?.originalUrl ?? undefined}
       adminSlot={
-        activeAdminDetail ? (
+        owned && (
           <Suspense fallback={null}>
-            <LightboxAdminPanel
-              media={activeAdminDetail.media}
-              mediaCollections={activeAdminDetail.collections}
-              allCollections={allAdminCollections}
-              onMediaUpdated={handleAdminUpdated}
-              onMediaRemoved={handleAdminRemoved}
-            />
+            <OwnerWords key={owned.id} media={owned} onMediaUpdated={handleOwnerUpdated} />
           </Suspense>
-        ) : undefined
+        )
       }
     />
   );
