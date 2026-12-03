@@ -69,7 +69,14 @@ async function waitForPageSettled(page, options = {}) {
       if (!root || root.childElementCount === 0) {
         return false;
       }
-      const imgs = Array.from(document.querySelectorAll('img'));
+      // Lazy pictures outside the screen are meant to wait.
+      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+        const r = img.getBoundingClientRect();
+        return (
+          img.loading !== 'lazy' ||
+          (r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
+        );
+      });
       if (mustHaveImages && imgs.length === 0) {
         return false;
       }
@@ -110,7 +117,7 @@ async function collectDiagnostics(page) {
     title: document.title,
     bodyBg: getComputedStyle(document.body).backgroundColor,
     brokenImages: Array.from(document.querySelectorAll('img'))
-      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .filter((img) => (img.complete ? img.naturalWidth === 0 : img.loading !== 'lazy'))
       .map((img) => img.getAttribute('src')),
   }));
 

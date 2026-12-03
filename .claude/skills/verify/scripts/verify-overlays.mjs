@@ -38,7 +38,14 @@ async function waitForPageSettled(page, selector) {
       if (!root || root.childElementCount === 0) {
         return false;
       }
-      const imgs = Array.from(document.querySelectorAll('img'));
+      // Lazy pictures outside the screen are meant to wait.
+      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+        const r = img.getBoundingClientRect();
+        return (
+          img.loading !== 'lazy' ||
+          (r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
+        );
+      });
       return imgs.every((img) => img.complete && img.naturalWidth > 0);
     },
     {},

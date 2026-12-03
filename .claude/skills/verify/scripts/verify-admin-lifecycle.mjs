@@ -70,7 +70,14 @@ async function waitForPageSettled(page, options = {}) {
       if (!root || root.childElementCount === 0) {
         return false;
       }
-      const imgs = Array.from(document.querySelectorAll('img'));
+      // Lazy pictures outside the screen are meant to wait.
+      const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+        const r = img.getBoundingClientRect();
+        return (
+          img.loading !== 'lazy' ||
+          (r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight)
+        );
+      });
       if (mustHaveImages && imgs.length === 0) {
         return false;
       }
@@ -110,7 +117,7 @@ function hasZeroErrors(diag) {
 /**
  * T12 End-to-End Admin Lifecycle Verification:
  * 1. Cold-entry private `/m/:id` admin fallback (no 404, hides public link when private, downloads original)
- * 2. Admin lightbox metadata edit, OCR proofread, visibility switch -> real R2 public sync (200) & revoke (404)
+ * 2. Owner rewrites title and note in the viewer; visibility change -> real R2 public sync (200) & revoke (404)
  * 3. Multi-select + solid #FFFFFF batch bar -> batch tag + batch visibility -> reload persistence
  * 4. Private collection management (`/library/collections/:slug`) -> public toggle + link + edit + delete
  * 5. Trash lifecycle: soft delete -> trash view -> restore -> re-trash -> confirmed permanent purge
@@ -128,184 +135,119 @@ export async function runAdminLifecycleChecks({
 
   await setViewport(page, { width: 1440, height: 900, mobile: false });
 
-  // 1. Cold-entry private `/m/:id` as authenticated admin (no 404, shows admin panel, hides misleading copy-public-link)
-  await page.events();
-  await page.goto(`${webUrl}/m/${encodeURIComponent(seed.privateMediaId)}`);
-  await waitForPageSettled(page, {
-    requireImages: true,
-    selector: '[data-testid="lightbox-admin-panel"]',
-  });
+  const mediaPath = `/api/v1/media/${encodeURIComponent(seed.privateMediaId)}`;
+  const publicPath = `/api/v1/public/media/${encodeURIComponent(seed.privateMediaId)}`;
+  const absolute = (url) => (url.startsWith('http') ? url : `${apiUrl}${url}`);
+  const readWords = () =>
+    page.evaluate(() => ({
+      heading:
+        document.querySelector('[data-testid="lightbox-title"]')?.textContent?.trim() ?? '',
+      title: document.querySelector('[data-testid="admin-title-input"]')?.value ?? '',
+      note: document.querySelector('[data-testid="admin-note-input"]')?.value ?? '',
+    }));
+  const openDetails = async () => {
+    await page.goto(`${webUrl}/m/${encodeURIComponent(seed.privateMediaId)}`);
+    await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open the details' });
+    await waitForPageSettled(page, {
+      requireImages: true,
+      selector: '[data-testid="lightbox-owner-words"]',
+    });
+  };
 
-  const coldPrivInspect = await page.evaluate(() => ({
-    hasAdminPanel: Boolean(document.querySelector('[data-testid="lightbox-admin-panel"]')),
-    hasPublicCopyBtn: Boolean(document.querySelector('[data-testid="lightbox-copy-link-btn"]')),
-    originalHref:
-      document.querySelector('[data-testid="admin-download-original"]')?.getAttribute('href') ?? '',
-    visibilityChecked:
-      document
-        .querySelector('[data-testid="admin-visibility-toggle"]')
-        ?.getAttribute('aria-checked') ?? '',
-    noteValue:
-      /** @type {HTMLTextAreaElement | null} */ (
-        document.querySelector('[data-testid="admin-note-input"]')
-      )?.value ?? '',
-    ocrText:
-      document.querySelector('[data-testid="admin-ocr-readonly"]')?.textContent?.trim() ?? '',
-  }));
+  // 1. Cold-entry private `/m/:id` as the owner: no 404, the private note is there, the original can be fetched
+  await page.events();
+  await openDetails();
+  const coldWords = await readWords();
   const coldPrivDiag = await collectDiagnostics(page);
-
-  let origDownloadStatus = 0;
-  if (coldPrivInspect.originalHref) {
-    const targetUrl = coldPrivInspect.originalHref.startsWith('http')
-      ? coldPrivInspect.originalHref
-      : `${apiUrl}${coldPrivInspect.originalHref}`;
-    const res = await httpRequestRaw(targetUrl);
-    origDownloadStatus = res.status;
-  }
-
+  const { originalUrl } = JSON.parse((await page.fetch(mediaPath)).body).media;
+  const original = await httpRequestRaw(absolute(originalUrl));
   recordCheck(
     checks,
-    't12-cold-entry-private-media-admin-fallback',
-    coldPrivInspect.hasAdminPanel &&
-      !coldPrivInspect.hasPublicCopyBtn &&
-      coldPrivInspect.visibilityChecked === 'false' &&
-      coldPrivInspect.noteValue.length > 0 &&
-      origDownloadStatus === 200 &&
+    't12-cold-entry-private-media-owner',
+    coldWords.title === seed.privateMediaTitle &&
+      coldWords.note.length > 0 &&
+      original.status === 200 &&
       hasZeroErrors(coldPrivDiag),
-    { ...coldPrivInspect, origDownloadStatus, ...coldPrivDiag },
+    { ...coldWords, originalStatus: original.status, ...coldPrivDiag },
   );
 
-  // 2. Lightbox admin metadata/OCR edit + visibility toggle -> R2 public sync (200) -> revoke (404)
+  // 2. Title and note are rewritten in place and saved on leaving, also when a click on the picture ends the writing
   await page.events();
-  await page.fill('[data-testid="admin-title-input"]', `${seed.privateMediaTitle}-已编辑`);
-  await page.fill('[data-testid="admin-tag-input"]', 't12-edit');
-  await page.click('[data-testid="admin-tag-add-btn"]', { label: 'add tag in admin panel' });
-  await page.click('[data-testid="admin-save-meta-btn"]', { label: 'save admin metadata' });
+  const editedTitle = `${seed.privateMediaTitle}-已编辑`;
+  const editedNote = `${coldWords.note} 改过`;
+  await page.fill('[data-testid="admin-title-input"]', editedTitle);
+  await page.press('[data-testid="admin-title-input"]', 'Enter');
+  await page.fill('[data-testid="admin-note-input"]', editedNote);
+  await page.click('[data-testid="lightbox-stage-frame"]', { label: 'click away while writing' });
   await page.waitForFunction(
-    ({ expectedTitle }) =>
-      document.querySelector('[data-testid="lightbox-title"]')?.textContent?.trim() === expectedTitle,
-    { expectedTitle: `${seed.privateMediaTitle}-已编辑` },
+    ({ title }) =>
+      document.querySelector('[data-testid="lightbox-title"]')?.textContent?.trim() === title,
+    { title: editedTitle },
     { timeout: 5_000 },
   );
-
-  // Proofread OCR text
-  await page.click('[data-testid="admin-ocr-edit-toggle"]', { label: 'open OCR editor' });
-  await page.waitForSelector('[data-testid="admin-ocr-textarea"]', {
-    state: 'visible',
-    timeout: 3_000,
-  });
-  await page.fill('[data-testid="admin-ocr-textarea"]', `${coldPrivInspect.ocrText} 校对确认`);
-  await page.click('[data-testid="admin-ocr-save-btn"]', { label: 'save OCR proofread' });
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[data-testid="admin-ocr-readonly"]')
-        ?.textContent?.includes('校对确认') ?? false,
-    {},
-    { timeout: 5_000 },
+  await page.waitForTimeout(250);
+  const zoomAfterClick = await page.evaluate(
+    () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
   );
-
-  // Toggle visibility ON -> public API & public R2 asset URL must both return 200
-  await page.click('[data-testid="admin-visibility-toggle"]', { label: 'toggle private media to public' });
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[data-testid="admin-visibility-toggle"]')
-        ?.getAttribute('aria-checked') === 'true' &&
-      Boolean(document.querySelector('[data-testid="lightbox-copy-link-btn"]')),
-    {},
-    { timeout: 5_000 },
-  );
-  await page.waitForTimeout(200);
-
-  const pubMediaRes = await httpRequestRaw(
-    `${apiUrl}/api/v1/public/media/${encodeURIComponent(seed.privateMediaId)}`,
-  );
-  const pubMediaBody = pubMediaRes.status === 200 ? JSON.parse(pubMediaRes.text) : null;
-  const publicDisplayUrl = pubMediaBody?.media?.displayUrl ?? '';
-  const publicDisplayRes = publicDisplayUrl
-    ? await httpRequestRaw(
-        publicDisplayUrl.startsWith('http') ? publicDisplayUrl : `${apiUrl}${publicDisplayUrl}`,
-      )
-    : { status: 0 };
-
-  const adminLightboxDiag = await collectDiagnostics(page);
-  recordCheck(
-    checks,
-    't12-lightbox-admin-visibility-public-r2-sync',
-    pubMediaRes.status === 200 &&
-      publicDisplayRes.status === 200 &&
-      hasZeroErrors(adminLightboxDiag),
-    {
-      pubApiStatus: pubMediaRes.status,
-      publicDisplayUrl,
-      publicDisplayStatus: publicDisplayRes.status,
-      ...adminLightboxDiag,
-    },
-  );
+  const ownerDiag = await collectDiagnostics(page);
   screenshots.push(
-    await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-admin.png')),
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-owner.png')),
   );
-
-  // Capture mobile 390x844 admin lightbox view
   await setViewport(page, { width: 390, height: 844, mobile: true });
   await page.waitForTimeout(200);
-  const mobileAdminLbDiag = await collectDiagnostics(page);
-  recordCheck(
-    checks,
-    't12-mobile-390-lightbox-admin',
-    mobileAdminLbDiag.scrollWidth <= mobileAdminLbDiag.innerWidth &&
-      hasZeroErrors(mobileAdminLbDiag),
-    mobileAdminLbDiag,
-  );
+  const ownerMobileDiag = await collectDiagnostics(page);
   screenshots.push(
-    await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-admin.png')),
+    await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-owner.png')),
   );
-
-  // Restore desktop viewport, revert visibility to private & restore original title/OCR
   await setViewport(page, { width: 1440, height: 900, mobile: false });
-  await page.events();
-  await page.click('[data-testid="admin-visibility-toggle"]', { label: 'revert media back to private' });
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[data-testid="admin-visibility-toggle"]')
-        ?.getAttribute('aria-checked') === 'false' &&
-      !document.querySelector('[data-testid="lightbox-copy-link-btn"]'),
-    {},
-    { timeout: 5_000 },
-  );
-
-  const revokedApiRes = await httpRequestRaw(
-    `${apiUrl}/api/v1/public/media/${encodeURIComponent(seed.privateMediaId)}`,
-  );
-  const revokedR2Res = publicDisplayUrl
-    ? await httpRequestRaw(
-        publicDisplayUrl.startsWith('http') ? publicDisplayUrl : `${apiUrl}${publicDisplayUrl}`,
-      )
-    : { status: 0 };
-
+  await openDetails();
+  const savedWords = await readWords();
   recordCheck(
     checks,
-    't12-lightbox-admin-visibility-revoke-r2-404',
-    revokedApiRes.status === 404 && revokedR2Res.status === 404,
-    { revokedApiStatus: revokedApiRes.status, revokedR2Status: revokedR2Res.status },
+    't12-lightbox-owner-words-persist',
+    savedWords.title === editedTitle &&
+      savedWords.note === editedNote &&
+      zoomAfterClick === '1.00' &&
+      ownerMobileDiag.scrollWidth <= ownerMobileDiag.innerWidth &&
+      hasZeroErrors(ownerDiag) &&
+      hasZeroErrors(ownerMobileDiag),
+    { ...savedWords, zoomAfterClick, ...ownerDiag },
   );
-
-  // Restore original seed title & OCR so seed state stays clean
   await page.fill('[data-testid="admin-title-input"]', seed.privateMediaTitle);
-  const removeEditTagBtn = await page.evaluate(() =>
-    Boolean(document.querySelector('[data-testid="admin-tag-remove-t12-edit"]')),
+  await page.fill('[data-testid="admin-note-input"]', coldWords.note);
+  await page.press('[data-testid="admin-note-input"]', 'Escape');
+  await page.waitForTimeout(400);
+
+  // 2b. Going public copies the picture to the public bucket; going private removes it again
+  const setVisibility = (visibility) =>
+    page.fetch(mediaPath, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ visibility }),
+    });
+  await setVisibility('public');
+  const publicMedia = await httpRequestRaw(`${apiUrl}${publicPath}`);
+  const publicDisplayUrl =
+    publicMedia.status === 200 ? absolute(JSON.parse(publicMedia.text).media.displayUrl) : '';
+  const publicDisplay = publicDisplayUrl ? await httpRequestRaw(publicDisplayUrl) : { status: 0 };
+  const leaked = [coldWords.note, seed.privateSecretNote, seed.privateSecretOcr].some((secret) =>
+    publicMedia.text.includes(secret),
   );
-  if (removeEditTagBtn) {
-    await page.click('[data-testid="admin-tag-remove-t12-edit"]', { label: 'remove temporary tag' });
-  }
-  await page.click('[data-testid="admin-save-meta-btn"]', { label: 'restore seed title' });
-  await page.waitForTimeout(250);
-  await page.click('[data-testid="admin-ocr-edit-toggle"]', { label: 'open OCR editor to restore' });
-  await page.fill('[data-testid="admin-ocr-textarea"]', coldPrivInspect.ocrText);
-  await page.click('[data-testid="admin-ocr-save-btn"]', { label: 'restore seed OCR' });
-  await page.waitForTimeout(250);
+  recordCheck(
+    checks,
+    't12-media-visibility-public-r2-sync',
+    publicMedia.status === 200 && publicDisplay.status === 200 && !leaked,
+    { status: publicMedia.status, displayStatus: publicDisplay.status, leaked },
+  );
+  await setVisibility('private');
+  const revokedMedia = await httpRequestRaw(`${apiUrl}${publicPath}`);
+  const revokedDisplay = publicDisplayUrl ? await httpRequestRaw(publicDisplayUrl) : { status: 0 };
+  recordCheck(
+    checks,
+    't12-media-visibility-revoke-r2-404',
+    revokedMedia.status === 404 && revokedDisplay.status === 404,
+    { status: revokedMedia.status, displayStatus: revokedDisplay.status },
+  );
 
   // 3. Multi-select 2 images in `/library` -> solid #FFFFFF batch bar -> batch tag + visibility -> reload persistence
   await page.events();
