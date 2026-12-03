@@ -22,6 +22,7 @@ import app.shizuku.gallery.core.network.ShizukuApiClient
 import app.shizuku.gallery.core.ocr.NoOpPendingOcrEngine
 import app.shizuku.gallery.core.ocr.OcrResult
 import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
+import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,7 @@ class UploadQueueTest {
                 override val database: ShizukuDatabase get() = this@UploadQueueTest.database
                 override val contentResolver: UploadContentResolver get() = fakeResolver
                 override val stagedStorage: StagedIngestStorage get() = StagedIngestStorage(context)
+                override val forwardShareManager: ForwardShareManager get() = ForwardShareManager(context)
                 override val imageTranscoder: ImageTranscoder get() = PassThroughImageTranscoder
                 override val ocrEngine: OnDeviceOcrEngine get() = NoOpPendingOcrEngine
                 override val uploadProcessor: UploadProcessor get() = processor

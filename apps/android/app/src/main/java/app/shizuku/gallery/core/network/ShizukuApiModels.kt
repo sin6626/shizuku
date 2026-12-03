@@ -174,6 +174,41 @@ data class MediaEnvelopeResponse(
     val media: AdminMediaDto,
 )
 
+@Serializable
+data class MediaDetailResponse(
+    val media: AdminMediaDto,
+    val collections: List<AdminCollectionDto> = emptyList(),
+)
+
+@Serializable
+data class MediaBatchResponse(
+    val affectedCount: Int,
+)
+
+@Serializable
+data class DeleteMediaResponse(
+    val id: String,
+    val deleted: Boolean,
+    val permanent: Boolean = false,
+    val deletedAt: Long? = null,
+)
+
+/**
+ * Explicit partial-update descriptor for PATCH /api/v1/media/:id so callers can distinguish
+ * "leave field untouched" from "explicitly clear nullable field to null".
+ */
+data class MediaPatchInput(
+    val updateTitle: Boolean = false,
+    val title: String? = null,
+    val updateNote: Boolean = false,
+    val note: String? = null,
+    val updateSourceUrl: Boolean = false,
+    val sourceUrl: String? = null,
+    val tags: List<String>? = null,
+    val visibility: String? = null,
+    val collectionIds: List<String>? = null,
+)
+
 /**
  * V2 reserved payload for POST /api/v1/ingest/url.
  */

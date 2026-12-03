@@ -8,6 +8,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -20,6 +24,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
 import okio.source
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -27,7 +33,7 @@ import kotlin.coroutines.resumeWithException
 
 class ShizukuApiClient(
     private val configProvider: suspend () -> ShizukuConfig,
-    private val httpClient: OkHttpClient = defaultHttpClient(),
+    val httpClient: OkHttpClient = defaultHttpClient(),
 ) {
     suspend fun uploadsInit(request: UploadInitRequest): UploadInitResponse {
         validateUploadSize(request.sizeBytes)
@@ -167,19 +173,218 @@ class ShizukuApiClient(
         return executeAuthorized(request, CollectionsListResponse.serializer()).items
     }
 
+    suspend fun getMediaDetail(mediaId: String): MediaDetailResponse {
+        val config = requireConfigured()
+        val encodedId = encodePathSegment(mediaId)
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId"
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .get()
+            .build()
+        return executeAuthorized(request, MediaDetailResponse.serializer())
+    }
+
+    suspend fun updateMedia(mediaId: String, patch: MediaPatchInput): MediaDetailResponse {
+        val config = requireConfigured()
+        val encodedId = encodePathSegment(mediaId)
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId"
+        val jsonObject = buildJsonObject {
+            if (patch.updateTitle) {
+                val cleaned = patch.title?.trim()?.takeIf { it.isNotEmpty() }
+                put("title", cleaned?.let { JsonPrimitive(it) } ?: JsonNull)
+            }
+            if (patch.updateNote) {
+                val cleaned = patch.note?.takeIf { it.isNotEmpty() }
+                put("note", cleaned?.let { JsonPrimitive(it) } ?: JsonNull)
+            }
+            if (patch.updateSourceUrl) {
+                val cleaned = patch.sourceUrl?.trim()?.takeIf { it.isNotEmpty() }
+                put("sourceUrl", cleaned?.let { JsonPrimitive(it) } ?: JsonNull)
+            }
+            patch.tags?.let { tags ->
+                put("tags", JsonArray(tags.map { JsonPrimitive(it) }))
+            }
+            patch.visibility?.let { vis ->
+                put("visibility", JsonPrimitive(vis))
+            }
+            patch.collectionIds?.let { cols ->
+                put("collectionIds", JsonArray(cols.map { JsonPrimitive(it) }))
+            }
+        }
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .patch(jsonObject.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return executeAuthorized(request, MediaDetailResponse.serializer())
+    }
+
+    suspend fun deleteMedia(mediaId: String, permanent: Boolean = false): DeleteMediaResponse {
+        val config = requireConfigured()
+        val encodedId = encodePathSegment(mediaId)
+        val suffix = if (permanent) "?permanent=true" else ""
+        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId$suffix"
+        val request = authorizedRequestBuilder(url, config.apiToken)
+            .delete()
+            .build()
+        return executeAuthorized(request, DeleteMediaResponse.serializer())
+    }
+
+    suspend fun batchAddCollections(mediaIds: List<String>, collectionIds: List<String>): MediaBatchResponse {
+        val json = buildJsonObject {
+            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
+            put("action", JsonPrimitive("add_collections"))
+            put(
+                "payload",
+                buildJsonObject {
+                    put("collectionIds", JsonArray(collectionIds.map { JsonPrimitive(it) }))
+                },
+            )
+        }
+        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
+    }
+
+    suspend fun batchSetVisibility(mediaIds: List<String>, visibility: String): MediaBatchResponse {
+        val json = buildJsonObject {
+            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
+            put("action", JsonPrimitive("set_visibility"))
+            put(
+                "payload",
+                buildJsonObject {
+                    put("visibility", JsonPrimitive(visibility))
+                },
+            )
+        }
+        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
+    }
+
+    suspend fun batchTrash(mediaIds: List<String>): MediaBatchResponse {
+        val json = buildJsonObject {
+            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
+            put("action", JsonPrimitive("trash"))
+        }
+        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
+    }
+
+    /**
+     * Validates an explicit serverBaseUrl + apiToken pair against GET /api/v1/media?limit=1
+     * without requiring the config to be persisted first. Throws [ShizukuApiException] on any failure.
+     */
+    suspend fun testConnection(serverBaseUrl: String, apiToken: String): MediaListResponse {
+        val normalizedUrl = try {
+            ServerUrlNormalizer.normalize(serverBaseUrl)
+        } catch (err: IllegalArgumentException) {
+            throw ShizukuApiException(400, "BAD_REQUEST", err.message ?: "服务端地址格式无效", err)
+        }
+        val trimmedToken = apiToken.trim()
+        if (trimmedToken.isEmpty()) {
+            throw ShizukuApiException(401, "UNAUTHORIZED", "API Token 不能为空")
+        }
+        val url = "$normalizedUrl/api/v1/media?limit=1&trash=exclude"
+        val request = authorizedRequestBuilder(url, trimmedToken)
+            .get()
+            .build()
+        return executeAuthorized(request, MediaListResponse.serializer())
+    }
+
+    /**
+     * Streams a remote media URL (relative mock-S3 path or signed R2 URL) to [destinationFile].
+     * Enforces [ShizukuApiConstants.MAX_UPLOAD_BYTES] cap and deletes partial files on error.
+     */
+    suspend fun downloadMediaToFile(
+        mediaUrl: String,
+        destinationFile: File,
+    ) {
+        val config = requireConfigured()
+        val resolvedUrl = resolveUploadUrl(config.serverBaseUrl, mediaUrl)
+        val requestBuilder = Request.Builder()
+            .url(resolvedUrl)
+            .get()
+
+        // Only attach Bearer header if requesting a same-origin API path; never leak token to presigned/external storage
+        val baseHttpUrl = ServerUrlNormalizer.normalize(config.serverBaseUrl).toHttpUrlOrNull()
+        val targetHttpUrl = resolvedUrl.toHttpUrlOrNull()
+        val isSameOriginApiPath = baseHttpUrl != null &&
+            targetHttpUrl != null &&
+            baseHttpUrl.scheme == targetHttpUrl.scheme &&
+            baseHttpUrl.host == targetHttpUrl.host &&
+            baseHttpUrl.port == targetHttpUrl.port &&
+            targetHttpUrl.encodedPath.startsWith("/api/")
+        if (isSameOriginApiPath) {
+            requestBuilder.header("Authorization", "Bearer ${config.apiToken.trim()}")
+        }
+
+        try {
+            httpClient.newCall(requestBuilder.build()).awaitResponse().use { response ->
+                if (!response.isSuccessful) {
+                    val errorBody = withContext(Dispatchers.IO) { response.body?.string() }
+                    throw parseHttpError(response.code, errorBody)
+                }
+                val body = response.body ?: throw ShizukuApiException(
+                    httpStatus = 502,
+                    code = "EMPTY_RESPONSE",
+                    message = "图片下载响应为空",
+                )
+                withContext(Dispatchers.IO) {
+                    destinationFile.parentFile?.mkdirs()
+                    var totalBytes = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(destinationFile).use { output ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) {
+                                    break
+                                }
+                                if (read == 0) {
+                                    continue
+                                }
+                                totalBytes += read
+                                if (totalBytes > ShizukuApiConstants.MAX_UPLOAD_BYTES) {
+                                    throw ShizukuApiException(
+                                        httpStatus = 413,
+                                        code = "PAYLOAD_TOO_LARGE",
+                                        message = "下载图片体积超过 25MB 上限",
+                                    )
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (totalBytes <= 0L) {
+                        throw ShizukuApiException(
+                            httpStatus = 502,
+                            code = "EMPTY_RESPONSE",
+                            message = "下载到的图片内容为空",
+                        )
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            destinationFile.delete()
+            throw cancelled
+        } catch (err: ShizukuApiException) {
+            destinationFile.delete()
+            throw err
+        } catch (err: IOException) {
+            destinationFile.delete()
+            throw ShizukuApiException(
+                httpStatus = 0,
+                code = "NETWORK_ERROR",
+                message = err.message ?: "下载图片失败，请检查网络",
+                cause = err,
+            )
+        } catch (err: Throwable) {
+            destinationFile.delete()
+            throw err
+        }
+    }
+
     suspend fun updateMediaOcr(
         mediaId: String,
         ocrText: String,
         ocrStatus: String = "done",
     ): AdminMediaDto {
         val config = requireConfigured()
-        val encodedId = okhttp3.HttpUrl.Builder()
-            .scheme("https")
-            .host("placeholder.local")
-            .addPathSegment(mediaId)
-            .build()
-            .encodedPathSegments
-            .first()
+        val encodedId = encodePathSegment(mediaId)
         val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId/ocr"
         val payload = ShizukuJson.encodeToString(
             MediaOcrUpdateRequest.serializer(),
@@ -210,14 +415,31 @@ class ShizukuApiClient(
         requestSerializer: SerializationStrategy<Req>,
         responseDeserializer: DeserializationStrategy<Res>,
     ): Res {
+        val jsonBody = ShizukuJson.encodeToString(requestSerializer, body)
+        return executeRawJsonPost(path, jsonBody, responseDeserializer)
+    }
+
+    private suspend fun <Res> executeRawJsonPost(
+        path: String,
+        jsonBody: String,
+        responseDeserializer: DeserializationStrategy<Res>,
+    ): Res {
         val config = requireConfigured()
         val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}$path"
-        val jsonBody = ShizukuJson.encodeToString(requestSerializer, body)
         val request = authorizedRequestBuilder(url, config.apiToken)
             .post(jsonBody.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return executeAuthorized(request, responseDeserializer)
     }
+
+    private fun encodePathSegment(segment: String): String =
+        okhttp3.HttpUrl.Builder()
+            .scheme("https")
+            .host("placeholder.local")
+            .addPathSegment(segment)
+            .build()
+            .encodedPathSegments
+            .first()
 
     private suspend fun <Res> executeAuthorized(
         request: Request,
@@ -348,6 +570,17 @@ class ShizukuApiClient(
     companion object {
         private val JSON_MEDIA_TYPE: MediaType = "application/json; charset=utf-8".toMediaType()
         private const val STREAM_CHUNK_BYTES: Long = 16L * 1024L
+
+        fun resolveUrl(serverBaseUrl: String, relativeOrAbsolute: String): String {
+            val trimmed = relativeOrAbsolute.trim()
+            if (trimmed.startsWith("/") && serverBaseUrl.isNotBlank()) {
+                return "${ServerUrlNormalizer.normalize(serverBaseUrl)}$trimmed"
+            }
+            return trimmed
+        }
+
+        fun buildPublicMediaUrl(serverBaseUrl: String, mediaId: String): String =
+            "${ServerUrlNormalizer.normalize(serverBaseUrl)}/m/$mediaId"
 
         fun defaultHttpClient(): OkHttpClient =
             OkHttpClient.Builder()

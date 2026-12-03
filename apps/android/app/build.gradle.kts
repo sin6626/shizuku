@@ -119,9 +119,18 @@ ksp {
     arg("room.generateKotlin", "true")
 }
 
+// Serialize Room schema export across debug/release KSP tasks so parallel CI builds never race on 1.json
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "kspDebugKotlin" })
+}
+tasks.matching { it.name == "kspDebugUnitTestKotlin" }.configureEach {
+    mustRunAfter(tasks.matching { it.name == "kspDebugKotlin" || it.name == "kspReleaseKotlin" })
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
 

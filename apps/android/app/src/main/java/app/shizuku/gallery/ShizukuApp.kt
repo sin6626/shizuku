@@ -14,7 +14,18 @@ import app.shizuku.gallery.core.queue.ShizukuDatabase
 import app.shizuku.gallery.core.queue.UploadContentResolver
 import app.shizuku.gallery.core.queue.UploadProcessor
 import app.shizuku.gallery.core.queue.UploadQueueRepository
+import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.gif.AnimatedImageDecoder
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 
 interface ShizukuContainer {
@@ -23,6 +34,7 @@ interface ShizukuContainer {
     val database: ShizukuDatabase
     val contentResolver: UploadContentResolver
     val stagedStorage: StagedIngestStorage
+    val forwardShareManager: ForwardShareManager
     val imageTranscoder: ImageTranscoder
     val ocrEngine: OnDeviceOcrEngine
     val uploadProcessor: UploadProcessor
@@ -50,6 +62,10 @@ class DefaultShizukuContainer(
 
     override val stagedStorage: StagedIngestStorage by lazy {
         StagedIngestStorage(appContext)
+    }
+
+    override val forwardShareManager: ForwardShareManager by lazy {
+        ForwardShareManager(appContext)
     }
 
     override val imageTranscoder: ImageTranscoder by lazy {
@@ -81,10 +97,29 @@ class DefaultShizukuContainer(
     }
 }
 
-class ShizukuApp : Application() {
+class ShizukuApp : Application(), SingletonImageLoader.Factory {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val container: ShizukuContainer by lazy {
         testContainerOverride ?: DefaultShizukuContainer(applicationContext)
     }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Opportunistically sweep expired forward-share temp files at startup without blocking UI
+        appScope.launch {
+            runCatching { container.forwardShareManager.cleanupExpired() }
+        }
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .crossfade(180)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { container.apiClient.httpClient }))
+                add(AnimatedImageDecoder.Factory())
+            }
+            .build()
 
     companion object {
         @Volatile

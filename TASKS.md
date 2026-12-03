@@ -155,7 +155,7 @@
   - **UI/UX 专项门禁**：推送 `ci/android-t14` 跑通单测、Lint 与 Roborazzi 截图 → 下载 CI PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**圆角 `28dp` 纯白实底 Share Sheet 排版、OCR 微标、触控热区与连续动效 → 复跑 CI 产出新版截图并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）下载目检终审。
   - **对应验收**：`AC-12`
 
-- [ ] **T15 · 实现 Android 蓝白 2 列瀑布流、底部单手悬浮胶囊、`SharedTransitionLayout` 看图与 `FileProvider` 无污染转发 [UI/UX 门禁]**
+- [x] **T15 · 实现 Android 蓝白 2 列瀑布流、底部单手悬浮胶囊、`SharedTransitionLayout` 看图与 `FileProvider` 无污染转发 [UI/UX 门禁]**
   - **交付内容**：
     - 实现 Jetpack Compose 蓝白纯浅色主图库：顶部极简 `Shizuku` + 搜索图标，中间 2 列无裁切原比例瀑布流（`12dp` 缝隙、`12dp` 圆角、Coil 3 + GIF + ThumbHash 占位、`Modifier.animateItem`），底部单手悬浮 `#FFFFFF` 纯白实底胶囊导航（`图库` / `合集` / 深钴蓝 `#1D4ED8` 圆形 `+` 收图按钮），支持 1~2 字与 3 字+ OCR 检索与长按多选。
     - 实现 `SharedTransitionLayout` + Predictive Back 共享元素全屏看图（双指缩放、下拉跟手关闭、左右切图、编辑备注与标签、公开开关、复制公开链接与设置页）。

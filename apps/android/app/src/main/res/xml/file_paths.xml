@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly expose ONLY ephemeral forward-share cache files; never expose private DBs or filesDir -->
+    <cache-path
+        name="shared_forward"
+        path="shared_forward/" />
+</paths>
