@@ -615,6 +615,39 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     stuckLabels,
   });
 
+  // 8. Browser back leaves the viewer without closing it properly; the wall must still show the picture, also after a reload
+  const lastTileId = await page.evaluate(() => {
+    const tile = [...document.querySelectorAll('[data-testid^="media-tile-"]')].at(-1);
+    tile.scrollIntoView({ block: 'center', behavior: 'instant' });
+    tile.click();
+    return tile.dataset.testid;
+  });
+  await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'visible', timeout: 5_000 });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="media-lightbox"]' });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.history.back());
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="media-lightbox"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(300);
+  const landed = await page.evaluate((testId) => {
+    const rect = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+    return {
+      scrollY: Math.round(window.scrollY),
+      inView: Boolean(rect) && rect.bottom > 0 && rect.top < window.innerHeight,
+    };
+  }, lastTileId);
+  recordCheck(
+    checks,
+    'desktop-1440-lightbox-back-after-reload-shows-picture',
+    landed.scrollY > 0 && landed.inView,
+    { lastTileId, ...landed },
+  );
+
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
