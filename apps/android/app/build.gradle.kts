@@ -8,16 +8,36 @@ plugins {
 }
 
 val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim().orEmpty()
-val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim().orEmpty()
+val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD").orEmpty()
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim().orEmpty()
-val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.trim().orEmpty()
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD").orEmpty()
 val releaseKeystoreFile = if (releaseKeystorePath.isNotEmpty()) file(releaseKeystorePath) else null
 val hasReleaseSigning =
     releaseKeystoreFile != null &&
         releaseKeystoreFile.isFile &&
-        releaseKeystorePassword.isNotEmpty() &&
+        releaseKeystorePassword.isNotBlank() &&
         releaseKeyAlias.isNotEmpty() &&
-        releaseKeyPassword.isNotEmpty()
+        releaseKeyPassword.isNotBlank()
+
+val resolvedVersionName =
+    providers.gradleProperty("shizukuVersionName").orNull
+        ?.trim()
+        ?.removePrefix("v")
+        ?.takeIf { it.isNotEmpty() }
+        ?: "0.1.0"
+
+val resolvedVersionCode =
+    providers.gradleProperty("shizukuVersionCode").orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { raw ->
+            val parsed = raw.toIntOrNull()
+            require(parsed != null && parsed > 0) {
+                "shizukuVersionCode must be a positive integer, got: '$raw'"
+            }
+            parsed
+        }
+        ?: 1
 
 android {
     namespace = "app.shizuku.gallery"
@@ -27,8 +47,8 @@ android {
         applicationId = "app.shizuku.gallery"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

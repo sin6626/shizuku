@@ -1,0 +1,315 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Release versionName override (e.g. 0.2.0; defaults to tag or 0.1.0-run.<run_number>)"
+        required: false
+        type: string
+        default: ""
+      version_code:
+        description: "Release versionCode override (positive integer; defaults to github.run_number)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release-apk:
+    name: Test, Lint & Build R8 Release APK (JDK 17)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      signing_mode: ${{ steps.signing.outputs.signing_mode }}
+      apk_filename: ${{ steps.package.outputs.apk_filename }}
+      size_mb: ${{ steps.package.outputs.size_mb }}
+      size_bytes: ${{ steps.package.outputs.size_bytes }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Validate Gradle Wrapper checksum
+        uses: gradle/actions/wrapper-validation@v5
+
+      - name: Resolve Android SDK cache path
+        id: android-sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "${sdk_dir}" ] && [ -w "${sdk_dir}" ]; then
+            echo "platform_dir=${sdk_dir}/platforms/android-35" >> "${GITHUB_OUTPUT}"
+          else
+            echo "platform_dir=" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Cache Android SDK build cache and platform
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.android/build-cache
+            ${{ steps.android-sdk.outputs.platform_dir }}
+          key: ${{ runner.os }}-android-sdk-35-${{ hashFiles('apps/android/gradle/libs.versions.toml', 'apps/android/app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-android-sdk-35-
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Resolve and validate release version metadata
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+
+          raw_version_name="${INPUT_VERSION_NAME}"
+          if [ -z "${raw_version_name}" ]; then
+            if [ "${REF_TYPE}" = "tag" ]; then
+              raw_version_name="${REF_NAME}"
+            else
+              raw_version_name="0.1.0-run.${RUN_NUMBER}"
+            fi
+          fi
+          version_name="${raw_version_name#v}"
+
+          if [[ ! "${version_name}" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$ ]]; then
+            echo "::error::Invalid version_name '${version_name}'. Allowed pattern: ^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$"
+            exit 1
+          fi
+
+          version_code="${INPUT_VERSION_CODE:-${RUN_NUMBER}}"
+          if [[ ! "${version_code}" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            echo "::error::Invalid version_code '${version_code}'. Must be a positive integer."
+            exit 1
+          fi
+
+          {
+            echo "version_name=${version_name}"
+            echo "version_code=${version_code}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Resolved release version: versionName=${version_name}, versionCode=${version_code}"
+
+      - name: Run unit tests and Lint
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon --stacktrace
+
+      - name: Detect signing secrets and prepare temporary keystore
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          missing=()
+          [ -z "${ANDROID_KEYSTORE_BASE64}" ] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "${ANDROID_KEYSTORE_PASSWORD}" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "${ANDROID_KEY_ALIAS}" ] && missing+=("ANDROID_KEY_ALIAS")
+          [ -z "${ANDROID_KEY_PASSWORD}" ] && missing+=("ANDROID_KEY_PASSWORD")
+
+          if [ "${#missing[@]}" -eq 0 ]; then
+            keystore_path="${RUNNER_TEMP}/shizuku-release.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${keystore_path}"
+            chmod 600 "${keystore_path}"
+            if [ ! -s "${keystore_path}" ]; then
+              echo "::error::Decoded temporary keystore is empty."
+              exit 1
+            fi
+            {
+              echo "signing_mode=signed"
+              echo "keystore_path=${keystore_path}"
+            } >> "${GITHUB_OUTPUT}"
+            echo "All 4 Android signing secrets are configured; building a signed R8 Release APK."
+          else
+            {
+              echo "signing_mode=unsigned"
+              echo "keystore_path="
+            } >> "${GITHUB_OUTPUT}"
+            echo "::notice::Signing secrets incomplete (missing: ${missing[*]}). Falling back safely to an unsigned R8 Release APK."
+          fi
+
+      - name: Build R8 Release APK
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew assembleRelease \
+            -PshizukuVersionName="${VERSION_NAME}" \
+            -PshizukuVersionCode="${VERSION_CODE}" \
+            --no-daemon \
+            --stacktrace
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "${RUNNER_TEMP}/shizuku-release.jks" ]; then
+            rm -f -- "${RUNNER_TEMP}/shizuku-release.jks"
+            echo "Removed temporary release keystore from runner temp directory."
+          fi
+
+      - name: Package APK, compute size summary and SHA-256 checksum
+        id: package
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          SIGNING_MODE: ${{ steps.signing.outputs.signing_mode }}
+        run: |
+          set -euo pipefail
+
+          apk_dir="app/build/outputs/apk/release"
+          if [ "${SIGNING_MODE}" = "signed" ]; then
+            source_apk="${apk_dir}/app-release.apk"
+          else
+            source_apk="${apk_dir}/app-release-unsigned.apk"
+          fi
+
+          if [ ! -f "${source_apk}" ]; then
+            echo "::error::Expected Release APK not found at ${source_apk}"
+            ls -la "${apk_dir}" || true
+            exit 1
+          fi
+
+          dist_dir="${RUNNER_TEMP}/shizuku-release-dist"
+          mkdir -p "${dist_dir}"
+
+          apk_filename="shizuku-android-${VERSION_NAME}-${SIGNING_MODE}.apk"
+          dist_apk="${dist_dir}/${apk_filename}"
+          cp -- "${source_apk}" "${dist_apk}"
+
+          size_bytes="$(stat -c%s "${dist_apk}")"
+          size_mb="$(awk -v b="${size_bytes}" 'BEGIN { printf "%.2f", b / 1048576 }')"
+          sha256="$(sha256sum "${dist_apk}" | awk '{print $1}')"
+
+          printf '%s  %s\n' "${sha256}" "${apk_filename}" > "${dist_dir}/SHA256SUMS.txt"
+          (cd "${dist_dir}" && sha256sum -c SHA256SUMS.txt)
+
+          if [ "${SIGNING_MODE}" = "signed" ]; then
+            signing_banner="Signed Release APK (R8 minified & resource-shrunk)."
+          else
+            signing_banner="Unsigned Release APK (R8 minified & resource-shrunk; signing secrets were not fully configured during this build)."
+          fi
+
+          cat > "${dist_dir}/RELEASE_NOTES.md" <<EOF
+          ## Shizuku Android ${VERSION_NAME} (code ${VERSION_CODE})
+
+          - **Build Type**: ${signing_banner}
+          - **Signing Status**: \`${SIGNING_MODE}\`
+          - **APK File**: \`${apk_filename}\`
+          - **APK Size**: **${size_mb} MB** (${size_bytes} bytes)
+          - **SHA-256**: \`${sha256}\`
+
+          ### Checksum Verification
+          \`\`\`sh
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+          EOF
+
+          cat "${dist_dir}/RELEASE_NOTES.md" >> "${GITHUB_STEP_SUMMARY}"
+          echo "Built ${apk_filename}: ${size_mb} MB (${size_bytes} bytes), SHA-256=${sha256}"
+
+          {
+            echo "apk_filename=${apk_filename}"
+            echo "size_mb=${size_mb}"
+            echo "size_bytes=${size_bytes}"
+            echo "sha256=${sha256}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Upload Release APK and checksums artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-apk
+          path: |
+            ${{ runner.temp }}/shizuku-release-dist/*.apk
+            ${{ runner.temp }}/shizuku-release-dist/SHA256SUMS.txt
+            ${{ runner.temp }}/shizuku-release-dist/RELEASE_NOTES.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Warn when tag release skips publishing unsigned APK
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signing_mode != 'signed'
+        shell: bash
+        env:
+          APK_FILENAME: ${{ steps.package.outputs.apk_filename }}
+        run: |
+          set -euo pipefail
+          echo "::warning::Signing secrets are not fully configured for this release tag. Built unsigned artifact '${APK_FILENAME}' (uploaded as workflow artifact 'android-release-apk') and skipped publishing a public GitHub Release."
+          {
+            echo ""
+            echo "> [!WARNING]"
+            echo "> Public GitHub Release creation was skipped because Android signing secrets were incomplete. Download \`${APK_FILENAME}\` from workflow artifact \`android-release-apk\`."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload Lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-lint-reports
+          path: apps/android/app/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish-github-release:
+    name: Publish GitHub Release (Signed Tag Only)
+    needs: build-release-apk
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build-release-apk.outputs.signing_mode == 'signed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built Release APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: android-release-apk
+          path: ${{ runner.temp }}/shizuku-release-dist
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Shizuku Android ${{ needs.build-release-apk.outputs.version_name }}
+          body_path: ${{ runner.temp }}/shizuku-release-dist/RELEASE_NOTES.md
+          prerelease: ${{ contains(needs.build-release-apk.outputs.version_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            ${{ runner.temp }}/shizuku-release-dist/*.apk
+            ${{ runner.temp }}/shizuku-release-dist/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

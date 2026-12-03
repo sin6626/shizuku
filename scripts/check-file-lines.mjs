@@ -43,6 +43,7 @@ const LOC_EXTENSIONS = new Set([
   '.xml',
   '.toml',
   '.gradle',
+  '.pro',
   '.properties',
   '.json',
 ]);

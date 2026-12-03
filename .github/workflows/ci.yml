@@ -17,13 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: pnpm
@@ -80,10 +80,10 @@ jobs:
         working-directory: apps/android
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -95,13 +95,70 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
 
       - name: Validate Gradle Wrapper checksum
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@v5
+
+      - name: Resolve Android SDK cache path
+        id: android-sdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "${sdk_dir}" ] && [ -w "${sdk_dir}" ]; then
+            echo "platform_dir=${sdk_dir}/platforms/android-35" >> "${GITHUB_OUTPUT}"
+          else
+            echo "platform_dir=" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Cache Android SDK build cache and platform
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.android/build-cache
+            ${{ steps.android-sdk.outputs.platform_dir }}
+          key: ${{ runner.os }}-android-sdk-35-${{ hashFiles('apps/android/gradle/libs.versions.toml', 'apps/android/app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-android-sdk-35-
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Run unit tests, Lint, Debug & unsigned Release R8 builds
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon --stacktrace
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease \
+            -PshizukuVersionName="0.1.0" \
+            -PshizukuVersionCode="${RUN_NUMBER}" \
+            --no-daemon \
+            --stacktrace
+
+      - name: Report unsigned R8 Release APK size and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk_dir="app/build/outputs/apk/release"
+          release_apk="${apk_dir}/app-release-unsigned.apk"
+          if [ ! -f "${release_apk}" ]; then
+            echo "::error::Expected unsigned R8 Release APK not found at ${release_apk}"
+            ls -la "${apk_dir}" || true
+            exit 1
+          fi
+          size_bytes="$(stat -c%s "${release_apk}")"
+          size_mb="$(awk -v b="${size_bytes}" 'BEGIN { printf "%.2f", b / 1048576 }')"
+          sha256="$(sha256sum "${release_apk}" | awk '{print $1}')"
+          printf '%s  %s\n' "${sha256}" "app-release-unsigned.apk" > "${apk_dir}/SHA256SUMS.txt"
+          (cd "${apk_dir}" && sha256sum -c SHA256SUMS.txt)
+          echo "Unsigned R8 Release APK size: ${size_mb} MB (${size_bytes} bytes), SHA-256=${sha256}"
+          {
+            echo "### Android R8 Release APK (Unsigned CI Verification)"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            echo "| File | \`app-release-unsigned.apk\` |"
+            echo "| Signing Mode | \`unsigned\` (safe fallback without signing secrets) |"
+            echo "| Size | **${size_mb} MB** (${size_bytes} bytes) |"
+            echo "| SHA-256 | \`${sha256}\` |"
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Record Roborazzi JVM Compose screenshots
         run: |
@@ -112,7 +169,7 @@ jobs:
           test "${png_count}" -ge 1
 
       - name: Upload Roborazzi screenshots artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-roborazzi-screenshots
           path: apps/android/app/build/outputs/roborazzi/**/*.png
@@ -120,16 +177,26 @@ jobs:
           retention-days: 14
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload unsigned R8 Release APK artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-unsigned-apk
+          path: |
+            apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            apps/android/app/build/outputs/apk/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Lint reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-lint-reports
           path: apps/android/app/build/reports/lint-results-*.html

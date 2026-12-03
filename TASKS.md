@@ -164,7 +164,7 @@
   - **UI/UX 专项门禁**：推送 `ci/android-t15` 跑通单测、Lint 与 Roborazzi 截图 → 下载 CI PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨**蓝白瀑布流质感、底部单手悬浮胶囊、看图页与设置页体验 → 复跑 CI 产出新版截图并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）下载目检终审。
   - **对应验收**：`AC-13`
 
-- [ ] **T16 · 完善 GitHub Actions Android Release APK 自动发布与 R8 体积报告流水线**
+- [x] **T16 · 完善 GitHub Actions Android Release APK 自动发布与 R8 体积报告流水线**
   - **交付内容**：
     - 创建 `.github/workflows/android-release.yml`：支持 `v*` Tag 与手动触发，使用 JDK 17 + `gradle/actions/setup-gradle` 执行单测、Lint、R8 瘦身 Release 构建并输出 APK 包体大小摘要；当签名 Secrets 全部完整时自动签名并发布至 GitHub Release，缺失 Secrets 时安全降级产出 unsigned Release Artifact 不失败，严禁仓库内残留任何硬编码密钥或本机路径。
     - 校验 ProGuard / R8 混淆规则覆盖实际使用的 **`OkHttp`、`kotlinx.serialization`、`Room`、`Coil 3` 与 `ML Kit` 动态模块**（不引入未选用框架规则），确保 Release APK 可无崩溃运行。
