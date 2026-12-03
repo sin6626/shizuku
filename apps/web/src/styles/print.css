@@ -143,7 +143,7 @@
 }
 
 article:hover > .sz-print > .sz-label,
-article:focus-within > .sz-print > .sz-label,
+article:has(:focus-visible) > .sz-print > .sz-label,
 .sz-label[data-pinned="true"] {
   opacity: 1;
   transform: none;

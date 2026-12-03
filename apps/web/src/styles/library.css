@@ -385,8 +385,8 @@
 
 .sz-lib-tile:hover .sz-pick,
 .sz-lib-tile:hover .sz-tile-copy,
-.sz-lib-tile:focus-within .sz-pick,
-.sz-lib-tile:focus-within .sz-tile-copy,
+.sz-lib-tile:has(:focus-visible) .sz-pick,
+.sz-lib-tile:has(:focus-visible) .sz-tile-copy,
 .sz-tile-copy[data-pinned="true"],
 [data-picking="true"] .sz-pick {
   opacity: 1;
@@ -438,7 +438,7 @@
 }
 
 [data-trashed="true"]:hover .sz-color,
-[data-trashed="true"]:focus-within .sz-color,
+[data-trashed="true"]:has(:focus-visible) .sz-color,
 [data-trashed="true"][data-selected="true"] .sz-color {
   opacity: 1;
 }

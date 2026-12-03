@@ -57,7 +57,23 @@ export function LightboxVisibilityProvider({ children }: { readonly children: Re
     const rafId = requestAnimationFrame(() => {
       focusTileByMediaId(pendingId);
     });
-    return () => cancelAnimationFrame(rafId);
+    // That focus is for the keyboard. Someone who moves the mouse would only see a picture that stays lit.
+    const letGo = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') {
+        return;
+      }
+      window.removeEventListener('pointermove', letGo);
+      cancelAnimationFrame(rafId);
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.dataset.testid === `media-tile-${pendingId}`) {
+        focused.blur();
+      }
+    };
+    window.addEventListener('pointermove', letGo);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', letGo);
+    };
   }, [hiddenMediaId]);
 
   return (
