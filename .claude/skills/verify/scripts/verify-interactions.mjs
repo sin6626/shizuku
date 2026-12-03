@@ -69,6 +69,21 @@ try {
     preferredProfile ? { profileId: preferredProfile.id } : undefined,
   );
   const page = task.page('p1');
+  // Hover, focus and the clipboard must not depend on whether a person is using this computer meanwhile.
+  await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // Nor may the suite overwrite what that person has just copied.
+  await page.cdp('Page.enable');
+  await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: \`
+      window.__COPIED__ = [];
+      Clipboard.prototype.writeText = async (text) => { window.__COPIED__.push({ text }); };
+      Clipboard.prototype.write = async ([item]) => {
+        const blob = await item.getType('image/png');
+        const { width, height } = await createImageBitmap(blob);
+        window.__COPIED__.push({ type: blob.type, width, height });
+      };
+    \`,
+  });
 
   if (cfg.suite === 'smoke' || cfg.suite === 'public') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });

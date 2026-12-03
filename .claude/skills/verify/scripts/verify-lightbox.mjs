@@ -371,6 +371,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       document
         .querySelector('[data-testid="lightbox-copy-image-btn"]')
         ?.getAttribute('data-copy-state') ?? '',
+    copied: window.__COPIED__.at(-1) ?? null,
     consoleErrors: window.__SHIZUKU_DIAG__?.consoleErrors ?? [],
     pageErrors: window.__SHIZUKU_DIAG__?.pageErrors ?? [],
   }));
@@ -381,6 +382,9 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     checks,
     'desktop-1440-lightbox-cors-copy-image',
     copyImgState.state === 'copied' &&
+      copyImgState.copied?.type === 'image/png' &&
+      copyImgState.copied.width === 920 &&
+      copyImgState.copied.height === 1320 &&
       hasCorsSuccessResponse &&
       copyImgState.consoleErrors.length === 0 &&
       copyImgState.pageErrors.length === 0,
@@ -566,6 +570,50 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       ...interruptDiag,
     },
   );
+
+  // 6. After a reload the browser still remembers an old scroll position; closing a picture must not apply it
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.waitForTimeout(300);
+  await page.reload();
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
+  const readScroll = () => page.evaluate(() => Math.round(window.scrollY));
+  const scrollAfterReload = await readScroll();
+  await page.click(`[data-testid="media-tile-${gifMediaId}"]`, { label: 'open after a reload' });
+  await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'visible', timeout: 5_000 });
+  const scrollWhileOpen = await readScroll();
+  await page.waitForTimeout(500);
+  await page.press('body', 'Escape');
+  // A hand rarely holds still while a picture closes
+  for (let i = 0; i < 60; i += 1) {
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500 + i * 5, y: 400 });
+    await page.waitForTimeout(8);
+  }
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="media-lightbox"]'),
+    {},
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(300);
+  const scrollAfterClose = await readScroll();
+  recordCheck(
+    checks,
+    'desktop-1440-lightbox-scroll-holds-after-reload',
+    scrollAfterClose === scrollWhileOpen,
+    { scrollAfterReload, scrollWhileOpen, scrollAfterClose },
+  );
+
+  // 7. The label of the picture just closed goes away with the mouse
+  await page.mouse.move(8, 8, { label: 'leave the picture that was open' });
+  await page.waitForTimeout(400);
+  const stuckLabels = await page.evaluate(
+    () =>
+      [...document.querySelectorAll('.sz-label')].filter(
+        (el) => Number(getComputedStyle(el).opacity) > 0,
+      ).length,
+  );
+  recordCheck(checks, 'desktop-1440-lightbox-label-leaves-with-mouse', stuckLabels === 0, {
+    stuckLabels,
+  });
 
   await page.evaluate(() => window.scrollTo(0, 0));
 }

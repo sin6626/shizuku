@@ -91,6 +91,16 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
       { timeout: 5_000 },
     );
     await page.waitForTimeout(420);
+    if (key === 'index') {
+      await page.press('body', 'ArrowRight');
+      await page.waitForTimeout(500);
+    }
+    const lastId = await page.evaluate(
+      () => document.querySelector('[data-testid="media-lightbox"]').dataset.activeMediaId,
+    );
+    const previewBehind = await page.evaluate(
+      () => document.querySelector('[data-testid="index-preview"]')?.dataset.flipId ?? null,
+    );
     await page.press('body', 'Escape');
     await page.waitForFunction(
       () => !document.querySelector('[data-testid="media-lightbox"]'),
@@ -105,8 +115,10 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     recordCheck(
       checks,
       `${prefix}-view-${key}-lightbox-roundtrip`,
-      back.pathname === '/' && back.focus === `media-tile-${firstId}`,
-      { firstId, ...back },
+      back.pathname === '/' &&
+        back.focus === `media-tile-${lastId}` &&
+        (key !== 'index' || (lastId !== firstId && previewBehind === lastId)),
+      { firstId, lastId, previewBehind, ...back },
     );
   }
 }

@@ -415,7 +415,13 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     { timeout: 3_000 },
   );
   const copyDiag = await collectDiagnostics(page);
-  recordCheck(checks, 'desktop-1440-tile-copy-link', hasZeroErrors(copyDiag), copyDiag);
+  const copiedLink = await page.evaluate(() => window.__COPIED__.at(-1)?.text ?? '');
+  recordCheck(
+    checks,
+    'desktop-1440-tile-copy-link',
+    copiedLink.endsWith(`/m/${gifMediaId}`) && hasZeroErrors(copyDiag),
+    { copiedLink, ...copyDiag },
+  );
 
   // Move pointer away and verify GIF animated layer unmounts cleanly
   await page.mouse.move(8, 8, { label: 'leave gif tile to restore static thumb' });
