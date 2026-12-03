@@ -336,7 +336,7 @@ export async function runAdminLifecycleChecks({
   recordCheck(
     checks,
     't12-batch-bar-solid-white-and-count',
-    batchBarInspect.bg === 'rgb(255, 255, 255)' && batchBarInspect.countText.includes('已选 2 张'),
+    batchBarInspect.bg === 'rgb(255, 255, 255)' && batchBarInspect.countText.includes('2 张'),
     batchBarInspect,
   );
   screenshots.push(

@@ -1,61 +1,157 @@
 import { describe, expect, it } from 'vitest';
 
+import { getTileMotionConfig } from '../components/PositionedGrid';
 import {
-  distributeMasonryColumns,
-  getMasonryColumnCount,
-  getMasonryTileMotionConfig,
-  type MasonryAspectItem,
-} from '../components/MasonryGrid';
+  FEED_PAGE_SIZE,
+  computeRows,
+  computeSpreads,
+  spreadOptionsFor,
+  type AspectItem,
+  type GalleryLayout,
+} from '../lib/gallery-layout';
+import { computeDayLayout, formatDayLabel } from '../lib/library-layout';
 import { MOTION_CURVE } from '../lib/motion';
+import { pickPalette } from '../lib/palette';
+import { findSearchHit } from '../lib/search-hit';
 import { formatPublicSearchInput, parsePublicSearchInput } from '../lib/search';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
+import { parseViewMode } from '../lib/view-mode';
 
-describe('T09 MasonryGrid, ThumbHash, and Public Search primitives', () => {
-  it('computes exact static breakpoint column counts (2 / 3 / 4 / 5) with optional cap', () => {
-    expect(getMasonryColumnCount(390)).toBe(2);
-    expect(getMasonryColumnCount(767)).toBe(2);
-    expect(getMasonryColumnCount(768)).toBe(3);
-    expect(getMasonryColumnCount(1279)).toBe(3);
-    expect(getMasonryColumnCount(1280)).toBe(4);
-    expect(getMasonryColumnCount(1440)).toBe(4);
-    expect(getMasonryColumnCount(1535)).toBe(4);
-    expect(getMasonryColumnCount(1536)).toBe(5);
-    expect(getMasonryColumnCount(1920)).toBe(5);
-    expect(getMasonryColumnCount(1920, 4)).toBe(4);
+const RATIOS = [0.66, 1.5, 1, 1.54, 0.75, 1.5, 0.43, 1.5, 0.67, 1.6, 0.7, 0.8, 1.78];
+
+function makeFeed(count: number): AspectItem[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `item-${i}`,
+    width: Math.round(RATIOS[i % RATIOS.length]! * 1000),
+    height: 1000,
+  }));
+}
+
+/** Every picture keeps its own proportions, stays inside the wall and overlaps nothing. */
+function expectSoundLayout(layout: GalleryLayout<AspectItem>, width: number) {
+  for (const [i, tile] of layout.tiles.entries()) {
+    expect(tile.w / tile.h).toBeCloseTo(tile.item.width / tile.item.height, 4);
+    expect(tile.x).toBeGreaterThanOrEqual(0);
+    expect(tile.x + tile.w).toBeLessThanOrEqual(width + 0.01);
+    expect(tile.y + tile.h).toBeLessThanOrEqual(layout.height + 0.01);
+    for (const other of layout.tiles.slice(i + 1)) {
+      const apart =
+        tile.x + tile.w <= other.x + 0.01 ||
+        other.x + other.w <= tile.x + 0.01 ||
+        tile.y + tile.h <= other.y + 0.01 ||
+        other.y + other.h <= tile.y + 0.01;
+      expect(apart, `${tile.item.id} overlaps ${other.item.id}`).toBe(true);
+    }
+  }
+}
+
+describe('Gallery layouts, palette, ThumbHash and search primitives', () => {
+  it.each([
+    [390, 844],
+    [820, 1180],
+    [1440, 900],
+    [1920, 1080],
+  ])('hangs uncropped spreads that fill a %ipx wall edge to edge', (width, viewportHeight) => {
+    const feed = makeFeed(FEED_PAGE_SIZE);
+    const layout = computeSpreads(feed, width, spreadOptionsFor(width, viewportHeight));
+    expect(layout.tiles.map((tile) => tile.item.id)).toEqual(feed.map((item) => item.id));
+    expectSoundLayout(layout, width);
+
+    // Every spread starts at the left edge, ends at the right edge and is a sensible height.
+    const { target } = spreadOptionsFor(width, viewportHeight);
+    const tops = layout.tiles.filter((tile) => tile.x === 0).map((tile) => tile.y);
+    const rightEdges = layout.tiles.filter((tile) => tile.x + tile.w > width - 0.5);
+    expect(tops[0]).toBe(0);
+    const covered = rightEdges.reduce((total, tile) => total + tile.h, 0);
+    const gaps = (rightEdges.length - 1) * spreadOptionsFor(width, viewportHeight).gap;
+    expect(covered + gaps).toBeCloseTo(layout.height, 0);
+    expect(Math.max(...layout.tiles.map((tile) => tile.h))).toBeLessThan(target * 1.6);
   });
 
-  it('distributes items row-major into the shortest column and preserves existing positions when appending cursor pages', () => {
-    const page1: MasonryAspectItem[] = [
-      { id: 'tall', width: 900, height: 1500 },
-      { id: 'wide', width: 1600, height: 800 },
-      { id: 'square', width: 1000, height: 1000 },
-      { id: 'portrait', width: 900, height: 1200 },
-      { id: 'fifth', width: 1000, height: 1000 },
-    ];
+  it.each([3, 5, 9, 17, 23, 37])('aligns the right edge for a wall of %i pictures too', (count) => {
+    const layout = computeSpreads(makeFeed(count), 1428, spreadOptionsFor(1428, 900));
+    const right = layout.tiles.filter((tile) => tile.x + tile.w > 1427.5);
+    const covered = right.reduce((total, tile) => total + tile.h, 0) + (right.length - 1) * 6;
+    expect(covered).toBeCloseTo(layout.height, 0);
+  });
 
-    const colsPage1 = distributeMasonryColumns(page1, 4);
-    // First 4 items fill columns 0..3 left-to-right (row-major).
-    expect(colsPage1[0]?.[0]?.id).toBe('tall');
-    expect(colsPage1[1]?.[0]?.id).toBe('wide');
-    expect(colsPage1[2]?.[0]?.id).toBe('square');
-    expect(colsPage1[3]?.[0]?.id).toBe('portrait');
-    // 5th item lands in column 1 (the shortest column, occupied by the wide landscape item).
-    expect(colsPage1[1]?.[1]?.id).toBe('fifth');
+  it('never moves pictures already on the wall when the next page arrives', () => {
+    const feed = makeFeed(FEED_PAGE_SIZE * 2 + 7);
+    const options = spreadOptionsFor(1440, 900);
+    const firstPage = computeSpreads(feed.slice(0, FEED_PAGE_SIZE), 1440, options);
+    const twoPages = computeSpreads(feed.slice(0, FEED_PAGE_SIZE * 2), 1440, options);
+    const all = computeSpreads(feed, 1440, options);
+    expect(twoPages.tiles.slice(0, FEED_PAGE_SIZE)).toEqual(firstPage.tiles);
+    expect(all.tiles.slice(0, FEED_PAGE_SIZE * 2)).toEqual(twoPages.tiles);
 
-    // Appending a second cursor page must NEVER relocate any item from page 1.
-    const page2: MasonryAspectItem[] = [
-      ...page1,
-      { id: 'sixth', width: 1200, height: 900 },
-      { id: 'seventh', width: 800, height: 1200 },
-      { id: 'eighth', width: 1000, height: 1000 },
-    ];
-    const colsPage2 = distributeMasonryColumns(page2, 4);
+    const rowOptions = { gap: 4, rowHeight: 188 };
+    const rows = computeRows(feed.slice(0, FEED_PAGE_SIZE), 1168, rowOptions);
+    expect(computeRows(feed, 1168, rowOptions).tiles.slice(0, FEED_PAGE_SIZE)).toEqual(rows.tiles);
+  });
 
-    for (let colIdx = 0; colIdx < 4; colIdx += 1) {
-      const beforeIds = colsPage1[colIdx]!.map((item) => item.id);
-      const afterPrefixIds = colsPage2[colIdx]!.slice(0, beforeIds.length).map((item) => item.id);
-      expect(afterPrefixIds).toEqual(beforeIds);
+  it('keeps a single search result at a sane size instead of filling the wall with it', () => {
+    const options = spreadOptionsFor(1440, 900);
+    const { tiles } = computeSpreads(makeFeed(1), 1440, options);
+    expect(tiles[0]!.h).toBeLessThanOrEqual(options.target * 0.86 + 0.01);
+  });
+
+  it('fills every library row and groups days by the calendar, not by 24 hours', () => {
+    const rows = computeRows(makeFeed(30), 1168, { gap: 4, rowHeight: 188 });
+    expectSoundLayout(rows, 1168);
+
+    // No row stops just short of the right edge, whatever the number of pictures.
+    for (let count = 1; count <= 12; count += 1) {
+      const { tiles } = computeRows(makeFeed(count), 382, { gap: 4, rowHeight: 162 });
+      for (const y of new Set(tiles.map((tile) => tile.y))) {
+        const right = Math.max(...tiles.filter((t) => t.y === y).map((t) => t.x + t.w));
+        expect(right > 381.5 || right < 382 * 0.75, `${count} pictures end at ${right}`).toBe(true);
+      }
     }
+
+    const now = new Date(2026, 11, 3, 1, 0).getTime();
+    expect(formatDayLabel(new Date(2026, 11, 3, 0, 5).getTime(), now)).toBe('今天');
+    expect(formatDayLabel(new Date(2026, 11, 2, 23, 55).getTime(), now)).toBe('昨天');
+    expect(formatDayLabel(new Date(2026, 10, 28).getTime(), now)).toBe('11 月 28 日');
+    expect(formatDayLabel(new Date(2025, 10, 28).getTime(), now)).toBe('2025 年 11 月 28 日');
+
+    const stamps = [0, 60_000, 7_200_000, 7_260_000, 7_320_000];
+    const dated = makeFeed(5).map((item, i) => ({ ...item, createdAt: now - stamps[i]! }));
+    const days = computeDayLayout(dated, 1168, { gap: 4, rowHeight: 188, now });
+    expect(days.headings.map(({ label, count }) => [label, count])).toEqual([
+      ['今天', 2],
+      ['昨天', 3],
+    ]);
+    expect(days.tiles[2]!.y).toBeGreaterThan(days.headings[1]!.y);
+  });
+
+  it('reads distinct colours from pixels and ignores transparent ones', () => {
+    const pixels = [
+      ...Array.from({ length: 20 }, () => [10, 83, 190, 255]).flat(),
+      ...Array.from({ length: 10 }, () => [250, 200, 30, 255]).flat(),
+      ...Array.from({ length: 5 }, () => [12, 85, 192, 255]).flat(),
+      ...Array.from({ length: 50 }, () => [255, 0, 0, 0]).flat(),
+    ];
+    expect(pickPalette(pixels)).toEqual(['#0A53BE', '#FAC81E']);
+    expect(pickPalette([])).toEqual([]);
+  });
+
+  it('shows where a library search matched, with the words around it', () => {
+    const item = { ocrText: '停雲館', title: '灯笼', note: '茶馆门口', tags: ['字', '店招'] };
+    expect(findSearchHit(item, '雲')).toEqual({
+      field: '图内文字',
+      before: '停',
+      match: '雲',
+      after: '館',
+    });
+    expect(findSearchHit(item, '店招')).toMatchObject({ field: '标签', match: '店招' });
+    expect(findSearchHit(item, 'nothing')).toMatchObject({ field: null, match: '' });
+  });
+
+  it('remembers only known ways of hanging the wall', () => {
+    expect(parseViewMode('hall')).toBe('hall');
+    expect(parseViewMode('index')).toBe('index');
+    expect(parseViewMode('carousel')).toBe('wall');
+    expect(parseViewMode(null)).toBe('wall');
   });
 
   it('decodes valid Base64 ThumbHash strings to PNG data URLs and safely handles invalid input', () => {
@@ -89,20 +185,14 @@ describe('T09 MasonryGrid, ThumbHash, and Public Search primitives', () => {
     expect(formatPublicSearchInput({})).toBe('');
   });
 
-  it('configures Continuity position reflow motion and disables positional FLIP under prefers-reduced-motion', () => {
-    const standard = getMasonryTileMotionConfig('01JTESTITEM', false);
-    expect(standard.layout).toBe('position');
-    expect(standard.layoutId).toBe('01JTESTITEM');
-    expect(standard.exit).toEqual({ opacity: 0 });
-    expect(standard.transition).toMatchObject({
-      layout: { duration: 0.26, ease: MOTION_CURVE },
-      opacity: { duration: 0.26, ease: MOTION_CURVE },
+  it('moves surviving pictures on reflow, and only fades them under prefers-reduced-motion', () => {
+    expect(getTileMotionConfig(false)).toMatchObject({
+      layout: true,
+      transition: { duration: 0.26, ease: MOTION_CURVE },
     });
-
-    const reduced = getMasonryTileMotionConfig('01JTESTITEM', true);
-    expect(reduced.layout).toBe(false);
-    expect(reduced.layoutId).toBeUndefined();
-    expect(reduced.exit).toEqual({ opacity: 0 });
-    expect(reduced.transition).toMatchObject({ duration: 0.15, ease: 'linear' });
+    expect(getTileMotionConfig(true)).toMatchObject({
+      layout: false,
+      transition: { duration: 0.15, ease: 'linear' },
+    });
   });
 });

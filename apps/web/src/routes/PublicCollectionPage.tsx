@@ -5,10 +5,13 @@ import { useParams, useSearchParams } from 'react-router';
 import { PublicGalleryContent } from '../components/PublicGalleryContent';
 import { PublicTopBar } from '../components/PublicTopBar';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import type { ParsedPublicSearch } from '../lib/search';
+import { useSuggestedTags } from '../lib/use-suggested-tags';
+import { useViewMode } from '../lib/view-mode';
 import { NotFoundPage } from './NotFoundPage';
 
-const PAGE_LIMIT = 40;
+const PAGE_LIMIT = FEED_PAGE_SIZE;
 
 function mergeUniqueMedia(
   previous: readonly PublicMediaDTO[],
@@ -30,6 +33,8 @@ export function PublicCollectionPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
   const tag = searchParams.get('tag') ?? '';
+  const hasFilters = query.length > 0 || tag.length > 0;
+  const [viewMode, setViewMode] = useViewMode();
 
   const [collections, setCollections] = useState<PublicCollectionDTO[]>([]);
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
@@ -122,7 +127,7 @@ export function PublicCollectionPage() {
       if (next.tag) {
         params.tag = next.tag;
       }
-      setSearchParams(params);
+      setSearchParams(params, { replace: true });
     },
     [setSearchParams],
   );
@@ -172,59 +177,47 @@ export function PublicCollectionPage() {
     }
   }, [collectionsError]);
 
+  const suggestedTags = useSuggestedTags(items, hasFilters);
+
   if (notFound) {
     return <NotFoundPage />;
   }
 
   return (
-    <div
-      data-testid="public-collection-page"
-      className="min-h-screen w-full bg-[#FFFFFF] text-[#181818]"
-    >
+    <div data-testid="public-collection-page" data-view={viewMode} className="sz-page min-h-screen">
       <PublicTopBar
         collections={collections}
         activeSlug={slug}
         searchQuery={query}
         searchTag={tag}
-        onSearchSubmit={updateFilters}
+        suggestedTags={suggestedTags}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onSearch={updateFilters}
       />
-
-      <main className="mx-auto max-w-[1920px] px-4 py-6 md:px-6 md:py-8 xl:px-8">
-        {collection && !detailError && (
-          <div data-testid="collection-heading" className="mb-6 flex items-baseline gap-2">
-            <h1 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
-              {collection.name}
-            </h1>
-            <span className="tabular-nums text-[14px] text-[#6A6A6A]">
-              {collection.publicMediaCount}
-            </span>
-          </div>
-        )}
-
-        <PublicGalleryContent
-          items={items}
-          loading={loading}
-          loadingMore={loadingMore}
-          hasMore={nextCursor !== null}
-          loadError={detailError}
-          loadMoreError={loadMoreError}
-          bannerError={collectionsError ?? actionError}
-          onRetryMain={handleRetryDetail}
-          onLoadMore={handleLoadMore}
-          onRetryBanner={
-            collectionsError ? () => setCollectionsReloadTick((prev) => prev + 1) : undefined
-          }
-          onDismissBanner={actionError ? () => setActionError(null) : undefined}
-          onTileActionError={setActionError}
-          activeQuery={query}
-          activeTag={tag}
-          onClearTag={() => updateFilters({ q: query || undefined })}
-          emptyMessage="合集暂无图片"
-          emptySearchMessage="未找到匹配图片"
-          ariaLabel={collection?.name ?? '公开合集'}
-          testId="collection-masonry"
-        />
-      </main>
+      <PublicGalleryContent
+        viewMode={viewMode}
+        items={items}
+        collection={collection?.slug === slug ? collection : null}
+        loading={loading}
+        loadingMore={loadingMore}
+        hasMore={nextCursor !== null}
+        loadError={detailError}
+        loadMoreError={loadMoreError}
+        bannerError={collectionsError ?? actionError}
+        onRetryMain={handleRetryDetail}
+        onLoadMore={handleLoadMore}
+        onRetryBanner={
+          collectionsError ? () => setCollectionsReloadTick((prev) => prev + 1) : undefined
+        }
+        onDismissBanner={actionError ? () => setActionError(null) : undefined}
+        onTileActionError={setActionError}
+        hasFilters={hasFilters}
+        emptyMessage="这个合集还没有图"
+        emptySearchMessage="没有找到匹配的图"
+        ariaLabel={collection?.name ?? '公开合集'}
+        testId="collection-masonry"
+      />
     </div>
   );
 }

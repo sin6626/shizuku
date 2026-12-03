@@ -1,0 +1,122 @@
+import type { PublicMediaDTO } from '@shizuku/shared';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import { useLightboxVisibility } from '../lib/lightbox-context';
+import type { RectBox } from '../lib/lightbox-math';
+import { useTileLink } from '../lib/use-tile-link';
+import { MediaPrint } from './MediaPrint';
+import type { GalleryViewProps } from './SpreadView';
+
+function dayLabel(epochMs: number): string {
+  const date = new Date(epochMs);
+  return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`;
+}
+
+function IndexRow({
+  item,
+  active,
+  onActivate,
+  onOpenLightbox,
+}: {
+  readonly item: PublicMediaDTO;
+  readonly active: boolean;
+  readonly onActivate: (id: string) => void;
+  readonly onOpenLightbox: (item: PublicMediaDTO, originRect: RectBox | null) => void;
+}) {
+  const link = useTileLink(
+    (rect) => onOpenLightbox(item, rect),
+    () => document.querySelector(`[data-flip-id="${CSS.escape(item.id)}"]`),
+  );
+  return (
+    <Link
+      {...link}
+      to={`/m/${encodeURIComponent(item.id)}`}
+      data-testid={`media-tile-${item.id}`}
+      data-index-id={item.id}
+      data-active={active}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && onActivate(item.id)}
+      onFocus={() => onActivate(item.id)}
+    >
+      <span>{item.title ?? (item.tags.join(' ') || '无题')}</span>
+      <i className="tabular-nums">
+        {item.width} × {item.height}
+      </i>
+    </Link>
+  );
+}
+
+export interface IndexViewProps extends Omit<GalleryViewProps, 'onActionError'> {
+  readonly lead?: ReactNode;
+  readonly tail?: ReactNode;
+}
+
+/** C · Blue-ink index: read titles, see the picture beside them. */
+export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail }: IndexViewProps) {
+  const listRef = useRef<HTMLElement>(null);
+  const [activeId, setActiveId] = useState(items[0]?.id ?? '');
+  const { hiddenMediaId } = useLightboxVisibility();
+  const active = items.find((item) => item.id === activeId) ?? items[0];
+
+  // Touch has no hover, so the row passing the middle of the list is the one on show.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !window.matchMedia('(hover: none), (max-width: 699px)').matches) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const row = entries.find((entry) => entry.isIntersecting)?.target as HTMLElement | undefined;
+        if (row?.dataset.indexId) {
+          setActiveId(row.dataset.indexId);
+        }
+      },
+      { rootMargin: '-56% 0px -42% 0px' },
+    );
+    list.querySelectorAll('[data-index-id]').forEach((row) => observer.observe(row));
+    return () => observer.disconnect();
+  }, [items]);
+
+  let lastDay = '';
+  return (
+    <div className="sz-index" data-view="index">
+      <nav ref={listRef} aria-label={ariaLabel} data-testid={testId}>
+        {lead}
+        {items.map((item) => {
+          const day = dayLabel(item.createdAt);
+          const heading = day === lastDay ? null : <h2>{day}</h2>;
+          lastDay = day;
+          return (
+            <div key={item.id}>
+              {heading}
+              <IndexRow
+                item={item}
+                active={item.id === active?.id}
+                onActivate={setActiveId}
+                onOpenLightbox={onOpenLightbox}
+              />
+            </div>
+          );
+        })}
+        {tail}
+      </nav>
+      <div className="sz-plate">
+        {active && (
+          <div
+            key={active.id}
+            data-testid="index-preview"
+            data-flip-id={active.id}
+            style={
+              {
+                '--ratio': active.width / active.height,
+                visibility: hiddenMediaId === active.id ? 'hidden' : undefined,
+              } as React.CSSProperties
+            }
+          >
+            <MediaPrint item={active} renderedWidth={840} eager />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

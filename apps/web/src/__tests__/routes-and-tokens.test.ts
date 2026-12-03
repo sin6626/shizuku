@@ -43,18 +43,20 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
 
   it('defines DESIGN.md light-only blue-and-white CSS tokens with zero dark mode or gradients', () => {
     const css = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
+    const styleDir = path.join(WEB_ROOT, 'src/styles');
+    const allCss = [css, ...readdirSync(styleDir).map((name) => readFileSync(path.join(styleDir, name), 'utf8'))].join('\n');
     expect(css).toContain('--color-bg: #ffffff;');
-    expect(css).toContain('--color-surface-subtle: #f5f5f7;');
-    expect(css).toContain('--color-accent: #1d4ed8;');
-    expect(css).toContain('--color-accent-hover: #1e40af;');
-    expect(css).toContain('--color-text: #181818;');
-    expect(css).toContain('--color-text-secondary: #6a6a6a;');
+    expect(css).toContain('--color-mist: #f2f7fc;');
+    expect(css).toContain('--color-accent: #0a53be;');
+    expect(css).toContain('--color-accent-hover: #08429a;');
+    expect(css).toContain('--color-text: #0a1f3a;');
+    expect(css).toContain('--color-text-secondary: #3f5670;');
     expect(css).toContain('--motion-curve: cubic-bezier(0.32, 0.72, 0, 1);');
     expect(css).toContain('color-scheme: only light;');
     expect(css).toContain('prefers-reduced-motion: reduce');
-    expect(css).not.toContain('linear-gradient');
-    expect(css).not.toContain('radial-gradient');
-    expect(css).not.toContain('prefers-color-scheme: dark');
+    expect(allCss).not.toContain('linear-gradient');
+    expect(allCss).not.toContain('radial-gradient');
+    expect(allCss).not.toContain('prefers-color-scheme: dark');
   });
 
   it('configures Continuity motion durations (desktop 2/3, 25ms stagger, 150ms reduced fade)', () => {

@@ -82,7 +82,7 @@ export function CreateCollectionModal({ open, onClose, onCreated }: CreateCollec
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={panelTransition}
-            className="fixed inset-0 bg-[rgba(24,24,24,0.2)]"
+            className="fixed inset-0 bg-scrim"
           />
 
           <motion.div
@@ -91,17 +91,17 @@ export function CreateCollectionModal({ open, onClose, onCreated }: CreateCollec
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
             transition={panelTransition}
-            className="relative z-10 w-full max-w-[400px] rounded-[24px] bg-[#FFFFFF] p-6 ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:p-8"
+            className="relative z-10 w-full max-w-[400px] rounded-dialog bg-surface p-6 shadow-float md:p-8"
           >
             <div className="mb-6 flex items-center justify-between gap-4">
-              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-ink">
                 新建合集
               </h2>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="关闭"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[#F5F5F7] hover:text-[#181818]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-control text-ink-tertiary hover:bg-mist hover:text-ink"
               >
                 <Icon icon={X} />
               </button>
@@ -122,32 +122,26 @@ export function CreateCollectionModal({ open, onClose, onCreated }: CreateCollec
                   maxLength={120}
                   required
                   data-testid="new-collection-name-input"
-                  className="h-11 w-full rounded-[8px] border border-[rgba(24,24,24,0.12)] bg-[#FFFFFF] px-4 text-[14px] text-[#181818] placeholder:text-[#6A6A6A] focus:border-[#1D4ED8] focus:outline-none"
+                  className="h-11 w-full rounded-control border border-edge bg-surface px-4 text-[14px] text-ink placeholder:text-ink-tertiary focus:border-accent focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                {(['private', 'public'] as const).map((opt) => {
-                  const selected = visibility === opt;
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setVisibility(opt)}
-                      className={`h-9 flex-1 rounded-full text-[14px] font-medium transition-colors duration-150 ${
-                        selected
-                          ? 'bg-[#1D4ED8] text-[#FFFFFF]'
-                          : 'bg-[#F5F5F7] text-[#6A6A6A] hover:text-[#181818]'
-                      }`}
-                    >
-                      {opt === 'private' ? '仅私密' : '公开展示'}
-                    </button>
-                  );
-                })}
+              <div role="group" aria-label="可见范围" className="sz-segments !ml-0 !flex">
+                {(['private', 'public'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    aria-pressed={visibility === opt}
+                    onClick={() => setVisibility(opt)}
+                    className="flex-1 justify-center"
+                  >
+                    {opt === 'private' ? '只有自己' : '公开展出'}
+                  </button>
+                ))}
               </div>
 
               {errorMessage && (
-                <p role="alert" className="text-[14px] text-[#DC2626]">
+                <p role="alert" className="text-[14px] text-danger">
                   {errorMessage}
                 </p>
               )}
@@ -156,7 +150,7 @@ export function CreateCollectionModal({ open, onClose, onCreated }: CreateCollec
                 type="submit"
                 disabled={submitting || name.trim().length === 0}
                 data-testid="create-collection-submit"
-                className="inline-flex h-11 w-full items-center justify-center rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#1E40AF] disabled:opacity-60"
+                className="inline-flex h-11 w-full items-center justify-center rounded-control bg-accent px-4 text-[14px] font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
               >
                 {submitting ? '创建中…' : '创建合集'}
               </button>

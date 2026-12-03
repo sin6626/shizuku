@@ -9,15 +9,17 @@ import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { EditCollectionModal } from '../components/EditCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
-import { LibraryMasonryTile } from '../components/LibraryMasonryTile';
-import { LibraryShell } from '../components/LibraryShell';
-import { LibraryUploadModal } from '../components/LibraryUploadModal';
-import { MasonryGrid } from '../components/MasonryGrid';
+import { Drop } from '../components/Drop';
+import { LibraryGrid } from '../components/LibraryGrid';
+import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
+import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { subscribeLibraryMutated } from '../lib/library-events';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
+import { useUploads } from '../lib/use-uploads';
+import { useStoredNumber } from '../lib/view-mode';
 import { useAdminGate } from './useAdminGate';
 
 function projectToLightboxMedia(item: AdminMediaDTO): PublicMediaDTO {
@@ -55,7 +57,6 @@ export function LibraryCollectionPage() {
   const [collectionsReloadTick, setCollectionsReloadTick] = useState(0);
   const [mediaReloadTick, setMediaReloadTick] = useState(0);
 
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [createColOpen, setCreateColOpen] = useState(false);
   const [editColOpen, setEditColOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -72,6 +73,22 @@ export function LibraryCollectionPage() {
   const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
   const current = collections.find((c) => c.slug === slug) ?? null;
 
+  const [rowHeight, setRowHeight] = useStoredNumber(
+    'shizuku:row-height',
+    ROW_HEIGHT_RANGE.fallback,
+    ROW_HEIGHT_RANGE.min,
+    ROW_HEIGHT_RANGE.max,
+  );
+  const reload = useCallback(() => {
+    setMediaReloadTick((prev) => prev + 1);
+    setCollectionsReloadTick((prev) => prev + 1);
+  }, []);
+  const uploads = useUploads({
+    enabled: gate.status === 'authenticated' && current !== null,
+    collectionId: current?.id,
+    onSucceeded: reload,
+  });
+
   useEffect(() => {
     setSelectedIds([]);
     selectionAnchorRef.current = null;
@@ -86,14 +103,11 @@ export function LibraryCollectionPage() {
   }, []);
 
   useEffect(() => {
-    return subscribeLibraryMutated(() => {
-      setMediaReloadTick((prev) => prev + 1);
-      setCollectionsReloadTick((prev) => prev + 1);
-    });
-  }, []);
+    return subscribeLibraryMutated(reload);
+  }, [reload]);
 
   useEffect(() => {
-    if (selectedIds.length === 0 || uploadOpen || createColOpen || editColOpen || deleteConfirmOpen) {
+    if (selectedIds.length === 0 || createColOpen || editColOpen || deleteConfirmOpen) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -104,7 +118,7 @@ export function LibraryCollectionPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [createColOpen, deleteConfirmOpen, editColOpen, selectedIds.length, uploadOpen]);
+  }, [createColOpen, deleteConfirmOpen, editColOpen, selectedIds.length]);
 
   useEffect(() => {
     if (gate.status !== 'authenticated') {
@@ -166,13 +180,13 @@ export function LibraryCollectionPage() {
   }, [gate.status, slug, navigate, mediaReloadTick]);
 
   const handleOpenLightbox = useCallback(
-    (selectedItem: AdminMediaDTO, originRect: RectBox) => {
+    (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {
       const initialIndex = items.findIndex((entry) => entry.id === selectedItem.id);
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
-        originRect,
+        originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
         isAdminContext: true,
       };
@@ -256,12 +270,12 @@ export function LibraryCollectionPage() {
   };
 
   if (gate.status === 'checking') {
-    return <div className="min-h-screen w-full bg-[#FFFFFF]" />;
+    return <div className="min-h-screen" />;
   }
 
   if (gate.status === 'error') {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFFFFF]">
+      <div className="flex min-h-screen items-center justify-center">
         <ErrorState
           message={gate.errorMessage ?? '无法校验登录状态，请稍后重试'}
           onRetry={gate.retry}
@@ -277,98 +291,77 @@ export function LibraryCollectionPage() {
     }
   };
 
-  const selectionMode = selectedIds.length > 0;
   const isPublic = current?.visibility === 'public';
+  const selectIds = (ids: string[]) => {
+    setSelectedIds(ids);
+    selectionAnchorRef.current = null;
+  };
 
   return (
-    <div data-testid="library-collection-page">
+    <div data-testid="library-collection-page" {...uploads.dropZone}>
       <LibraryShell
         collections={collections}
         activeNav="collection"
         activeCollectionSlug={slug}
-        headerTitle={current ? current.name : slug}
-        onOpenUpload={() => setUploadOpen(true)}
         onOpenCreateCollection={() => setCreateColOpen(true)}
+        toolbar={{ rowHeight, onRowHeightChange: setRowHeight, onFilesChosen: uploads.add }}
       >
-        {/* Collection management header bar */}
         {current && (
-          <div
-            data-testid="collection-manage-bar"
-            className="mb-6 flex flex-col gap-4 border-b border-[rgba(24,24,24,0.08)] pb-6 md:flex-row md:items-center md:justify-between"
-          >
-            <div className="min-w-0 space-y-1">
-              {current.description && (
-                <p className="break-words text-[14px] text-[#181818]">{current.description}</p>
-              )}
-              <div className="flex flex-wrap items-center gap-2 tabular-nums text-[12px] text-[#6A6A6A]">
-                <span>{current.mediaCount} 张图片</span>
-                <span>·</span>
-                <span>排序 {current.sortOrder}</span>
-                <span>·</span>
-                <span className="font-mono">/c/{current.slug}</span>
-              </div>
+          <div data-testid="collection-manage-bar" className="sz-collection-head">
+            <div>
+              <h1>{current.name}</h1>
+              {current.description && <p>{current.description}</p>}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex h-9 items-center gap-2 rounded-[8px] bg-[#F5F5F7] px-3">
-                <span className="text-[14px] font-medium whitespace-nowrap text-[#181818]">
-                  公开合集
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isPublic}
-                  aria-label="公开合集"
-                  disabled={visibilityBusy}
-                  onClick={() => void handleToggleVisibility()}
-                  data-testid="collection-visibility-toggle"
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150 disabled:opacity-60 ${
-                    isPublic ? 'bg-[#1D4ED8]' : 'bg-[rgba(24,24,24,0.18)]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 rounded-full bg-[#FFFFFF] shadow-[0_1px_2px_rgba(24,24,24,0.2)] transition-transform duration-150 ${
-                      isPublic ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {isPublic && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPublicLink()}
-                  data-testid="collection-copy-public-link"
-                  className="inline-flex h-9 items-center gap-2 rounded-[8px] bg-[rgba(29,78,216,0.08)] px-3 text-[14px] font-medium whitespace-nowrap text-[#1D4ED8] transition-colors hover:bg-[rgba(29,78,216,0.14)]"
-                >
-                  <Icon icon={copiedLink ? Check : Link2} />
-                  <span>{copiedLink ? '已复制链接' : '复制公开链接'}</span>
-                </button>
-              )}
-
+            <label className="flex items-center gap-3 text-[13px] font-medium">
+              <span className="flex items-center gap-2">
+                <Drop size={9} />
+                {isPublic ? '已公开' : '只有自己'}
+              </span>
               <button
                 type="button"
-                onClick={() => setEditColOpen(true)}
-                data-testid="collection-edit-btn"
-                className="inline-flex h-9 items-center gap-2 rounded-[8px] bg-[#F5F5F7] px-3 text-[14px] font-medium whitespace-nowrap text-[#181818] hover:bg-[rgba(24,24,24,0.09)]"
-              >
-                <Icon icon={Pencil} />
-                <span>编辑</span>
-              </button>
-
+                role="switch"
+                aria-checked={isPublic}
+                aria-label="公开合集"
+                disabled={visibilityBusy}
+                onClick={() => void handleToggleVisibility()}
+                data-testid="collection-visibility-toggle"
+                className="sz-switch"
+              />
+            </label>
+            {isPublic && (
               <button
                 type="button"
-                onClick={() => {
-                  setDeleteError(null);
-                  setDeleteConfirmOpen(true);
-                }}
-                data-testid="collection-delete-btn"
-                className="inline-flex h-9 items-center gap-2 rounded-[8px] px-3 text-[14px] font-medium whitespace-nowrap text-[#DC2626] hover:bg-[rgba(220,38,38,0.08)]"
+                onClick={() => void handleCopyPublicLink()}
+                data-testid="collection-copy-public-link"
+                className="sz-btn"
               >
-                <Icon icon={Trash2} />
-                <span>删除</span>
+                <Icon icon={copiedLink ? Check : Link2} />
+                {copiedLink ? '已复制' : '链接'}
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditColOpen(true)}
+              data-testid="collection-edit-btn"
+              className="sz-btn"
+            >
+              <Icon icon={Pencil} />
+              编辑
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError(null);
+                setDeleteConfirmOpen(true);
+              }}
+              data-testid="collection-delete-btn"
+              data-tone="danger"
+              aria-label="删除合集"
+              title="删除合集"
+              className="sz-btn"
+            >
+              <Icon icon={Trash2} />
+            </button>
           </div>
         )}
 
@@ -377,7 +370,6 @@ export function LibraryCollectionPage() {
             compact
             message={(collectionsError ?? actionError)!}
             actionVariant={collectionsError ? 'retry' : 'dismiss'}
-            actionLabel={collectionsError ? '重试' : '关闭'}
             onRetry={
               collectionsError
                 ? () => setCollectionsReloadTick((prev) => prev + 1)
@@ -386,63 +378,41 @@ export function LibraryCollectionPage() {
           />
         )}
 
+        <UploadTray uploads={uploads} onSelect={selectIds} />
+
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <div className={selectionMode ? 'pb-24' : undefined}>
-            <MasonryGrid
-              items={items}
-              maxColumns={4}
-              ariaLabel={current?.name ?? '合集图片'}
-              testId="library-collection-masonry"
-              renderItem={(item) => (
-                <LibraryMasonryTile
-                  item={item}
-                  onOpenLightbox={handleOpenLightbox}
-                  onActionError={setActionError}
-                  selected={selectedSet.has(item.id)}
-                  selectionMode={selectionMode}
-                  onToggleSelect={handleToggleSelect}
-                />
-              )}
-            />
-          </div>
+          <LibraryGrid
+            items={items}
+            arrangement="flat"
+            rowHeight={rowHeight}
+            selectedIds={selectedSet}
+            ariaLabel={current?.name ?? '合集图片'}
+            testId="library-collection-masonry"
+            onOpenLightbox={handleOpenLightbox}
+            onActionError={setActionError}
+            onToggleSelect={handleToggleSelect}
+          />
         ) : !loading ? (
-          <div className="flex min-h-[48vh] items-center justify-center text-[14px] text-[#6A6A6A]">
-            该合集暂无图片
-          </div>
+          <p className="sz-empty">把图拖进来，就收进这个合集</p>
         ) : null}
       </LibraryShell>
 
       <BatchSelectionBar
         selectedIds={selectedIds}
+        previewItems={items}
         collections={collections}
         currentCollectionId={current?.id}
-        onClearSelection={() => {
-          setSelectedIds([]);
-          selectionAnchorRef.current = null;
-        }}
+        onClearSelection={() => selectIds([])}
         onBatchCompleted={() => {
-          setSelectedIds([]);
-          selectionAnchorRef.current = null;
-          setMediaReloadTick((prev) => prev + 1);
-          setCollectionsReloadTick((prev) => prev + 1);
+          selectIds([]);
+          reload();
         }}
         onError={setActionError}
       />
 
-      <LibraryUploadModal
-        open={uploadOpen}
-        collections={collections}
-        defaultCollectionId={current?.id}
-        pendingFiles={[]}
-        onConsumePendingFiles={() => undefined}
-        onClose={() => setUploadOpen(false)}
-        onUploadSucceeded={() => {
-          setMediaReloadTick((prev) => prev + 1);
-          setCollectionsReloadTick((prev) => prev + 1);
-        }}
-      />
+      <DropOverlay active={uploads.dragActive} target={`「${current?.name ?? slug}」`} />
 
       <CreateCollectionModal
         open={createColOpen}
@@ -469,7 +439,7 @@ export function LibraryCollectionPage() {
       <ConfirmDialog
         open={deleteConfirmOpen}
         title={`删除合集「${current?.name ?? ''}」？`}
-        description="仅删除合集分组本身，合集内的图片仍会完整保留在私人图库中。"
+        description="只删除合集，里面的图还留在图库里。"
         confirmLabel="删除合集"
         tone="danger"
         busy={deleteBusy}

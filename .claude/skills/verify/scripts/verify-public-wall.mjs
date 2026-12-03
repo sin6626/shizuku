@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 import { runDesktopLightboxChecks, runMobileLightboxChecks } from './verify-lightbox.mjs';
+import { runViewModeChecks } from './verify-view-modes.mjs';
 
 function httpGetRaw(urlString) {
   return new Promise((resolve, reject) => {
@@ -275,7 +276,10 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   // --- Desktop 1440x900 ---
   await setViewport(page, { width: 1440, height: 900, mobile: false });
 
-  // 1. Public wall `/` default state (4-col row-major masonry, ThumbHash, static GIF resting state)
+  // 1. Public wall `/` default state (edge-to-edge uncropped spreads, ThumbHash, static GIF resting state)
+  await page.goto(`${webUrl}/`);
+  // The browser profile may remember a view chosen by a person; a first visit has no choice yet
+  await page.evaluate(() => window.localStorage.clear());
   await page.events();
   await page.goto(`${webUrl}/`);
   await page.mouse.move(8, 8, { label: 'park pointer in neutral corner' });
@@ -283,19 +287,47 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
 
   const homeDesktopDiag = await collectDiagnostics(page);
   const homeInspect = await page.evaluate(({ targetGifId }) => {
-    const bar = document.querySelector('[data-testid="public-topbar"] > div');
+    const bar = document.querySelector('[data-testid="public-topbar"]');
     const masonry = document.querySelector('[data-testid="public-masonry"]');
+    const wallRect = masonry.getBoundingClientRect();
+    const boxes = Array.from(document.querySelectorAll('[data-masonry-item]')).map((el) => {
+      const rect = el.getBoundingClientRect();
+      const img = el.querySelector('img.sz-color');
+      return { rect, cropped: Math.abs(rect.width / rect.height - img.naturalWidth / img.naturalHeight) };
+    });
+    const firstSpread = boxes.filter((box) => Math.abs(box.rect.top - wallRect.top) < 1);
+    // Share of the first screen that is picture, not interface
+    const cell = 8;
+    let covered = 0;
+    for (let y = cell / 2; y < window.innerHeight; y += cell) {
+      for (let x = cell / 2; x < document.documentElement.clientWidth; x += cell) {
+        covered += boxes.some(
+          ({ rect }) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+        )
+          ? 1
+          : 0;
+      }
+    }
+    const cells =
+      Math.ceil((window.innerHeight - cell / 2) / cell) *
+      Math.ceil((document.documentElement.clientWidth - cell / 2) / cell);
     const tiles = Array.from(document.querySelectorAll('[data-testid^="media-tile-"]'));
     const allHaveThumbhash =
       tiles.length > 0 && tiles.every((el) => el.getAttribute('data-has-thumbhash') === 'true');
     const gifCard = document.querySelector(`[data-testid="media-card-${targetGifId}"]`);
     const gifBadge = document.querySelector(`[data-testid="gif-badge-${targetGifId}"]`);
-    const gifThumb = gifCard?.querySelector('img');
+    const gifThumb = gifCard?.querySelector('img.sz-color');
     const animatedLayer = gifCard?.querySelector('[data-testid="gif-animated-layer"]');
 
     return {
       topbarHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
-      masonryColumns: masonry ? Number(masonry.getAttribute('data-masonry-columns')) : 0,
+      spreadColumns: firstSpread.length,
+      spreadRightGap: Math.round(
+        wallRect.right - Math.max(...firstSpread.map((box) => box.rect.right)),
+      ),
+      worstCropping: Math.max(...boxes.map((box) => box.cropped)),
+      pictureShare: covered / cells,
+      stillBlue: document.querySelectorAll('[data-developed="false"]').length,
       tileCount: tiles.length,
       allHaveThumbhash,
       gifBadgeText: gifBadge?.textContent?.trim() ?? '',
@@ -309,8 +341,12 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     'desktop-1440-home-default-masonry-thumbhash-gif',
     homeDesktopDiag.title.includes('Shizuku') &&
       homeDesktopDiag.bodyBg === 'rgb(255, 255, 255)' &&
-      homeInspect.topbarHeight === 64 &&
-      homeInspect.masonryColumns === 4 &&
+      homeInspect.topbarHeight === 68 &&
+      homeInspect.spreadColumns >= 2 &&
+      homeInspect.spreadRightGap === 0 &&
+      homeInspect.worstCropping < 0.02 &&
+      homeInspect.pictureShare >= 0.88 &&
+      homeInspect.stillBlue === 0 &&
       homeInspect.tileCount === seed.publicMediaIds.length &&
       homeInspect.allHaveThumbhash &&
       homeInspect.gifBadgeText === 'GIF' &&
@@ -339,11 +375,12 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     const card = document.querySelector(`[data-testid="media-card-${targetGifId}"]`);
     const animatedImg = card?.querySelector('[data-testid="gif-animated-layer"]');
     const copyBtn = document.querySelector(`[data-testid="copy-link-btn-${targetGifId}"]`);
+    const label = copyBtn?.closest('.sz-label');
     return {
       gifPlayingAttr: card?.getAttribute('data-gif-playing'),
       animatedSrc: animatedImg?.getAttribute('src') ?? '',
       animatedLoaded: Boolean(animatedImg && animatedImg.complete && animatedImg.naturalWidth > 0),
-      copyBtnOpacity: copyBtn ? Number(getComputedStyle(copyBtn).opacity) : 0,
+      copyBtnOpacity: label ? Number(getComputedStyle(label).opacity) : 0,
     };
   }, { targetGifId: gifMediaId });
 
@@ -392,14 +429,13 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.events();
   await page.evaluate(({ expectedId }) => {
     const initialNode = document.querySelector(`[data-masonry-item="${expectedId}"]`);
-    const initialColAttr = initialNode?.closest('[data-masonry-col]')?.getAttribute('data-masonry-col');
     const initialRect = initialNode?.getBoundingClientRect();
 
     const probe = {
       active: true,
       frames: 0,
-      initialCol: initialColAttr !== null && initialColAttr !== undefined ? Number(initialColAttr) : null,
       initialLeft: initialRect ? Math.round(initialRect.left) : null,
+      initialTop: initialRect ? Math.round(initialRect.top + window.scrollY) : null,
       nonIdentityTransforms: [],
       survivorWebAnimationCount: 0,
       exitingFadeSamples: 0,
@@ -487,7 +523,6 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
       }
     }
     const finalNode = document.querySelector(`[data-masonry-item="${expectedId}"]`);
-    const finalColAttr = finalNode?.closest('[data-masonry-col]')?.getAttribute('data-masonry-col');
     const finalRect = finalNode?.getBoundingClientRect();
     const finalTransform = finalNode ? getComputedStyle(finalNode).transform : 'none';
     const finalTransformSettled =
@@ -496,10 +531,10 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
       finalTransform === 'matrix(1, 0, 0, 1, 0, 0)';
 
     return {
-      initialCol: probe?.initialCol ?? null,
-      finalCol: finalColAttr !== null && finalColAttr !== undefined ? Number(finalColAttr) : null,
       initialLeft: probe?.initialLeft ?? null,
       finalLeft: finalRect ? Math.round(finalRect.left) : null,
+      initialTop: probe?.initialTop ?? null,
+      finalTop: finalRect ? Math.round(finalRect.top + window.scrollY) : null,
       frames: probe?.frames ?? 0,
       nonIdentityTransformCount: probe?.nonIdentityTransforms?.length ?? 0,
       sampleTransforms: (probe?.nonIdentityTransforms ?? []).slice(0, 6),
@@ -514,10 +549,12 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   recordCheck(
     checks,
     'desktop-1440-search-continuity-reflow',
-    reflowProbeResult.initialCol !== null &&
-      reflowProbeResult.finalCol !== null &&
-      reflowProbeResult.initialCol !== reflowProbeResult.finalCol &&
-      Math.abs((reflowProbeResult.initialLeft ?? 0) - (reflowProbeResult.finalLeft ?? 0)) > 200 &&
+    reflowProbeResult.initialLeft !== null &&
+      reflowProbeResult.finalLeft !== null &&
+      Math.hypot(
+        reflowProbeResult.initialLeft - reflowProbeResult.finalLeft,
+        reflowProbeResult.initialTop - reflowProbeResult.finalTop,
+      ) > 200 &&
       (reflowProbeResult.nonIdentityTransformCount > 0 ||
         reflowProbeResult.survivorWebAnimationCount > 0) &&
       reflowProbeResult.finalTransformSettled,
@@ -537,6 +574,11 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.events();
   await submitPublicSearch(page, `#${seed.publicTag}`);
   await page.waitForSelector('[data-testid="active-tag-chip"]', { state: 'visible', timeout: 5_000 });
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid^="media-tile-"]').length >= 2,
+    {},
+    { timeout: 5_000 },
+  );
   await waitForPageSettled(page, { requireImages: true });
   const tagFilterState = await page.evaluate(() => ({
     search: window.location.search,
@@ -595,6 +637,16 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     cfg,
     checks,
     screenshots,
+    helpers: lightboxHelpers,
+  });
+
+  // 3c. The three ways of hanging the wall: switch, remember, open a picture from each
+  await runViewModeChecks({
+    page,
+    cfg,
+    checks,
+    screenshots,
+    mobile: false,
     helpers: lightboxHelpers,
   });
 
@@ -709,13 +761,15 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.goto(`${webUrl}/library/collections/${encodeURIComponent(firstPublicSlug)}`);
   await waitForPageSettled(page, {
     requireImages: true,
-    selector: '[data-testid="library-collection-page"]',
+    selector: '[data-testid="library-collection-masonry"]',
   });
   const libColDiag = await collectDiagnostics(page);
   recordCheck(
     checks,
     'desktop-1440-library-collection',
-    libColDiag.scrollWidth <= libColDiag.innerWidth && hasZeroErrors(libColDiag),
+    libColDiag.scrollWidth <= libColDiag.innerWidth &&
+      libColDiag.brokenImages.length === 0 &&
+      hasZeroErrors(libColDiag),
     libColDiag,
   );
 
@@ -746,7 +800,13 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     const masonry = document.querySelector('[data-testid="public-masonry"]');
     const gifBadge = document.querySelector(`[data-testid="gif-badge-${targetGifId}"]`);
     return {
-      masonryColumns: masonry ? Number(masonry.getAttribute('data-masonry-columns')) : 0,
+      masonryColumns: masonry
+        ? new Set(
+            Array.from(masonry.querySelectorAll('[data-masonry-item]'))
+              .slice(0, 4)
+              .map((el) => Math.round(el.getBoundingClientRect().left)),
+          ).size
+        : 0,
       gifBadgeText: gifBadge?.textContent?.trim() ?? '',
     };
   }, { targetGifId: gifMediaId });
@@ -768,6 +828,15 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     cfg,
     checks,
     screenshots,
+    helpers: lightboxHelpers,
+  });
+
+  await runViewModeChecks({
+    page,
+    cfg,
+    checks,
+    screenshots,
+    mobile: true,
     helpers: lightboxHelpers,
   });
 

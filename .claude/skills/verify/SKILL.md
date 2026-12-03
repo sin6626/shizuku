@@ -40,6 +40,19 @@ Always run **Doctor** before driving features, and always run **Cleanup** after 
 
 ---
 
+### Preview with real pictures
+
+Verification always uses the deterministic, offline artwork above. To show the site to a person, seed a separate stack from any local folder of jpg/png/webp/gif files (optional `manifest.json` format: see `scripts/preview-assets.mjs`). Nothing from the folder enters the repository, and the verification suites refuse to run against such a stack.
+
+```bash
+RUN_ID=preview API_PORT=4180 WEB_PORT=4181 PREVIEW_ASSET_DIR=/path/to/pictures \
+  bash .claude/skills/verify/scripts/launch.sh   # prints WEB_URL and ADMIN_PASSWORD
+VERIFY_DIR=/tmp/shizuku-verify-preview API_PORT=4180 WEB_PORT=4181 \
+  bash .claude/skills/verify/scripts/cleanup.sh
+```
+
+---
+
 ## Doctor
 
 Read-only health check before driving or whenever anything looks stuck:
@@ -74,7 +87,7 @@ Mandatory driving rules (applicable once `scripts/` are landed in M2):
 
 Write all proof artifacts to `${EVIDENCE_DIR}` (`/tmp/shizuku-verify-${RUN_ID}/evidence/`), outside the repository so `git status` stays clean:
 - `report.json`: structured pass/fail log recording action + observed before/after state per check, console/network error counts, and viewport dimensions.
-- PNG screenshots: desktop wide (`1440×900`) and mobile (`390×844`) captures (default + hover states) of the Light-only blue-and-white public gallery (`64px` top bar), open FLIP lightbox, open `#FFFFFF` opaque menus/popups/bottom bars, and private library states.
+- PNG screenshots: desktop wide (`1440×900`) and mobile (`390×844`) captures (default + hover states) of the Light-only blue-and-white public gallery (`68px` top bar, all three view modes), open FLIP lightbox, open `#FFFFFF` opaque menus/popups/bottom bars, and private library states.
 - **Human/coordinator eye check**: inspect every saved screenshot directly rather than trusting `PASS` exit codes alone.
 
 ---

@@ -255,17 +255,17 @@ export function LibraryFilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="library-filter-trigger"
-        className={`relative inline-flex h-10 w-10 items-center justify-center rounded-[8px] transition-colors duration-150 ${
+        className={`relative inline-flex h-11 w-11 items-center md:h-10 md:w-10 justify-center rounded-control transition-colors duration-150 ${
           open || hasActiveFilter
-            ? 'bg-[rgba(29,78,216,0.08)] text-[#1D4ED8]'
-            : 'text-[#181818] hover:bg-[#F5F5F7]'
+            ? 'bg-fill text-accent'
+            : 'text-ink hover:bg-mist'
         }`}
       >
         <Icon icon={SlidersHorizontal} />
         {hasActiveFilter && (
           <span
             aria-hidden="true"
-            className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#1D4ED8]"
+            className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent"
           />
         )}
       </button>
@@ -281,7 +281,7 @@ export function LibraryFilterMenu({
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -4 }}
             transition={panelTransition}
             style={{ transformOrigin: 'top right' }}
-            className="absolute top-12 right-0 z-40 w-[232px] rounded-[16px] bg-[#FFFFFF] p-2 ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)]"
+            className="absolute top-12 right-0 z-40 w-[232px] rounded-menu bg-surface p-2 shadow-float"
           >
             {/* Media type items with 25ms stagger */}
             <div className="space-y-1">
@@ -301,20 +301,20 @@ export function LibraryFilterMenu({
                     }
                     onClick={() => applyFilter({ ...filter, mediaType: opt.value })}
                     data-testid={`filter-media-type-${opt.value ?? 'all'}`}
-                    className={`flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                    className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] transition-colors duration-150 ${
                       selected
-                        ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                        : 'text-[#181818] hover:bg-[#F5F5F7]'
+                        ? 'bg-fill font-medium text-accent'
+                        : 'text-ink hover:bg-mist'
                     }`}
                   >
                     <span>{opt.label}</span>
-                    {selected && <Icon icon={Check} className="text-[#1D4ED8]" />}
+                    {selected && <Icon icon={Check} className="text-accent" />}
                   </motion.button>
                 );
               })}
             </div>
 
-            <div className="my-2 h-px bg-[rgba(24,24,24,0.08)]" />
+            <div className="my-2 h-px bg-separator" />
 
             {/* Cascading parent items: By Collection & By Tag */}
             <div className="space-y-1">
@@ -334,10 +334,10 @@ export function LibraryFilterMenu({
                 onClick={() =>
                   setActiveSubmenu((prev) => (prev === 'collections' ? null : 'collections'))
                 }
-                className={`flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] transition-colors duration-150 ${
                   activeSubmenu === 'collections' || filter.collectionSlug
-                    ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                    : 'text-[#181818] hover:bg-[#F5F5F7]'
+                    ? 'bg-fill font-medium text-accent'
+                    : 'text-ink hover:bg-mist'
                 }`}
               >
                 <span className="truncate">
@@ -362,10 +362,10 @@ export function LibraryFilterMenu({
                 }
                 onMouseMove={(event) => handleParentMouseMove('tags', event)}
                 onClick={() => setActiveSubmenu((prev) => (prev === 'tags' ? null : 'tags'))}
-                className={`flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
+                className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] transition-colors duration-150 ${
                   activeSubmenu === 'tags' || filter.tag
-                    ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                    : 'text-[#181818] hover:bg-[#F5F5F7]'
+                    ? 'bg-fill font-medium text-accent'
+                    : 'text-ink hover:bg-mist'
                 }`}
               >
                 <span className="truncate">
@@ -377,7 +377,7 @@ export function LibraryFilterMenu({
 
             {hasActiveFilter && (
               <>
-                <div className="my-2 h-px bg-[rgba(24,24,24,0.08)]" />
+                <div className="my-2 h-px bg-separator" />
                 <motion.button
                   type="button"
                   role="menuitem"
@@ -386,7 +386,7 @@ export function LibraryFilterMenu({
                   transition={createStaggerItemTransition(5, reducedMotion)}
                   data-testid="filter-clear-all"
                   onClick={() => applyFilter({})}
-                  className="flex h-9 w-full items-center rounded-[8px] px-3 text-[14px] text-[#6A6A6A] hover:bg-[#F5F5F7] hover:text-[#181818]"
+                  className="flex h-9 w-full items-center rounded-control px-3 text-[14px] text-ink-tertiary hover:bg-mist hover:text-ink"
                 >
                   清除筛选
                 </motion.button>
@@ -411,7 +411,7 @@ export function LibraryFilterMenu({
                   exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 6, scale: 0.98 }}
                   transition={panelTransition}
                   style={{ transformOrigin: 'top right' }}
-                  className="mt-2 max-h-[280px] overflow-y-auto overscroll-contain rounded-[16px] bg-[#FFFFFF] p-2 ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:absolute md:top-0 md:right-[calc(100%+8px)] md:mt-0 md:w-[224px]"
+                  className="mt-2 max-h-[280px] overflow-y-auto overscroll-contain rounded-menu bg-surface p-2 shadow-float md:absolute md:top-0 md:right-[calc(100%+8px)] md:mt-0 md:w-[224px]"
                 >
                   {activeSubmenu === 'collections' ? (
                     <div className="space-y-1">
@@ -420,14 +420,14 @@ export function LibraryFilterMenu({
                         role="menuitemradio"
                         aria-checked={!filter.collectionSlug}
                         onClick={() => applyFilter({ ...filter, collectionSlug: undefined })}
-                        className={`flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[14px] ${
+                        className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] ${
                           !filter.collectionSlug
-                            ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                            : 'text-[#181818] hover:bg-[#F5F5F7]'
+                            ? 'bg-fill font-medium text-accent'
+                            : 'text-ink hover:bg-mist'
                         }`}
                       >
                         <span>全部合集</span>
-                        {!filter.collectionSlug && <Icon icon={Check} className="text-[#1D4ED8]" />}
+                        {!filter.collectionSlug && <Icon icon={Check} className="text-accent" />}
                       </button>
                       {collections.map((col, idx) => {
                         const selected = filter.collectionSlug === col.slug;
@@ -442,21 +442,21 @@ export function LibraryFilterMenu({
                             transition={createStaggerItemTransition(Math.min(idx + 1, 8), reducedMotion)}
                             data-testid={`filter-collection-opt-${col.slug}`}
                             onClick={() => applyFilter({ ...filter, collectionSlug: col.slug })}
-                            className={`flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-3 text-[14px] ${
+                            className={`flex h-9 w-full items-center justify-between gap-2 rounded-control px-3 text-[14px] ${
                               selected
-                                ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                                : 'text-[#181818] hover:bg-[#F5F5F7]'
+                                ? 'bg-fill font-medium text-accent'
+                                : 'text-ink hover:bg-mist'
                             }`}
                           >
                             <span className="truncate">{col.name}</span>
-                            <span className="tabular-nums text-[12px] text-[#6A6A6A]">
+                            <span className="tabular-nums text-[12px] text-ink-tertiary">
                               {col.mediaCount}
                             </span>
                           </motion.button>
                         );
                       })}
                       {collections.length === 0 && (
-                        <div className="px-3 py-2 text-[14px] text-[#6A6A6A]">暂无合集</div>
+                        <div className="px-3 py-2 text-[14px] text-ink-tertiary">暂无合集</div>
                       )}
                     </div>
                   ) : (
@@ -466,14 +466,14 @@ export function LibraryFilterMenu({
                         role="menuitemradio"
                         aria-checked={!filter.tag}
                         onClick={() => applyFilter({ ...filter, tag: undefined })}
-                        className={`flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[14px] ${
+                        className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] ${
                           !filter.tag
-                            ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                            : 'text-[#181818] hover:bg-[#F5F5F7]'
+                            ? 'bg-fill font-medium text-accent'
+                            : 'text-ink hover:bg-mist'
                         }`}
                       >
                         <span>全部标签</span>
-                        {!filter.tag && <Icon icon={Check} className="text-[#1D4ED8]" />}
+                        {!filter.tag && <Icon icon={Check} className="text-accent" />}
                       </button>
                       {tags.map((tag, idx) => {
                         const selected = filter.tag === tag.name;
@@ -488,21 +488,21 @@ export function LibraryFilterMenu({
                             transition={createStaggerItemTransition(Math.min(idx + 1, 8), reducedMotion)}
                             data-testid={`filter-tag-opt-${tag.name}`}
                             onClick={() => applyFilter({ ...filter, tag: tag.name })}
-                            className={`flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-3 text-[14px] ${
+                            className={`flex h-9 w-full items-center justify-between gap-2 rounded-control px-3 text-[14px] ${
                               selected
-                                ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                                : 'text-[#181818] hover:bg-[#F5F5F7]'
+                                ? 'bg-fill font-medium text-accent'
+                                : 'text-ink hover:bg-mist'
                             }`}
                           >
                             <span className="truncate">#{tag.name}</span>
-                            <span className="tabular-nums text-[12px] text-[#6A6A6A]">
+                            <span className="tabular-nums text-[12px] text-ink-tertiary">
                               {tag.mediaCount}
                             </span>
                           </motion.button>
                         );
                       })}
                       {tags.length === 0 && (
-                        <div className="px-3 py-2 text-[14px] text-[#6A6A6A]">暂无标签</div>
+                        <div className="px-3 py-2 text-[14px] text-ink-tertiary">暂无标签</div>
                       )}
                     </div>
                   )}

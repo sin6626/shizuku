@@ -18,7 +18,7 @@
 **Shizuku（雫）** 专注解决这件事：
 
 - **手机端零摩擦收图**：原生 **Android（Kotlin + Jetpack Compose，蓝白纯浅色 Material 3）**，注册系统 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`，滑出圆角 `28dp` `#FFFFFF` 纯白半屏面板 1 秒丢进图库；点击后 `<= 100ms` 关闭交 Room + `WorkManager` 后台执行，端侧 `ImageDecoder` 自动硬件转码 HEIC、Google ML Kit 动态模块离线提取中英文 OCR 文字、静默直传 R2；找图后通过 `FileProvider` 私有缓存一键转发微信/QQ，**绝不污染手机系统相册**。
-- **默认私密，按需公开**：所有入库图片默认 `private` 仅自己可见；挑出来的精选合集或单图一键公开后，幂等同步 640w 缩略图与 1920w/原 GIF 展示图到公开桶（原件永留私有桶），呈现在克制纯净的**蓝白纯浅色画册图墙**上（`64px` 净白顶栏 + 4 列原比例无裁切纯图片瀑布流 + `#FFFFFF` 实底浮层 + Continuity 连续动效），分享链接自动携带动态 OpenGraph 卡片。
+- **默认私密，按需公开**：所有入库图片默认 `private` 仅自己可见；挑出来的精选合集或单图一键公开后，幂等同步 640w 缩略图与 1920w/原 GIF 展示图到公开桶（原件永留私有桶），呈现在克制纯净的**蓝白纯浅色画册图墙**上（整幅拼版、零裁切、三种展陈可切换，图片加载时先蓝白再显色），分享链接自动携带动态 OpenGraph 卡片。
 - **极简低配部署**：服务端采用单文件 **SQLite（WAL + FTS5 trigram 中文子串全文检索 + 1~2 字 LIKE 兜底）+ Hono**，图片 100% 落 **Cloudflare R2（标准 S3 抽象）**，流式 25MB 断流与串行 `sharp` 缩放防 OOM，一台 2 核 2G 轻量服务器即可稳跑。
 - **面向外部 AI Agent 协作**：提供分权可吊销 Bearer API Token（`read` / `write`）与扩展元数据槽位（`ocrText` / `agentSummary` / `tags` / `collectionIds`），让你的 AI Agent 随时帮你翻缩略图找图、打标或整理未整理图库。
 
@@ -42,7 +42,7 @@ shizuku/
 ├── .claude/skills/verify/ # 隔离端口 4190/4191 双视口实机验证套件、生产路由壳 curl 校验与 5 张功能卡
 ├── assets/icon/         # 定稿图标（方案 M：叠影相片一雫）SVG / PNG / Android Adaptive Icon 资产
 ├── docs/                # 终审设计文档、6 模块连续动效规范与开发工作流手册
-├── DESIGN.md            # 蓝白纯浅色视觉与交互动效宪法（#FFFFFF / #F5F5F7 / #1D4ED8）
+├── DESIGN.md            # 蓝白纯浅色视觉与交互动效宪法（蓝白显色）
 ├── PRD.md               # V1 产品需求、7 路由清单与可证伪验收标准（AC-1..AC-14）
 ├── TechStack.md         # 技术选型、SQLite/FTS5、R2 双桶与 API 契约
 ├── TASKS.md             # M1–M3 串行任务清单（T01..T17）
@@ -143,7 +143,7 @@ cd apps/android
 
 | 文档 | 内容说明 |
 | --- | --- |
-| [视觉与动效宪法](./DESIGN.md) | 蓝白纯浅色设计系统（`#FFFFFF`/`#F5F5F7`/`#1D4ED8`、Geist、4px 栅格、三大视口骨架）与 [连续动效规范](./docs/animation-spec.md) |
+| [视觉与动效宪法](./DESIGN.md) | 蓝白纯浅色设计系统（蓝白显色、三种展陈、设计令牌）与 [连续动效规范](./docs/animation-spec.md) |
 | [终审设计文档](./docs/specs/2026-12-02-shizuku-design.md) | 完整产品定位、R2 双桶隐私隔离、SQLite 数据模型、端侧 OCR、Agent API 与 M1–M4 里程碑 |
 | [产品需求与验收（PRD）](./PRD.md) | 角色权限、7 条前端路由、双端交互与可证伪验收标准 `AC-1..AC-14` |
 | [技术架构与任务清单](./TechStack.md) | Monorepo 依赖、SQLite/FTS5、R2 安全与 CORS 契约及 [串行任务清单](./TASKS.md) |

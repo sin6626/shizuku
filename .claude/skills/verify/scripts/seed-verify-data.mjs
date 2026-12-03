@@ -5,6 +5,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { loadPreviewAssets } from './preview-assets.mjs';
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../../..');
 const SERVER_PKG_JSON = path.join(REPO_ROOT, 'apps/server/package.json');
@@ -61,7 +63,37 @@ async function buildAnimatedGifBuffer(width, height) {
     .toBuffer();
 }
 
+/** The oldest pictures: enough of them that the wall and the library are taller than one screen. */
+const BACKGROUND_ARTWORKS = [
+  [1200, 900],
+  [900, 1200],
+  [1000, 1000],
+  [1500, 1000],
+  [800, 1200],
+  [1600, 900],
+].map(([width, height], index) => ({
+  id: `01JSHIZUKUPUB00000000000${20 + index}`,
+  mediaType: 'image',
+  visibility: 'public',
+  title: `Background Study ${index + 1}`,
+  note: 'PRIVATE_NOTE_BACKGROUND',
+  ocrText: '',
+  agentSummary: '',
+  tags: ['background'],
+  collections: [],
+  width,
+  height,
+  bg: '#EEF2FA',
+  accent: '#1D4ED8',
+  accent2: '#BFDBFE',
+  shapes: [
+    { kind: 'rect', x: 120, y: 120, w: width - 240, h: height - 240, rx: 16, fill: 'accent2' },
+    { kind: 'circle', cx: width / 2, cy: height / 2, r: 90 + index * 20, fill: 'accent' },
+  ],
+}));
+
 const SAMPLE_ARTWORKS = [
+  ...BACKGROUND_ARTWORKS,
   {
     id: '01JSHIZUKUPUB0000000000008',
     mediaType: 'image',
@@ -272,9 +304,14 @@ async function main() {
   });
 
   const baseNow = Date.now() - 60_000;
+  // Real pictures for a human preview; unset, the deterministic verification set below is used.
+  const preview = process.env.PREVIEW_ASSET_DIR
+    ? await loadPreviewAssets(path.resolve(process.env.PREVIEW_ASSET_DIR))
+    : null;
+  const artworks = preview?.artworks ?? SAMPLE_ARTWORKS;
 
   try {
-    const collections = [
+    const collections = preview?.collections ?? [
       {
         id: 'col_pub_cobalt',
         slug: 'cobalt-study',
@@ -320,17 +357,21 @@ async function main() {
         );
     }
 
-    for (let index = 0; index < SAMPLE_ARTWORKS.length; index += 1) {
-      const art = SAMPLE_ARTWORKS[index];
-      const isGif = art.mediaType === 'gif';
-      const rawBuffer = isGif
-        ? await buildAnimatedGifBuffer(art.width, art.height)
-        : await sharp(Buffer.from(buildArtworkSvg(art), 'utf8')).png().toBuffer();
+    for (let index = 0; index < artworks.length; index += 1) {
+      const art = artworks[index];
+      const isGif = (art.signature?.mediaType ?? art.mediaType) === 'gif';
+      const rawBuffer =
+        art.buffer ??
+        (isGif
+          ? await buildAnimatedGifBuffer(art.width, art.height)
+          : await sharp(Buffer.from(buildArtworkSvg(art), 'utf8')).png().toBuffer());
 
       const sha256 = createHash('sha256').update(rawBuffer).digest('hex');
-      const signature = isGif
-        ? { mediaType: 'gif', mimeType: 'image/gif', extension: 'gif' }
-        : { mediaType: 'image', mimeType: 'image/png', extension: 'png' };
+      const signature =
+        art.signature ??
+        (isGif
+          ? { mediaType: 'gif', mimeType: 'image/gif', extension: 'gif' }
+          : { mediaType: 'image', mimeType: 'image/png', extension: 'png' });
 
       const processed = await processImageBuffer(rawBuffer, signature);
 
@@ -362,7 +403,7 @@ async function main() {
         'private, max-age=3600',
       );
 
-      const createdAt = baseNow + index * 1000;
+      const createdAt = art.createdAt ?? baseNow + index * 1000;
       db.sqlite
         .prepare(
           `INSERT INTO media (
@@ -373,8 +414,8 @@ async function main() {
           ) VALUES (
             ?, ?, ?, ?, ?, ?, ?, NULL,
             ?, ?, ?, NULL, 0, ?,
-            ?, ?, ?, 'https://example.com/shizuku-study', 'web', 'upload', ?,
-            'done', ?, '{}', ?, ?, ?, NULL
+            ?, ?, ?, ?, 'web', 'upload', ?,
+            'done', ?, '{}', ?, ?, ?, ?
           )`,
         )
         .run(
@@ -392,11 +433,13 @@ async function main() {
           processed.dominantColor,
           art.title,
           art.note,
+          art.sourceUrl === undefined ? 'https://example.com/shizuku-study' : art.sourceUrl,
           art.ocrText,
           art.agentSummary,
           art.visibility,
           createdAt,
           createdAt,
+          art.deletedAt ?? null,
         );
 
       for (const tagName of art.tags) {
@@ -419,7 +462,16 @@ async function main() {
       await syncPublicObjects(db.sqlite, storage, art.id);
     }
 
+    for (const col of collections) {
+      if (col.coverMediaId) {
+        db.sqlite
+          .prepare('UPDATE collections SET cover_media_id = ? WHERE id = ?')
+          .run(col.coverMediaId, col.id);
+      }
+    }
+
     const seedManifest = {
+      preview: preview !== null,
       dbPath,
       mockS3Dir,
       siteBaseUrl,

@@ -74,7 +74,7 @@ export function ConfirmDialog({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={panelTransition}
-            className="fixed inset-0 bg-[rgba(24,24,24,0.2)]"
+            className="fixed inset-0 bg-scrim"
           />
 
           <motion.div
@@ -83,10 +83,10 @@ export function ConfirmDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
             transition={panelTransition}
-            className="relative z-10 w-full max-w-[400px] rounded-[24px] bg-[#FFFFFF] p-6 ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:p-8"
+            className="relative z-10 w-full max-w-[400px] rounded-dialog bg-surface p-6 shadow-float md:p-8"
           >
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-ink">
                 {title}
               </h2>
               <button
@@ -94,16 +94,16 @@ export function ConfirmDialog({
                 onClick={onCancel}
                 disabled={busy}
                 aria-label="关闭"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[#F5F5F7] hover:text-[#181818] disabled:opacity-50"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-control text-ink-tertiary hover:bg-mist hover:text-ink disabled:opacity-50"
               >
                 <Icon icon={X} />
               </button>
             </div>
 
-            <p className="text-[14px] leading-relaxed text-[#6A6A6A]">{description}</p>
+            <p className="text-[14px] leading-relaxed text-ink-tertiary">{description}</p>
 
             {errorMessage && (
-              <p role="alert" className="mt-4 text-[14px] text-[#DC2626]">
+              <p role="alert" className="mt-4 text-[14px] text-danger">
                 {errorMessage}
               </p>
             )}
@@ -115,7 +115,7 @@ export function ConfirmDialog({
                 disabled={busy}
                 onClick={onCancel}
                 data-testid="confirm-dialog-cancel"
-                className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-4 text-[14px] font-medium text-[#181818] hover:bg-[rgba(24,24,24,0.09)] disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center rounded-control bg-mist px-4 text-[14px] font-medium text-ink hover:bg-fill disabled:opacity-60"
               >
                 {cancelLabel}
               </button>
@@ -124,10 +124,10 @@ export function ConfirmDialog({
                 disabled={busy}
                 onClick={onConfirm}
                 data-testid="confirm-dialog-confirm"
-                className={`inline-flex h-10 items-center justify-center rounded-[8px] px-4 text-[14px] font-medium text-[#FFFFFF] disabled:opacity-60 ${
+                className={`inline-flex h-10 items-center justify-center rounded-control px-4 text-[14px] font-medium text-on-accent disabled:opacity-60 ${
                   tone === 'danger'
-                    ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
-                    : 'bg-[#1D4ED8] hover:bg-[#1E40AF]'
+                    ? 'bg-danger hover:opacity-90'
+                    : 'bg-accent hover:bg-accent-hover'
                 }`}
               >
                 {busy ? '处理中…' : confirmLabel}

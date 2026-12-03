@@ -120,3 +120,6 @@ echo "VERIFY_DIR=${VERIFY_DIR}"
 echo "EVIDENCE_DIR=${EVIDENCE_DIR}"
 echo "API_URL=http://127.0.0.1:${API_PORT}"
 echo "WEB_URL=http://127.0.0.1:${WEB_PORT}"
+if [ -n "${PREVIEW_ASSET_DIR:-}" ]; then
+  echo "ADMIN_PASSWORD=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).adminPassword);" "${VERIFY_DIR}/seed.json")"
+fi

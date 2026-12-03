@@ -2,6 +2,7 @@ import type { AdminCollectionDTO, TagSummary } from '@shizuku/shared';
 import {
   Folder,
   Globe,
+  Grid2x2,
   Images,
   Inbox,
   Menu,
@@ -10,472 +11,396 @@ import {
   Settings,
   Trash2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
-import {
-  createPanelTransition,
-  createPillTransition,
-  useReducedMotionFlag,
-} from '../lib/motion';
-import { BrandMark } from './BrandMark';
+import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
+import { Drop } from './Drop';
 import { Icon } from './Icon';
 import { LibraryFilterMenu, type LibraryFilterState } from './LibraryFilterMenu';
 
+import '../styles/library.css';
+
 export type LibraryVisibilityFilter = 'all' | 'private' | 'public';
+export type LibraryNav = 'all' | 'unorganized' | 'public' | 'trash' | 'collection' | 'settings';
+
+export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 188 } as const;
 
 export interface LibraryShellProps {
   readonly collections: readonly AdminCollectionDTO[];
-  readonly tags?: readonly TagSummary[];
-  readonly activeNav: 'all' | 'unorganized' | 'public' | 'trash' | 'collection' | 'settings';
+  readonly activeNav: LibraryNav;
   readonly activeCollectionSlug?: string;
-  readonly visibilityFilter?: LibraryVisibilityFilter;
-  readonly onVisibilityFilterChange?: (next: LibraryVisibilityFilter) => void;
-  readonly searchValue?: string;
-  readonly onSearchChange?: (next: string) => void;
-  readonly onSearchSubmit?: () => void;
-  readonly filter?: LibraryFilterState;
-  readonly onFilterChange?: (next: LibraryFilterState) => void;
-  readonly onOpenUpload?: () => void;
-  readonly onOpenCreateCollection?: () => void;
-  readonly headerTitle?: string;
+  readonly onOpenCreateCollection: () => void;
+  /** Left out on settings, which has nothing to search, size or add to. */
+  readonly toolbar?: LibraryToolbarProps;
   readonly children: ReactNode;
 }
 
-const MOBILE_PILL_ITEM =
-  'inline-flex h-9 shrink-0 items-center rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition duration-150 active:scale-[0.96]';
-const MOBILE_PILL_ACTIVE = 'bg-[var(--color-accent-soft)] text-[#1D4ED8]';
-const MOBILE_PILL_IDLE = 'text-[#6A6A6A] hover:text-[#181818]';
+export interface LibraryToolbarProps {
+  readonly rowHeight: number;
+  readonly onRowHeightChange: (next: number) => void;
+  readonly onFilesChosen?: (files: File[]) => void;
+  readonly search?: {
+    readonly value: string;
+    readonly onChange: (next: string) => void;
+    readonly onSubmit: () => void;
+  };
+  readonly visibility?: {
+    readonly value: LibraryVisibilityFilter;
+    readonly onChange: (next: LibraryVisibilityFilter) => void;
+  };
+  readonly filter?: {
+    readonly value: LibraryFilterState;
+    readonly tags: readonly TagSummary[];
+    readonly onChange: (next: LibraryFilterState) => void;
+  };
+}
 
-const VISIBILITY_OPTIONS: ReadonlyArray<{
-  readonly key: LibraryVisibilityFilter;
+const VISIBILITY_OPTIONS: ReadonlyArray<readonly [LibraryVisibilityFilter, ReactNode]> = [
+  ['all', '全部'],
+  ['private', '私密'],
+  [
+    'public',
+    <>
+      <Drop />
+      已公开
+    </>,
+  ],
+];
+
+function LibraryToolbar({
+  collections,
+  toolbar,
+}: {
+  readonly collections: readonly AdminCollectionDTO[];
+  readonly toolbar: LibraryToolbarProps;
+}) {
+  const { search, visibility, filter, rowHeight, onRowHeightChange, onFilesChosen } = toolbar;
+  const searchRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && searchRef.current) {
+        event.preventDefault();
+        searchRef.current.focus({ preventScroll: true });
+        searchRef.current.select();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <>
+      {search && (
+        <form
+          className="sz-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            search.onSubmit();
+          }}
+        >
+          <Icon icon={Search} />
+          <input
+            ref={searchRef}
+            type="search"
+            value={search.value}
+            onChange={(event) => search.onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                if (search.value) {
+                  search.onChange('');
+                } else {
+                  searchRef.current?.blur();
+                }
+              }
+            }}
+            data-testid="library-search-input"
+            placeholder="标题、标签、备注、图内文字"
+            aria-label="搜索私库"
+          />
+          {search.value ? (
+            <button
+              type="button"
+              onClick={() => {
+                search.onChange('');
+                searchRef.current?.focus({ preventScroll: true });
+              }}
+              aria-label="清除搜索"
+              data-testid="library-search-clear"
+            >
+              <Icon icon={X} />
+            </button>
+          ) : (
+            <kbd>⌘K</kbd>
+          )}
+        </form>
+      )}
+
+      {visibility && (
+        <div role="group" aria-label="可见范围" className="sz-segments">
+          {VISIBILITY_OPTIONS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={visibility.value === key}
+              data-testid={`library-visibility-pill-${key}`}
+              onClick={() => visibility.onChange(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <span className="flex-1" />
+
+      <label className="sz-density" title="图片大小">
+        <Grid2x2 size={15} strokeWidth={1.6} aria-hidden="true" />
+        <input
+          type="range"
+          min={ROW_HEIGHT_RANGE.min}
+          max={ROW_HEIGHT_RANGE.max}
+          value={rowHeight}
+          onChange={(event) => onRowHeightChange(Number(event.target.value))}
+          data-testid="library-density"
+          aria-label="图片大小"
+        />
+      </label>
+
+      {filter && (
+        <LibraryFilterMenu
+          filter={filter.value}
+          collections={collections}
+          tags={filter.tags}
+          onChange={filter.onChange}
+        />
+      )}
+
+      {onFilesChosen && (
+        <>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            data-testid="library-upload-btn"
+            data-tone="primary"
+            className="sz-btn sz-upload-btn"
+            title="收图：也可以直接拖进来，或按 ⌘V 粘贴"
+          >
+            <Icon icon={Plus} />
+            <span>收图</span>
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            hidden
+            accept="image/jpeg,image/png,image/webp,image/gif,.heic,.heif"
+            data-testid="upload-file-input"
+            aria-label="选择要收的图片"
+            onChange={(event) => {
+              onFilesChosen(Array.from(event.target.files ?? []));
+              event.target.value = '';
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+const NAV_ITEMS: ReadonlyArray<{
+  readonly key: LibraryNav;
   readonly label: string;
+  readonly to: string;
+  readonly icon: LucideIcon;
 }> = [
-  { key: 'all', label: '全部' },
-  { key: 'private', label: '仅私密' },
-  { key: 'public', label: '已公开' },
+  { key: 'all', label: '全部', to: '/library', icon: Images },
+  { key: 'unorganized', label: '未整理', to: '/library?view=unorganized', icon: Inbox },
+  { key: 'public', label: '已公开', to: '/library?view=public', icon: Globe },
+  { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash2 },
 ];
 
 export function LibraryShell({
   collections,
-  tags = [],
   activeNav,
   activeCollectionSlug,
-  visibilityFilter = 'all',
-  onVisibilityFilterChange,
-  searchValue = '',
-  onSearchChange,
-  onSearchSubmit,
-  filter = {},
-  onFilterChange,
-  onOpenUpload,
   onOpenCreateCollection,
-  headerTitle,
+  toolbar,
   children,
 }: LibraryShellProps) {
   const reducedMotion = useReducedMotionFlag();
-  const pillTransition = createPillTransition(reducedMotion);
-  const panelTransition = createPanelTransition(reducedMotion);
+  const transition = createPanelTransition(reducedMotion);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const location = useLocation();
-  const mobileOnSettings = location.pathname.startsWith('/library/settings');
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    requestAnimationFrame(() => menuRef.current?.focus({ preventScroll: true }));
+  };
 
-  // Global ⌘K / Ctrl+K shortcut focuses the full-text/OCR search bar
-  useEffect(() => {
-    if (headerTitle) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        searchInputRef.current?.focus({ preventScroll: true });
-        searchInputRef.current?.select();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [headerTitle]);
-
-  // Mobile/tablet drawer Esc close & focus return (0px scroll jump)
   useEffect(() => {
     if (!drawerOpen) {
       return;
     }
-    drawerCloseRef.current?.focus({ preventScroll: true });
-    const handleKeyDown = (event: KeyboardEvent) => {
+    drawerRef.current?.querySelector('a')?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        setDrawerOpen(false);
-        requestAnimationFrame(() => menuTriggerRef.current?.focus({ preventScroll: true }));
+        closeDrawer();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
 
-  const navItems = [
-    { key: 'all' as const, label: '全部收藏', to: '/library', icon: Images },
-    { key: 'unorganized' as const, label: '未整理', to: '/library?view=unorganized', icon: Inbox },
-    { key: 'public' as const, label: '已公开', to: '/library?view=public', icon: Globe },
-    { key: 'trash' as const, label: '回收站', to: '/library?view=trash', icon: Trash2 },
-  ];
-
-  const handleUploadClick = () => {
-    setDrawerOpen(false);
-    onOpenUpload?.();
-  };
-
-  const handleCreateCollectionClick = () => {
-    setDrawerOpen(false);
-    onOpenCreateCollection?.();
-  };
-
-  const renderSidebarContent = (isDrawer: boolean) => (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
-        <div className="flex h-8 items-center justify-between px-2">
-          <BrandMark to="/library" />
-          {isDrawer && (
-            <button
-              ref={drawerCloseRef}
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                requestAnimationFrame(() => menuTriggerRef.current?.focus({ preventScroll: true }));
-              }}
-              aria-label="关闭侧栏"
-              data-testid="library-drawer-close"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[rgba(24,24,24,0.06)] hover:text-[#181818] xl:hidden"
-            >
-              <Icon icon={X} />
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleUploadClick}
-          data-testid={isDrawer ? 'drawer-upload-btn' : 'sidebar-upload-btn'}
-          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium text-[#FFFFFF] transition-colors duration-150 hover:bg-[#1E40AF]"
-        >
-          <Icon icon={Plus} />
-          <span>上传图片</span>
-        </button>
-
-        <nav aria-label="图库视图" className="space-y-1">
-          {navItems.map((item) => {
-            const isActive = activeNav === item.key;
-            return (
-              <Link
-                key={item.key}
-                to={item.to}
-                onClick={() => setDrawerOpen(false)}
-                aria-current={isActive ? 'page' : undefined}
-                data-testid={`library-nav-${item.key}`}
-                className={`flex h-10 items-center gap-3 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
-                  isActive
-                    ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                    : 'font-normal text-[#181818] hover:bg-[rgba(24,24,24,0.05)]'
-                }`}
-              >
-                <Icon icon={item.icon} className={isActive ? 'text-[#1D4ED8]' : 'text-[#6A6A6A]'} />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-3">
-            <span className="text-[12px] font-medium text-[#6A6A6A]">合集</span>
-            {onOpenCreateCollection && (
-              <button
-                type="button"
-                onClick={handleCreateCollectionClick}
-                aria-label="新建合集"
-                title="新建合集"
-                data-testid={isDrawer ? 'drawer-create-collection-trigger' : 'create-collection-trigger'}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[rgba(24,24,24,0.06)] hover:text-[#1D4ED8]"
-              >
-                <Icon icon={Plus} />
-              </button>
-            )}
-          </div>
-          <nav aria-label="私库合集" className="space-y-1">
-            {collections.map((col) => {
-              const isActive = activeNav === 'collection' && activeCollectionSlug === col.slug;
-              return (
-                <Link
-                  key={col.id}
-                  to={`/library/collections/${encodeURIComponent(col.slug)}`}
-                  onClick={() => setDrawerOpen(false)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex h-10 items-center justify-between gap-2 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
-                    isActive
-                      ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-                      : 'font-normal text-[#181818] hover:bg-[rgba(24,24,24,0.05)]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Icon
-                      icon={Folder}
-                      className={isActive ? 'text-[#1D4ED8]' : 'text-[#6A6A6A]'}
-                    />
-                    <span className="truncate">{col.name}</span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    {col.visibility === 'public' && (
-                      <span
-                        title="公开合集"
-                        aria-label="公开合集"
-                        className="h-1.5 w-1.5 rounded-full bg-[#1D4ED8]"
-                      />
-                    )}
-                    <span className="tabular-nums text-[12px] text-[#6A6A6A]">
-                      {col.mediaCount}
-                    </span>
-                  </span>
-                </Link>
-              );
-            })}
-            {collections.length === 0 && (
-              <div className="px-3 py-2 text-[14px] text-[#6A6A6A]">暂无合集</div>
-            )}
-          </nav>
-        </div>
+  const sidebar = (
+    <>
+      <div className="sz-side-head">
+        <Link to="/library" aria-label="私库首页">
+          <img src="/icon-light.svg" alt="" width={28} height={28} />
+          Shizuku
+        </Link>
+        <Link to="/" aria-label="看公开图墙" title="看公开图墙" className="sz-icon-btn">
+          <Icon icon={Globe} />
+        </Link>
       </div>
 
-      <div className="space-y-1 border-t border-[rgba(24,24,24,0.08)] pt-4">
+      <nav aria-label="图库视图">
+        {NAV_ITEMS.map((item) => (
+          <Link
+            key={item.key}
+            to={item.to}
+            onClick={() => setDrawerOpen(false)}
+            aria-current={activeNav === item.key ? 'page' : undefined}
+            data-testid={`library-nav-${item.key}`}
+          >
+            {item.key === 'public' ? (
+              <span className="sz-side-icon">
+                <Drop size={11} />
+              </span>
+            ) : (
+              <Icon icon={item.icon} className="sz-side-icon" />
+            )}
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+
+      <div className="sz-side-title">
+        合集
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerOpen(false);
+            onOpenCreateCollection();
+          }}
+          aria-label="新建合集"
+          title="新建合集"
+          data-testid="create-collection-trigger"
+          className="sz-icon-btn"
+        >
+          <Icon icon={Plus} />
+        </button>
+      </div>
+      <nav aria-label="私库合集">
+        {collections.map((col) => (
+          <Link
+            key={col.id}
+            to={`/library/collections/${encodeURIComponent(col.slug)}`}
+            onClick={() => setDrawerOpen(false)}
+            aria-current={
+              activeNav === 'collection' && activeCollectionSlug === col.slug ? 'page' : undefined
+            }
+          >
+            {col.coverThumbUrl ? (
+              <img src={col.coverThumbUrl} alt="" />
+            ) : (
+              <Icon icon={Folder} className="sz-side-icon" />
+            )}
+            <span>{col.name}</span>
+            {col.visibility === 'public' && (
+              <em title="公开合集">
+                <Drop size={7} />
+                <span className="sr-only">公开合集</span>
+              </em>
+            )}
+            <i className="tabular-nums">{col.mediaCount}</i>
+          </Link>
+        ))}
+      </nav>
+
+      <nav aria-label="设置" className="sz-side-foot">
         <Link
           to="/library/settings"
           onClick={() => setDrawerOpen(false)}
           aria-current={activeNav === 'settings' ? 'page' : undefined}
-          className={`flex h-10 items-center gap-3 rounded-[8px] px-3 text-[14px] transition-colors duration-150 ${
-            activeNav === 'settings'
-              ? 'bg-[rgba(29,78,216,0.08)] font-medium text-[#1D4ED8]'
-              : 'font-normal text-[#181818] hover:bg-[rgba(24,24,24,0.05)]'
-          }`}
         >
-          <Icon
-            icon={Settings}
-            className={activeNav === 'settings' ? 'text-[#1D4ED8]' : 'text-[#6A6A6A]'}
-          />
-          <span>设置与 API Token</span>
+          <Icon icon={Settings} className="sz-side-icon" />
+          <span>设置</span>
         </Link>
-        <Link
-          to="/"
-          onClick={() => setDrawerOpen(false)}
-          className="flex h-10 items-center gap-3 rounded-[8px] px-3 text-[14px] font-normal text-[#6A6A6A] transition-colors duration-150 hover:bg-[rgba(24,24,24,0.05)] hover:text-[#181818]"
-        >
-          <Icon icon={Globe} className="text-[#6A6A6A]" />
-          <span>查看公开图墙</span>
-        </Link>
-      </div>
-    </div>
+      </nav>
+    </>
   );
 
   return (
-    <div className="flex min-h-screen w-full bg-[#FFFFFF] text-[#181818]">
-      {/* Desktop 232px #F5F5F7 frameless sidebar */}
-      <aside
-        data-testid="library-sidebar"
-        className="hidden w-[232px] shrink-0 bg-[#F5F5F7] xl:block"
-      >
-        <div className="sticky top-0 h-screen overflow-y-auto overscroll-contain">
-          {renderSidebarContent(false)}
-        </div>
+    <div className="sz-library">
+      <aside data-testid="library-sidebar" className="sz-side no-scrollbar">
+        {sidebar}
       </aside>
 
-      {/* Tablet/Mobile solid #FFFFFF drawer */}
       <AnimatePresence>
         {drawerOpen && (
-          <div className="fixed inset-0 z-40 flex xl:hidden">
+          <div className="fixed inset-0 z-40 lg:hidden">
             <motion.button
               type="button"
-              aria-label="关闭导航抽屉"
-              onClick={() => setDrawerOpen(false)}
+              aria-label="关闭侧栏"
+              onClick={closeDrawer}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={panelTransition}
-              className="fixed inset-0 bg-[rgba(24,24,24,0.2)]"
+              transition={transition}
+              className="absolute inset-0 bg-scrim"
             />
             <motion.aside
+              ref={drawerRef}
               role="dialog"
               aria-modal="true"
               aria-label="图库导航"
               data-testid="library-mobile-drawer"
-              initial={reducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }}
+              initial={reducedMotion ? { opacity: 0 } : { x: '-100%' }}
               animate={{ x: 0, opacity: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { x: -24, opacity: 0 }}
-              transition={panelTransition}
-              className="relative z-10 h-full w-[264px] overflow-y-auto overscroll-contain bg-[#FFFFFF] shadow-[0_4px_16px_rgba(24,24,24,0.06)]"
+              exit={reducedMotion ? { opacity: 0 } : { x: '-100%' }}
+              transition={transition}
+              className="sz-side sz-drawer no-scrollbar"
             >
-              {renderSidebarContent(true)}
+              {sidebar}
             </motion.aside>
           </div>
         )}
       </AnimatePresence>
 
-      {/* Main pure-white canvas */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#FFFFFF]">
-        <header
-          data-testid="library-topbar"
-          className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-[rgba(24,24,24,0.08)] bg-[#FFFFFF] px-4 md:px-6 xl:px-8"
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="打开侧栏"
-              data-testid="library-drawer-trigger"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-[#181818] hover:bg-[#F5F5F7] xl:hidden"
-            >
-              <Icon icon={Menu} />
-            </button>
-
-            {headerTitle ? (
-              <h1 className="truncate text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
-                {headerTitle}
-              </h1>
-            ) : (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  onSearchSubmit?.();
-                }}
-                className="flex h-10 w-full max-w-[380px] items-center gap-2 rounded-[8px] bg-[#F5F5F7] pr-1.5 pl-3 text-[14px] text-[#6A6A6A]"
-              >
-                <Icon icon={Search} className="text-[#6A6A6A]" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={searchValue}
-                  onChange={(event) => onSearchChange?.(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      if (searchValue.length > 0) {
-                        onSearchChange?.('');
-                      } else {
-                        searchInputRef.current?.blur();
-                      }
-                    }
-                  }}
-                  data-testid="library-search-input"
-                  placeholder="搜索标题、备注或图内文字"
-                  aria-label="搜索私库"
-                  className="min-w-0 flex-1 bg-transparent text-[#181818] placeholder:text-[#6A6A6A] focus:outline-none"
-                />
-                {searchValue.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSearchChange?.('');
-                      searchInputRef.current?.focus({ preventScroll: true });
-                    }}
-                    aria-label="清除搜索"
-                    data-testid="library-search-clear"
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[rgba(24,24,24,0.06)] hover:text-[#181818]"
-                  >
-                    <Icon icon={X} />
-                  </button>
-                ) : (
-                  <kbd className="mr-2 hidden rounded-[4px] bg-[#FFFFFF] px-2 py-1 font-mono text-[12px] leading-none text-[#6A6A6A] sm:inline-block">
-                    ⌘K
-                  </kbd>
-                )}
-              </form>
-            )}
-          </div>
-
-          {!headerTitle && (
-            <div className="flex shrink-0 items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="可见性筛选"
-                className="hidden items-center gap-1 rounded-full bg-[#F5F5F7] p-1 md:flex"
-              >
-                {VISIBILITY_OPTIONS.map((opt) => {
-                  const selected = visibilityFilter === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      data-testid={`library-visibility-pill-${opt.key}`}
-                      onClick={() => onVisibilityFilterChange?.(opt.key)}
-                      className={`relative rounded-full px-4 py-1 text-[14px] leading-6 font-medium transition-colors duration-200 ${
-                        selected ? 'text-[#FFFFFF]' : 'text-[#6A6A6A] hover:text-[#181818]'
-                      }`}
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="library-visibility-pill"
-                          transition={pillTransition}
-                          className="absolute inset-0 rounded-full bg-[#1D4ED8]"
-                        />
-                      )}
-                      <span className="relative z-10">{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {onFilterChange && (
-                <LibraryFilterMenu
-                  filter={filter}
-                  collections={collections}
-                  tags={tags}
-                  onChange={onFilterChange}
-                />
-              )}
-            </div>
-          )}
+      <div className="min-w-0">
+        <header data-testid="library-topbar" className="sz-library-top" data-bare={!toolbar}>
+          <button
+            ref={menuRef}
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="打开侧栏"
+            data-testid="library-drawer-trigger"
+            className="sz-icon-btn lg:!hidden"
+          >
+            <Icon icon={Menu} />
+          </button>
+          {toolbar && <LibraryToolbar collections={collections} toolbar={toolbar} />}
         </header>
-
-        <main className="flex-1 px-4 pt-6 pb-[calc(96px+env(safe-area-inset-bottom))] md:px-6 md:pb-8 xl:px-8">{children}</main>
+        <main className="sz-library-main">{children}</main>
       </div>
-
-      {/* Mobile bottom floating pure-white pill bar (< 768px) */}
-      <nav
-        aria-label="移动端私库导航"
-        data-testid="library-mobile-bottom-pill"
-        data-mobile-nav=""
-        className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max -translate-x-1/2 transition-[opacity,visibility] duration-200 items-center gap-1 whitespace-nowrap rounded-full border border-[rgba(24,24,24,0.08)] bg-[#FFFFFF] p-2 shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:hidden"
-      >
-        <Link
-          to="/library"
-          aria-current={mobileOnSettings ? undefined : 'page'}
-          className={`${MOBILE_PILL_ITEM} ${mobileOnSettings ? MOBILE_PILL_IDLE : MOBILE_PILL_ACTIVE}`}
-        >
-          图库
-        </Link>
-        <Link
-          to="/library/settings"
-          aria-current={mobileOnSettings ? 'page' : undefined}
-          className={`${MOBILE_PILL_ITEM} ${mobileOnSettings ? MOBILE_PILL_ACTIVE : MOBILE_PILL_IDLE}`}
-        >
-          设置
-        </Link>
-        <button
-          type="button"
-          onClick={handleUploadClick}
-          data-testid="mobile-upload-btn"
-          aria-label="上传图片"
-          className="ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D4ED8] text-[#FFFFFF] transition duration-150 hover:bg-[#1E40AF] active:scale-[0.92]"
-        >
-          <Icon icon={Plus} />
-        </button>
-      </nav>
     </div>
   );
 }

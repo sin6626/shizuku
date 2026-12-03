@@ -103,7 +103,7 @@ export function EditCollectionModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={panelTransition}
-            className="fixed inset-0 bg-[rgba(24,24,24,0.2)]"
+            className="fixed inset-0 bg-scrim"
           />
 
           <motion.div
@@ -112,10 +112,10 @@ export function EditCollectionModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
             transition={panelTransition}
-            className="relative z-10 w-full max-w-[440px] rounded-[24px] bg-[#FFFFFF] p-6 ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] md:p-8"
+            className="relative z-10 w-full max-w-[440px] rounded-dialog bg-surface p-6 shadow-float md:p-8"
           >
             <div className="mb-6 flex items-center justify-between gap-4">
-              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
+              <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-ink">
                 编辑合集
               </h2>
               <button
@@ -123,7 +123,7 @@ export function EditCollectionModal({
                 onClick={onClose}
                 disabled={submitting}
                 aria-label="关闭"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[#F5F5F7] hover:text-[#181818]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-control text-ink-tertiary hover:bg-mist hover:text-ink"
               >
                 <Icon icon={X} />
               </button>
@@ -133,7 +133,7 @@ export function EditCollectionModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-collection-name"
-                  className="block text-[13px] font-medium text-[#6A6A6A]"
+                  className="block text-[13px] font-medium text-ink-tertiary"
                 >
                   合集名称
                 </label>
@@ -146,14 +146,14 @@ export function EditCollectionModal({
                   maxLength={120}
                   required
                   data-testid="collection-edit-name"
-                  className="h-10 w-full rounded-[8px] border border-[rgba(24,24,24,0.12)] bg-[#FFFFFF] px-3 text-[14px] text-[#181818] focus:border-[#1D4ED8] focus:outline-none"
+                  className="h-10 w-full rounded-control border border-edge bg-surface px-3 text-[14px] text-ink focus:border-accent focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-collection-desc"
-                  className="block text-[13px] font-medium text-[#6A6A6A]"
+                  className="block text-[13px] font-medium text-ink-tertiary"
                 >
                   合集简介
                 </label>
@@ -164,14 +164,14 @@ export function EditCollectionModal({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="可选，展示在公开合集页顶部"
                   data-testid="collection-edit-description"
-                  className="w-full resize-y rounded-[8px] border border-[rgba(24,24,24,0.12)] bg-[#FFFFFF] p-3 text-[14px] text-[#181818] placeholder:text-[#6A6A6A] focus:border-[#1D4ED8] focus:outline-none"
+                  className="w-full resize-y rounded-control border border-edge bg-surface p-3 text-[14px] text-ink placeholder:text-ink-tertiary focus:border-accent focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-collection-order"
-                  className="block text-[13px] font-medium text-[#6A6A6A]"
+                  className="block text-[13px] font-medium text-ink-tertiary"
                 >
                   排序权重（越小越靠前）
                 </label>
@@ -182,12 +182,12 @@ export function EditCollectionModal({
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
                   data-testid="collection-edit-sort-order"
-                  className="h-10 w-32 rounded-[8px] border border-[rgba(24,24,24,0.12)] bg-[#FFFFFF] px-3 tabular-nums text-[14px] text-[#181818] focus:border-[#1D4ED8] focus:outline-none"
+                  className="h-10 w-32 rounded-control border border-edge bg-surface px-3 tabular-nums text-[14px] text-ink focus:border-accent focus:outline-none"
                 />
               </div>
 
               {errorMessage && (
-                <p role="alert" className="text-[14px] text-[#DC2626]">
+                <p role="alert" className="text-[14px] text-danger">
                   {errorMessage}
                 </p>
               )}
@@ -197,7 +197,7 @@ export function EditCollectionModal({
                   type="button"
                   disabled={submitting}
                   onClick={onClose}
-                  className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-4 text-[14px] font-medium text-[#181818] hover:bg-[rgba(24,24,24,0.09)]"
+                  className="inline-flex h-10 items-center justify-center rounded-control bg-mist px-4 text-[14px] font-medium text-ink hover:bg-fill"
                 >
                   取消
                 </button>
@@ -205,7 +205,7 @@ export function EditCollectionModal({
                   type="submit"
                   disabled={submitting || name.trim().length === 0}
                   data-testid="collection-edit-submit"
-                  className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#1E40AF] disabled:opacity-60"
+                  className="inline-flex h-10 items-center justify-center rounded-control bg-accent px-4 text-[14px] font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
                 >
                   {submitting ? '保存中…' : '保存更改'}
                 </button>

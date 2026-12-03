@@ -1,72 +1,68 @@
 @import "@fontsource-variable/geist";
 @import "tailwindcss";
+@import "./styles/print.css";
+@import "./styles/gallery.css";
+@import "./styles/lightbox.css";
 
-:root {
-  /* Surfaces (90% neutral white & light gray, zero gradients) */
+/* Single source of design tokens (DESIGN.md §3). Every token is also a Tailwind utility. */
+@theme static {
+  /* Surfaces: a white wall, one mist tone, no dark mode */
   --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f5f5f7;
-  --color-surface-panel: #ffffff;
-  --color-fill: rgba(24, 24, 24, 0.05);
-  --color-fill-hover: rgba(24, 24, 24, 0.09);
-  --color-separator: rgba(24, 24, 24, 0.08);
+  --color-mist: #f2f7fc;
+  --color-fill: #e9f1f9;
+  --color-ice: #dceaf8;
+  --color-separator: rgba(8, 48, 92, 0.1);
+  --color-edge: #bfd0e0;
+  --color-scrim: rgba(8, 48, 92, 0.18);
 
-  /* Text */
-  --color-text: #181818;
-  --color-text-secondary: #6a6a6a;
+  /* Ink */
+  --color-text: #0a1f3a;
+  --color-text-secondary: #3f5670;
+  --color-text-tertiary: #5a7089;
+  --color-ink: #0a1f3a;
+  --color-ink-secondary: #3f5670;
+  --color-ink-tertiary: #5a7089;
 
-  /* Accent (10% Cobalt Blue, 6.7:1 contrast on #FFFFFF) */
-  --color-accent: #1d4ed8;
-  --color-accent-hover: #1e40af;
-  --color-accent-soft: rgba(29, 78, 216, 0.08);
-  --color-accent-border: rgba(29, 78, 216, 0.24);
+  /* One blue for actions (7.0:1 on white), one cyanotype blue for pictures not yet in hand */
+  --color-accent: #0a53be;
+  --color-accent-hover: #08429a;
+  --color-cyan: #0b4f9e;
   --color-on-accent: #ffffff;
+  --color-danger: #b4233f;
+  --color-danger-soft: #fbeef1;
+  --color-success: #14724a;
 
-  /* Semantic */
-  --color-danger: #dc2626;
-  --color-success: #15803d;
+  --font-sans: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-display: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
 
-  /* Typography */
-  --font-body: "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Spacing (4px grid) & Radii (8px–40px ladder) */
-  --gallery-gap: 16px;
-  --gallery-gap-mobile: 12px;
+  --radius-print: 3px;
   --radius-control: 8px;
-  --radius-tile: 12px;
-  --radius-panel: 16px;
-  --radius-dialog: 24px;
-  --radius-pill: 999px;
+  --radius-menu: 12px;
+  --radius-dialog: 20px;
 
-  /* Elevation & Continuity Motion */
-  --shadow-floating: 0 4px 16px rgba(24, 24, 24, 0.06);
-  --motion-curve: cubic-bezier(0.32, 0.72, 0, 1);
-  --motion-duration-reduced: 150ms;
+  --shadow-float: 0 0 0 1px rgba(8, 48, 92, 0.08), 0 2px 6px rgba(8, 48, 92, 0.05),
+    0 16px 48px -12px rgba(8, 48, 92, 0.22);
+  --shadow-print: 0 1px 2px rgba(8, 48, 92, 0.1), 0 24px 64px -24px rgba(8, 48, 92, 0.34);
 }
 
-@theme {
-  --color-bg: var(--color-bg);
-  --color-surface: var(--color-surface);
-  --color-surface-subtle: var(--color-surface-subtle);
-  --color-surface-panel: var(--color-surface-panel);
-  --color-ink: var(--color-text);
-  --color-ink-secondary: var(--color-text-secondary);
-  --color-accent: var(--color-accent);
-  --color-accent-hover: var(--color-accent-hover);
-  --color-danger: var(--color-danger);
-  --color-success: var(--color-success);
-  --font-sans: var(--font-body);
-  --font-mono: var(--font-mono);
+:root {
+  --gap-wall: 6px;
+  --motion-curve: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-quick: 160ms;
+  --motion-move: 360ms;
+  --motion-develop: 900ms;
 }
 
 @layer base {
   html {
     color-scheme: only light;
     scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-edge) transparent;
     background-color: var(--color-bg);
     color: var(--color-text);
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -80,6 +76,7 @@
     background-color: var(--color-bg);
     color: var(--color-text);
     font-size: 14px;
+    line-height: 22px;
     overflow-x: clip;
   }
 
@@ -98,6 +95,11 @@
     font: inherit;
   }
 
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
   input[type="search"]::-webkit-search-cancel-button,
   input[type="search"]::-webkit-search-decoration {
     -webkit-appearance: none;
@@ -108,6 +110,11 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 0;
+  }
 }
 
 .tabular-nums {
@@ -116,100 +123,163 @@
 
 .no-scrollbar {
   scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 
-/* Hairline ring for pure-white artwork against pure-white canvas */
-.shizuku-tile-frame {
-  position: relative;
-  border-radius: var(--radius-tile);
-  overflow: hidden;
-  background-color: var(--color-surface-subtle);
-}
-
-.shizuku-tile-frame::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--color-separator);
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Intent-revealed tile action: 32px solid white chip, 8px radius, hairline edge; transform/opacity only */
-.shizuku-tile-action {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 10;
+/* ---- Controls ---- */
+.sz-btn {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
   align-items: center;
   justify-content: center;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: var(--radius-control);
-  background-color: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-separator);
+  background: var(--color-fill);
   color: var(--color-text);
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(-4px) scale(0.96);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
   transition:
-    opacity 200ms var(--motion-curve),
-    transform 200ms var(--motion-curve),
-    color 160ms var(--motion-curve),
-    background-color 160ms var(--motion-curve);
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve),
+    transform var(--motion-quick) var(--motion-curve);
 }
 
-.shizuku-tile-action:hover {
-  color: var(--color-accent);
+.sz-btn:hover {
+  background: var(--color-ice);
 }
 
-.shizuku-tile-action[data-copy-state="copied"] {
-  color: var(--color-success);
+.sz-btn:active {
+  transform: scale(0.98);
 }
 
-.shizuku-tile-action[data-copy-state="error"] {
+.sz-btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.sz-btn[data-tone="primary"] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.sz-btn[data-tone="primary"]:hover {
+  background: var(--color-accent-hover);
+}
+
+.sz-btn[data-tone="quiet"] {
+  background: transparent;
+}
+
+.sz-btn[data-tone="quiet"]:hover {
+  background: var(--color-fill);
+}
+
+.sz-btn[data-tone="danger"] {
+  background: transparent;
   color: var(--color-danger);
 }
 
-.group:hover .shizuku-tile-action,
-.group:focus-within .shizuku-tile-action,
-.shizuku-tile-action[data-pinned="true"] {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
+.sz-btn[data-tone="danger"]:hover {
+  background: var(--color-danger-soft);
 }
 
-.shizuku-tile-action:active {
-  transform: scale(0.92);
-  transition-duration: 80ms;
+.sz-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve);
 }
 
-/* While the batch bar is up it owns the bottom edge: the phone nav pill steps aside instead of stacking */
-body:has([data-batch-bar]) [data-mobile-nav] {
-  opacity: 0;
-  visibility: hidden;
+.sz-icon-btn:hover {
+  background: var(--color-fill);
+  color: var(--color-text);
+}
+
+.sz-icon-btn:active {
+  background: var(--color-ice);
+}
+
+.sz-switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--color-edge);
+  transition: background-color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(8, 48, 92, 0.25);
+  transition: transform var(--motion-quick) var(--motion-curve);
+}
+
+.sz-switch[aria-checked="true"] {
+  background: var(--color-accent);
+}
+
+.sz-switch[aria-checked="true"]::after {
+  transform: translateX(16px);
+}
+
+.sz-switch:disabled {
+  opacity: 0.6;
+}
+
+/* Transient confirmation with the picture it is about */
+.sz-toast {
+  position: fixed;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 16px 0 6px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .shizuku-tile-action {
-    transform: none;
-  }
+.sz-toast img {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  object-fit: cover;
+}
 
+@media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 150ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 150ms !important;
     scroll-behavior: auto !important;

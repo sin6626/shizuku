@@ -101,7 +101,7 @@ function hasZeroErrors(diag) {
 
 /**
  * T12 Overlay & Motion Gate Suite (`--suite overlays`):
- * - Every floating overlay (filter menu + submenu, upload modal, create-collection modal,
+ * - Every floating overlay (filter menu + submenu, drop overlay, create-collection modal,
  *   batch bar, confirm dialog, lightbox inspector) is opaque `#FFFFFF` (`rgb(255, 255, 255)`)
  *   with zero see-through scroll bleed.
  * - Outside-click & Esc dismissal preserves `window.scrollY` (0px scroll jump).
@@ -121,6 +121,8 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
   // Authenticate so all private + public overlays can be verified
   await page.goto(`${webUrl}/login`);
   await waitForPageSettled(page, '[data-testid="login-page"]');
+  // Large pictures make the library taller than the screen, so scroll jumps would show
+  await page.evaluate(() => window.localStorage.setItem('shizuku:row-height', '340'));
   await page.fill('#admin-password', seed.adminPassword);
   await page.click('[data-testid="login-submit-btn"]', { label: 'login for overlays suite' });
   await waitForPageSettled(page, '[data-testid="library-masonry"]');
@@ -128,42 +130,47 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
   try {
     // Scroll down to test overlays positioned over live masonry content
     const baselineScrollY = await page.evaluate(() => {
-      window.scrollTo(0, 80);
+      window.scrollTo(0, 20);
       return Math.round(window.scrollY);
     });
 
-    // 1. Upload modal opaque #FFFFFF + outside-click / Esc zero scroll jump
+    // 1. Drag overlay opaque + zero scroll jump
     await page.events();
-    await page.click('[data-testid="sidebar-upload-btn"]', { label: 'open upload modal overlay' });
-    await page.waitForSelector('[data-testid="upload-modal-panel"]', {
+    const dragFiles = (type) =>
+      page.evaluate((eventType) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['x'], 'drop.png', { type: 'image/png' }));
+        document
+          .querySelector('[data-testid="library-masonry"]')
+          .dispatchEvent(new DragEvent(eventType, { bubbles: true, cancelable: true, dataTransfer }));
+      }, type);
+    await dragFiles('dragenter');
+    await page.waitForSelector('[data-testid="library-page-drop-overlay"]', {
       state: 'visible',
       timeout: 3_000,
     });
-    await page.waitForTimeout(240);
-    const uploadOverlayStyle = await page.evaluate(() => {
-      const panel = document.querySelector('[data-testid="upload-modal-panel"]');
-      const cs = panel ? getComputedStyle(panel) : null;
-      return {
-        bg: cs?.backgroundColor ?? '',
-        backdropFilter: cs?.backdropFilter ?? 'none',
-      };
+    const dropOverlayStyle = await page.evaluate(() => {
+      const cs = getComputedStyle(document.querySelector('[data-testid="library-page-drop-overlay"]'));
+      return { bg: cs.backgroundColor, backdropFilter: cs.backdropFilter, opacity: cs.opacity };
     });
-    await page.press('body', 'Escape');
+    await dragFiles('dragleave');
     await page.waitForFunction(
-      () => !document.querySelector('[data-testid="upload-modal"]'),
+      () => !document.querySelector('[data-testid="library-page-drop-overlay"]'),
       {},
       { timeout: 3_000 },
     );
-    const afterUploadScrollY = await page.evaluate(() => Math.round(window.scrollY));
-    const uploadOverlayDiag = await collectDiagnostics(page);
+    const afterDragScrollY = await page.evaluate(() => Math.round(window.scrollY));
+    const dropOverlayDiag = await collectDiagnostics(page);
     recordCheck(
       checks,
-      'overlays-upload-modal-opaque-and-zero-scroll-jump',
-      uploadOverlayStyle.bg === 'rgb(255, 255, 255)' &&
-        (uploadOverlayStyle.backdropFilter === 'none' || uploadOverlayStyle.backdropFilter === '') &&
-        afterUploadScrollY === baselineScrollY &&
-        hasZeroErrors(uploadOverlayDiag),
-      { baselineScrollY, afterUploadScrollY, ...uploadOverlayStyle, ...uploadOverlayDiag },
+      'overlays-drop-overlay-opaque-and-zero-scroll-jump',
+      dropOverlayStyle.bg === 'rgb(242, 247, 252)' &&
+        dropOverlayStyle.opacity === '1' &&
+        baselineScrollY > 0 &&
+        (dropOverlayStyle.backdropFilter === 'none' || dropOverlayStyle.backdropFilter === '') &&
+        afterDragScrollY === baselineScrollY &&
+        hasZeroErrors(dropOverlayDiag),
+      { baselineScrollY, afterDragScrollY, ...dropOverlayStyle, ...dropOverlayDiag },
     );
 
     // 2. Create-collection modal opaque #FFFFFF + backdrop click zero scroll jump

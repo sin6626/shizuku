@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Info, Link2 } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -24,8 +24,12 @@ import {
 } from '../lib/lightbox-math';
 import { MOTION_CURVE_CSS, MOTION_DURATIONS, useReducedMotionFlag } from '../lib/motion';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
+import { readStored, writeStored } from '../lib/view-mode';
+import { useMediaActions } from '../lib/use-media-actions';
+import { Filmstrip } from './Filmstrip';
 import { Icon } from './Icon';
 import { LightboxInspector } from './LightboxInspector';
+import { Toast } from './Toast';
 
 export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
@@ -40,8 +44,10 @@ export interface MediaLightboxProps {
   readonly onRetryMeta?: () => void;
   readonly showPublicCopyLink?: boolean;
   readonly backTo?: string;
-  /** Reserved for T12 authenticated admin actions inside the 340px inspector. */
+  /** Owner controls inside the information panel. */
   readonly adminSlot?: ReactNode;
+  /** What the copy button puts on the clipboard: the original for the owner, the display image otherwise. */
+  readonly copyUrl?: string;
 }
 
 type LightboxPhase = 'opening' | 'open' | 'closing';
@@ -64,13 +70,19 @@ interface PinchGesture {
   readonly startZoom: number;
 }
 
+const INFO_STORAGE_KEY = 'shizuku:info';
+const SHEET_QUERY = '(max-width: 859px)';
+const CLICK_ZOOM_MIN = 1.6;
+const CLICK_ZOOM_MAX = 3;
+
+/** The picture on the wall that this one grew out of, if it is still hanging there. */
 function querySourceTileElement(mediaId: string): HTMLElement | null {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-  const escaped =
-    typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(mediaId) : mediaId;
-  return document.querySelector<HTMLElement>(`[data-testid="media-tile-${escaped}"]`);
+  return document.querySelector<HTMLElement>(`[data-flip-id="${CSS.escape(mediaId)}"]`);
+}
+
+/** Phones start with the picture alone; wider screens remember the last choice. */
+function readInitialInfoOpen(): boolean {
+  return !window.matchMedia(SHEET_QUERY).matches && readStored(INFO_STORAGE_KEY) !== 'closed';
 }
 
 function readElementRect(el: HTMLElement | null): RectBox | null {
@@ -100,6 +112,7 @@ export function MediaLightbox({
   showPublicCopyLink = true,
   backTo = '/',
   adminSlot,
+  copyUrl = media.displayUrl,
 }: MediaLightboxProps) {
   const isModal = mode === 'modal';
   const reducedMotion = useReducedMotionFlag();
@@ -109,6 +122,7 @@ export function MediaLightbox({
   const backdropRef = useRef<HTMLDivElement>(null);
   const chromeTopRef = useRef<HTMLDivElement>(null);
   const inspectorWrapRef = useRef<HTMLDivElement>(null);
+  const stripWrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const stageInnerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -120,6 +134,18 @@ export function MediaLightbox({
   const activeMediaIdRef = useRef<string>(media.id);
   const hasPlayedOpenRef = useRef(false);
   const suppressStageClickRef = useRef(false);
+
+  const actions = useMediaActions(media.id, copyUrl);
+  const [infoOpen, setInfoOpen] = useState(readInitialInfoOpen);
+  const frameRectBeforeInfo = useRef<RectBox | null>(null);
+
+  const toggleInfo = useCallback(() => {
+    frameRectBeforeInfo.current = readElementRect(frameRef.current);
+    setInfoOpen((prev) => {
+      writeStored(INFO_STORAGE_KEY, prev ? 'closed' : 'open');
+      return !prev;
+    });
+  }, []);
 
   const [displayLoaded, setDisplayLoaded] = useState(false);
   const [zoom, setZoom] = useState(LIGHTBOX_MIN_ZOOM);
@@ -226,7 +252,11 @@ export function MediaLightbox({
     const rootEl = rootRef.current;
     const backdropEl = backdropRef.current;
     const frameEl = frameRef.current;
-    const chromeEls = [chromeTopRef.current, inspectorWrapRef.current].filter(
+    const chromeEls = [
+      chromeTopRef.current,
+      inspectorWrapRef.current,
+      stripWrapRef.current,
+    ].filter(
       (el): el is HTMLDivElement => el !== null,
     );
 
@@ -300,6 +330,21 @@ export function MediaLightbox({
     };
   }, [cancelRunningAnimations, isModal, media.id, originRect, reducedMotion]);
 
+  // The picture slides to its new place when the information panel takes or gives back room.
+  useLayoutEffect(() => {
+    const from = frameRectBeforeInfo.current;
+    const frameEl = frameRef.current;
+    const to = readElementRect(frameEl);
+    frameRectBeforeInfo.current = null;
+    const delta = from && to ? computeFlipDelta(from, to) : null;
+    if (frameEl && delta && !reducedMotion) {
+      frameEl.animate([{ transform: delta.transform }, { transform: 'none' }], {
+        duration: MOTION_DURATIONS.desktop.panelMs,
+        easing: MOTION_CURVE_CSS,
+      });
+    }
+  }, [infoOpen, reducedMotion]);
+
   const finishCloseAndRestoreFocus = useCallback(() => {
     const targetId = activeMediaIdRef.current;
     cancelRunningAnimations();
@@ -317,7 +362,11 @@ export function MediaLightbox({
     const rootEl = rootRef.current;
     const backdropEl = backdropRef.current;
     const frameEl = frameRef.current;
-    const chromeEls = [chromeTopRef.current, inspectorWrapRef.current].filter(
+    const chromeEls = [
+      chromeTopRef.current,
+      inspectorWrapRef.current,
+      stripWrapRef.current,
+    ].filter(
       (el): el is HTMLDivElement => el !== null,
     );
 
@@ -426,6 +475,17 @@ export function MediaLightbox({
         return;
       }
 
+      if (event.key.toLowerCase() === 'i' && !event.metaKey && !event.ctrlKey) {
+        toggleInfo();
+        return;
+      }
+      // Space closes like a quick look, unless a focused control wants it.
+      if (event.key === ' ' && isModal && !target?.closest('button, a, [role="switch"]')) {
+        event.preventDefault();
+        requestClose();
+        return;
+      }
+
       if (event.key === 'ArrowLeft' && hasPrev && onSelectIndex) {
         event.preventDefault();
         onSelectIndex(activeIndex - 1);
@@ -437,7 +497,7 @@ export function MediaLightbox({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, hasNext, hasPrev, isModal, onSelectIndex, requestClose]);
+  }, [activeIndex, hasNext, hasPrev, isModal, onSelectIndex, requestClose, toggleInfo]);
 
   // Non-passive wheel listener for smooth zoom without passive preventDefault console warnings
   useEffect(() => {
@@ -456,8 +516,8 @@ export function MediaLightbox({
       if (nextZoom <= LIGHTBOX_MIN_ZOOM) {
         setPan({ x: 0, y: 0 });
       } else if (frameRef.current) {
-        const rect = frameRef.current.getBoundingClientRect();
-        setPan((prev) => clampPan(prev.x, prev.y, rect.width, rect.height, nextZoom));
+        const { offsetWidth, offsetHeight } = frameRef.current;
+        setPan((prev) => clampPan(prev.x, prev.y, offsetWidth, offsetHeight, nextZoom));
       }
     };
 
@@ -465,15 +525,38 @@ export function MediaLightbox({
     return () => stageEl.removeEventListener('wheel', handleWheel);
   }, []);
 
-  const handleToggleDoubleClickZoom = () => {
-    if (phaseRef.current === 'closing') {
+  /** Zooms towards the clicked point, as far as the picture has pixels to show. */
+  const toggleClickZoom = (clientX: number, clientY: number) => {
+    const frameEl = frameRef.current;
+    if (!frameEl || phaseRef.current === 'closing') {
       return;
     }
-    if (zoomRef.current > LIGHTBOX_MIN_ZOOM) {
-      setZoom(LIGHTBOX_MIN_ZOOM);
-      setPan({ x: 0, y: 0 });
-    } else {
-      setZoom(2);
+    const from = getComputedStyle(frameEl).transform;
+    let nextZoom = LIGHTBOX_MIN_ZOOM;
+    let nextPan = { x: 0, y: 0 };
+    if (zoomRef.current <= LIGHTBOX_MIN_ZOOM) {
+      const rect = frameEl.getBoundingClientRect();
+      nextZoom = Math.min(CLICK_ZOOM_MAX, Math.max(CLICK_ZOOM_MIN, media.width / rect.width));
+      nextPan = clampPan(
+        (clientX - rect.left - rect.width / 2) * (1 - nextZoom),
+        (clientY - rect.top - rect.height / 2) * (1 - nextZoom),
+        rect.width,
+        rect.height,
+        nextZoom,
+      );
+    }
+    setZoom(nextZoom);
+    setPan(nextPan);
+    if (!reducedMotion) {
+      activeAnimsRef.current = [
+        frameEl.animate(
+          [
+            { transform: from === 'none' ? 'translate3d(0, 0, 0) scale(1)' : from },
+            { transform: `translate3d(${nextPan.x}px, ${nextPan.y}px, 0) scale(${nextZoom})` },
+          ],
+          { duration: MOTION_DURATIONS.desktop.panelMs, easing: MOTION_CURVE_CSS },
+        ),
+      ];
     }
   };
 
@@ -540,12 +623,11 @@ export function MediaLightbox({
     dragRef.current = { ...drag, lastY: event.clientY, lastTime: now, velocityY, moved };
 
     if (drag.mode === 'pan') {
-      const rect = frameRef.current?.getBoundingClientRect();
       const clamped = clampPan(
         drag.startPanX + dx,
         drag.startPanY + dy,
-        rect?.width ?? 600,
-        rect?.height ?? 600,
+        frameRef.current?.offsetWidth ?? 0,
+        frameRef.current?.offsetHeight ?? 0,
         zoomRef.current,
       );
       setPan(clamped);
@@ -578,6 +660,11 @@ export function MediaLightbox({
       return;
     }
     dragRef.current = null;
+
+    if (!drag.moved && event.type === 'pointerup') {
+      toggleClickZoom(event.clientX, event.clientY);
+      return;
+    }
 
     if (drag.moved) {
       suppressStageClickRef.current = true;
@@ -633,6 +720,8 @@ export function MediaLightbox({
       ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`
       : undefined;
 
+  const zoomed = zoom > LIGHTBOX_MIN_ZOOM;
+
   return (
     <div
       ref={rootRef}
@@ -642,147 +731,135 @@ export function MediaLightbox({
       data-testid={isModal ? 'media-lightbox' : 'media-detail-page'}
       data-lightbox-mode={mode}
       data-active-media-id={media.id}
-      className={
-        isModal
-          ? 'fixed inset-0 z-50 flex h-full w-full flex-col overflow-y-auto overscroll-contain lg:flex-row lg:overflow-hidden'
-          : 'relative flex min-h-screen w-full flex-col bg-[#FFFFFF] text-[#181818] lg:h-screen lg:flex-row lg:overflow-hidden'
-      }
+      data-info={infoOpen}
+      className="sz-lightbox"
     >
-      {/* Solid #F5F5F7 backdrop behind stage & inspector */}
-      {isModal && (
-        <div
-          ref={backdropRef}
-          data-testid="lightbox-backdrop"
-          className="pointer-events-none fixed inset-0 -z-10 bg-[#F5F5F7]"
-        />
-      )}
+      <div ref={backdropRef} data-testid="lightbox-backdrop" className="sz-ambience">
+        <div className="sz-cyan">
+          <img src={media.thumbUrl} alt="" aria-hidden="true" className="sz-mono" />
+        </div>
+      </div>
 
-      {/* Left #F5F5F7 breathing stage (overflow-hidden only when zoomed so col-4 FLIP flight never clips) */}
+      <div ref={chromeTopRef} className="sz-lightbox-top">
+        {isModal ? (
+          <button
+            ref={backBtnRef}
+            type="button"
+            onClick={requestClose}
+            data-testid="lightbox-back-btn"
+            aria-label="返回"
+            title="返回（Esc）"
+            className="sz-icon-btn"
+          >
+            <Icon icon={ArrowLeft} />
+          </button>
+        ) : (
+          <Link
+            to={backTo}
+            data-testid="lightbox-back-btn"
+            aria-label="返回"
+            className="sz-icon-btn"
+          >
+            <Icon icon={ArrowLeft} />
+          </Link>
+        )}
+        <p>
+          {media.title && !infoOpen && <span>{media.title}</span>}
+          {hasListContext && (
+            <span data-testid="lightbox-counter-pill" className="tabular-nums">
+              {activeIndex + 1} / {items.length}
+            </span>
+          )}
+        </p>
+        {!infoOpen && (
+          <>
+            <button
+              type="button"
+              onClick={() => void actions.copyImage()}
+              aria-label="复制图片"
+              title="复制图片"
+              className="sz-icon-btn"
+            >
+              <Icon icon={Copy} />
+            </button>
+            {showPublicCopyLink && (
+              <button
+                type="button"
+                onClick={() => void actions.copyLink()}
+                aria-label="复制公开链接"
+                title="复制公开链接"
+                className="sz-icon-btn"
+              >
+                <Icon icon={Link2} />
+              </button>
+            )}
+          </>
+        )}
+        <button
+          type="button"
+          onClick={toggleInfo}
+          data-testid="lightbox-info-toggle"
+          aria-label="图片信息"
+          aria-expanded={infoOpen}
+          title="图片信息（I）"
+          className="sz-icon-btn"
+        >
+          <Icon icon={Info} />
+        </button>
+      </div>
+
       <div
         ref={stageRef}
         data-testid="lightbox-stage"
+        data-zoomed={zoomed}
         onClick={handleStageBackgroundClick}
-        style={{ '--lightbox-ratio': ratio } as React.CSSProperties}
-        className={`relative z-20 flex h-[clamp(320px,calc(88px+(100vw-32px)/var(--lightbox-ratio)),64svh)] w-full shrink-0 items-center justify-center px-4 pt-16 pb-6 select-none lg:h-full lg:flex-1 lg:px-20 lg:py-16 ${
-          zoom > LIGHTBOX_MIN_ZOOM ? 'overflow-hidden' : 'overflow-visible'
-        } ${isModal ? 'bg-transparent' : 'bg-[#F5F5F7]'}`}
+        className="sz-stage"
       >
-        {/* Top floating pure-white pills: Back (top-left) & Counter + Esc hint (top-right) */}
-        <div
-          ref={chromeTopRef}
-          className="pointer-events-none absolute inset-x-4 top-4 z-20 flex items-center justify-between gap-3 lg:inset-x-6 lg:top-6"
-        >
-          {isModal ? (
-            <button
-              ref={backBtnRef}
-              type="button"
-              onClick={requestClose}
-              data-testid="lightbox-back-btn"
-              className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96]"
-            >
-              <Icon icon={ArrowLeft} />
-              <span>返回</span>
-            </button>
-          ) : (
-            <Link
-              to={backTo}
-              data-testid="lightbox-back-btn"
-              className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96]"
-            >
-              <Icon icon={ArrowLeft} />
-              <span>返回</span>
-            </Link>
-          )}
-
-          {hasListContext && (
-            <div
-              data-testid="lightbox-counter-pill"
-              className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#6A6A6A] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)]"
-            >
-              <span className="tabular-nums text-[#181818]">
-                {activeIndex + 1} / {items.length}
-              </span>
-              {/* Touch screens have no Esc key: keep the hint for md+ only */}
-              <span aria-hidden="true" className="hidden md:inline">·</span>
-              <span className="hidden md:inline">Esc 关闭</span>
-            </div>
-          )}
-        </div>
-
-        {/* Optional Prev / Next navigation pills when opened from a gallery list */}
         {hasPrev && onSelectIndex && (
           <button
             type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelectIndex(activeIndex - 1);
-            }}
+            onClick={() => onSelectIndex(activeIndex - 1)}
             data-testid="lightbox-prev-btn"
+            data-side="prev"
             aria-label="上一张"
-            className="absolute left-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFFFFF] text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96] lg:inline-flex"
+            className="sz-turn"
           >
             <Icon icon={ChevronLeft} />
           </button>
         )}
-
         {hasNext && onSelectIndex && (
           <button
             type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSelectIndex(activeIndex + 1);
-            }}
+            onClick={() => onSelectIndex(activeIndex + 1)}
             data-testid="lightbox-next-btn"
+            data-side="next"
             aria-label="下一张"
-            className="absolute right-4 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-[#FFFFFF] text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96] lg:inline-flex"
+            className="sz-turn"
           >
             <Icon icon={ChevronRight} />
           </button>
         )}
 
-        {/* Inner container-query box guarantees exact 0px-jump resting geometry on frame 0 */}
-        <div
-          ref={stageInnerRef}
-          onClick={handleStageBackgroundClick}
-          className="flex h-full w-full items-center justify-center"
-          style={{ containerType: 'size' }}
-        >
+        {/* Container units give the picture its final geometry on the very first frame */}
+        <div ref={stageInnerRef} onClick={handleStageBackgroundClick} className="sz-stage-box">
           <div
             ref={frameRef}
             data-testid="lightbox-stage-frame"
             data-zoom={zoom.toFixed(2)}
-            onDoubleClick={handleToggleDoubleClickZoom}
+            data-zoomed={zoomed}
             onPointerDown={handleFramePointerDown}
             onPointerMove={handleFramePointerMove}
             onPointerUp={finishPointerGesture}
             onPointerCancel={finishPointerGesture}
-            className={`shizuku-tile-frame relative touch-none shadow-[0_4px_16px_rgba(24,24,24,0.06)] ${
-              zoom > LIGHTBOX_MIN_ZOOM ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
-            }`}
+            className="sz-frame"
             style={{
               width: `min(100cqw, calc(100cqh * ${ratio}))`,
               height: `min(100cqh, calc(100cqw / ${ratio}))`,
-              backgroundColor: media.dominantColor ?? '#F5F5F7',
-              ...(thumbhashDataUrl
-                ? {
-                    backgroundImage: `url("${thumbhashDataUrl}")`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }
-                : {}),
+              backgroundImage: thumbhashDataUrl ? `url("${thumbhashDataUrl}")` : undefined,
               transform: frameTransform,
-              willChange: 'transform',
             }}
           >
-            {/* Cached thumbnail layer ensures crisp frame 0 before high-res displayUrl finishes */}
-            <img
-              src={media.thumbUrl}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="pointer-events-none absolute inset-0 block h-full w-full object-contain"
-            />
-            {/* Full-resolution display image (or animated GIF) */}
+            <img src={media.thumbUrl} alt="" aria-hidden="true" draggable={false} />
             <img
               ref={displayImgRef}
               key={media.displayUrl}
@@ -792,38 +869,23 @@ export function MediaLightbox({
               draggable={false}
               decoding="async"
               onLoad={() => setDisplayLoaded(true)}
-              className={`relative z-[1] block h-full w-full object-contain transition-opacity duration-150 ${
-                displayLoaded ? 'opacity-100' : 'opacity-0'
-              }`}
+              style={{ opacity: displayLoaded ? 1 : 0 }}
             />
           </div>
         </div>
+      </div>
 
-        {/* Zoom indicator pill (only shown when zoomed in > 1x; click resets to 100%) */}
-        {zoom > LIGHTBOX_MIN_ZOOM && (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              setZoom(LIGHTBOX_MIN_ZOOM);
-              setPan({ x: 0, y: 0 });
-            }}
-            data-testid="lightbox-zoom-reset-btn"
-            className="absolute bottom-4 left-4 z-20 inline-flex h-8 items-center rounded-full bg-[#FFFFFF] px-3 tabular-nums text-[14px] font-medium text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] transition duration-150 hover:text-[#1D4ED8] active:scale-[0.96] lg:bottom-6 lg:left-6"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
+      <div ref={stripWrapRef} className="sz-strip-area">
+        {items.length > 1 && activeIndex >= 0 && onSelectIndex && (
+          <Filmstrip items={items} activeIndex={activeIndex} onSelect={onSelectIndex} />
         )}
       </div>
 
-      {/* Right 340px #FFFFFF opaque inspector */}
-      <div
-        ref={inspectorWrapRef}
-        className="relative z-10 flex w-full shrink-0 flex-col max-lg:flex-1 lg:h-full lg:w-[340px]"
-      >
+      <div ref={inspectorWrapRef} className="sz-info-area">
         <LightboxInspector
           media={media}
           collections={collections}
+          actions={actions}
           metaError={metaError}
           onRetryMeta={onRetryMeta}
           showPublicCopyLink={showPublicCopyLink}
@@ -831,6 +893,8 @@ export function MediaLightbox({
           onNavigateAway={() => setHiddenMediaId(null)}
         />
       </div>
+
+      <Toast message={actions.notice} thumbUrl={media.thumbUrl} />
     </div>
   );
 }

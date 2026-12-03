@@ -205,6 +205,76 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox.png')));
 
+  // 1b. The room takes a light blue shadow of the picture, only the active thumbnail has colour,
+  //     the palette is read from the picture, and the information panel folds away and comes back
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-testid="lightbox-palette"] button').length >= 2,
+    {},
+    { timeout: 5_000 },
+  );
+  const readRoom = () =>
+    page.evaluate(() => {
+      const strip = document.querySelector('[data-testid="lightbox-filmstrip"]');
+      const frame = document.querySelector('[data-testid="lightbox-stage-frame"]');
+      return {
+        info: document.querySelector('[data-testid="media-lightbox"]').dataset.info,
+        inspectorVisible:
+          getComputedStyle(document.querySelector('[data-testid="lightbox-inspector"]'))
+            .visibility === 'visible',
+        backdropBase: getComputedStyle(document.querySelector('[data-testid="lightbox-backdrop"]'))
+          .backgroundColor,
+        thumbnails: strip.querySelectorAll('img').length,
+        colouredThumbnails: strip.querySelectorAll('img:not(.sz-mono)').length,
+        palette: Array.from(
+          document.querySelectorAll('[data-testid="lightbox-palette"] button'),
+        ).map((el) => el.title),
+        frameCentre: Math.round(
+          frame.getBoundingClientRect().left + frame.getBoundingClientRect().width / 2,
+        ),
+      };
+    });
+  const roomOpen = await readRoom();
+  await page.press('body', 'i');
+  await page.waitForTimeout(400);
+  const roomFolded = await readRoom();
+  await page.press('body', 'i');
+  await page.waitForTimeout(400);
+  const roomRestored = await readRoom();
+  recordCheck(
+    checks,
+    'desktop-1440-lightbox-room-filmstrip-palette-and-info',
+    roomOpen.backdropBase === 'rgb(255, 255, 255)' &&
+      roomOpen.thumbnails === totalPublicCount &&
+      roomOpen.colouredThumbnails === 1 &&
+      roomOpen.palette.length <= 5 &&
+      roomOpen.palette.every((hex) => /^#[0-9A-F]{6}$/.test(hex)) &&
+      roomOpen.inspectorVisible &&
+      roomFolded.info === 'false' &&
+      !roomFolded.inspectorVisible &&
+      roomFolded.frameCentre - roomOpen.frameCentre > 100 &&
+      roomRestored.inspectorVisible &&
+      roomRestored.frameCentre === roomOpen.frameCentre,
+    { roomOpen, roomFolded, roomRestored },
+  );
+
+  // 1c. A click zooms towards the pointer, a second click puts the picture back
+  await page.click('[data-testid="lightbox-stage-frame"]', { label: 'zoom into the picture' });
+  await page.waitForTimeout(320);
+  const zoomedIn = await page.evaluate(
+    () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
+  );
+  await page.click('[data-testid="lightbox-stage-frame"]', { label: 'zoom back out' });
+  await page.waitForTimeout(320);
+  const zoomedOut = await page.evaluate(
+    () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
+  );
+  recordCheck(
+    checks,
+    'desktop-1440-lightbox-click-zoom',
+    Number(zoomedIn) >= 1.6 && zoomedOut === '1.00',
+    { zoomedIn, zoomedOut },
+  );
+
   // 2. Keyboard ArrowRight switches to next item and syncs URL + inspector metadata
   await page.events();
   await page.press('body', 'ArrowRight');
@@ -514,6 +584,33 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
     { ...mobileInspect, ...mobileLightboxDiag },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox.png')));
+
+  // The information sheet slides up over the room and stays inside the screen
+  await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open mobile information sheet' });
+  await page.waitForTimeout(520);
+  const sheet = await page.evaluate(() => {
+    const rect = document.querySelector('[data-testid="lightbox-inspector"]').getBoundingClientRect();
+    const frame = document
+      .querySelector('[data-testid="lightbox-stage-frame"]')
+      .getBoundingClientRect();
+    return {
+      top: Math.round(rect.top),
+      bottom: Math.round(rect.bottom),
+      width: Math.round(rect.width),
+      frameBottom: Math.round(frame.bottom),
+      viewport: [window.innerWidth, window.innerHeight],
+    };
+  });
+  recordCheck(
+    checks,
+    'mobile-390-lightbox-info-sheet',
+    sheet.bottom === sheet.viewport[1] &&
+      sheet.width === sheet.viewport[0] &&
+      sheet.top > 0 &&
+      sheet.frameBottom <= sheet.top,
+    sheet,
+  );
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-info.png')));
 
   // Close mobile lightbox via back pill and verify return to `/`
   await page.events();

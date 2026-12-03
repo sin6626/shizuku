@@ -166,14 +166,10 @@ export function MediaDetailPage() {
     return (
       <div
         data-testid="media-detail-page"
-        className="relative flex min-h-screen w-full items-center justify-center bg-[#F5F5F7] px-6 text-[#181818]"
+        className="relative flex min-h-screen w-full items-center justify-center px-6"
       >
-        <Link
-          to="/"
-          className="absolute top-4 left-4 z-10 inline-flex h-10 items-center gap-2 rounded-full bg-[#FFFFFF] px-4 text-[14px] font-medium text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)] shadow-[0_4px_16px_rgba(24,24,24,0.06)] hover:text-[#1D4ED8] lg:top-6 lg:left-6"
-        >
+        <Link to="/" aria-label="返回" className="sz-icon-btn !absolute top-[10px] left-3">
           <Icon icon={ArrowLeft} />
-          <span>返回</span>
         </Link>
         <ErrorState message={loadError} onRetry={() => setReloadTick((prev) => prev + 1)} />
       </div>
@@ -181,12 +177,7 @@ export function MediaDetailPage() {
   }
 
   if (!media) {
-    return (
-      <div
-        data-testid="media-detail-page"
-        className="flex min-h-screen w-full bg-[#F5F5F7] text-[#181818]"
-      />
-    );
+    return <div data-testid="media-detail-page" className="min-h-screen w-full" />;
   }
 
   const showPublicCopyLink = adminDetail
@@ -200,6 +191,7 @@ export function MediaDetailPage() {
       collections={collections}
       showPublicCopyLink={showPublicCopyLink}
       backTo={adminDetail ? '/library' : '/'}
+      copyUrl={adminDetail?.media.originalUrl ?? undefined}
       adminSlot={
         adminDetail ? (
           <Suspense fallback={null}>
@@ -404,7 +396,7 @@ export function MediaLightboxModalRoute() {
           role="dialog"
           aria-modal="true"
           data-testid="media-lightbox"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#F5F5F7] px-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-surface px-6"
         >
           <ErrorState message={metaError} onRetry={() => setReloadTick((prev) => prev + 1)} />
         </div>
@@ -430,6 +422,7 @@ export function MediaLightboxModalRoute() {
       metaError={metaError}
       onRetryMeta={() => setReloadTick((prev) => prev + 1)}
       showPublicCopyLink={showPublicCopyLink}
+      copyUrl={activeAdminDetail?.media.originalUrl ?? undefined}
       adminSlot={
         activeAdminDetail ? (
           <Suspense fallback={null}>

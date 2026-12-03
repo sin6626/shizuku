@@ -21,23 +21,28 @@ export function ErrorState({
   const resolvedLabel = actionLabel ?? (isDismiss ? '关闭' : '重试');
   const ActionIcon = isDismiss ? X : RotateCw;
 
+  const button = (
+    <button
+      type="button"
+      onClick={onRetry}
+      data-testid={isDismiss ? 'dismiss-banner-button' : 'retry-button'}
+      data-tone={compact ? undefined : 'primary'}
+      className="sz-btn"
+    >
+      <Icon icon={ActionIcon} />
+      {resolvedLabel}
+    </button>
+  );
+
   if (compact) {
     return (
       <div
         role="alert"
         data-testid="error-banner"
-        className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[8px] bg-[#F5F5F7] px-4 py-3 text-[14px]"
+        className="my-3 flex flex-wrap items-center justify-between gap-3 rounded-control bg-danger-soft py-2 pr-2 pl-4 text-danger"
       >
-        <span className="text-[#DC2626]">{message}</span>
-        <button
-          type="button"
-          onClick={onRetry}
-          data-testid={isDismiss ? 'dismiss-banner-button' : 'retry-button'}
-          className="inline-flex h-8 items-center gap-2 rounded-[8px] px-3 text-[14px] font-medium text-[#1D4ED8] hover:bg-[rgba(29,78,216,0.08)]"
-        >
-          <Icon icon={ActionIcon} />
-          <span>{resolvedLabel}</span>
-        </button>
+        <span>{message}</span>
+        {button}
       </div>
     );
   }
@@ -46,18 +51,10 @@ export function ErrorState({
     <div
       role="alert"
       data-testid="error-state"
-      className="flex min-h-[48vh] flex-col items-center justify-center gap-4 px-6 text-center"
+      className="flex min-h-[48vh] w-full flex-col items-center justify-center gap-5 px-6 text-center"
     >
-      <p className="text-[14px] text-[#DC2626]">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        data-testid="retry-button"
-        className="inline-flex h-10 items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#1E40AF]"
-      >
-        <Icon icon={ActionIcon} />
-        <span>{resolvedLabel}</span>
-      </button>
+      <p className="text-[18px] font-medium">{message}</p>
+      {button}
     </div>
   );
 }

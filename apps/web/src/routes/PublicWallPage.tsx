@@ -5,9 +5,12 @@ import { useSearchParams } from 'react-router';
 import { PublicGalleryContent } from '../components/PublicGalleryContent';
 import { PublicTopBar } from '../components/PublicTopBar';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
+import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import type { ParsedPublicSearch } from '../lib/search';
+import { useSuggestedTags } from '../lib/use-suggested-tags';
+import { useViewMode } from '../lib/view-mode';
 
-const PAGE_LIMIT = 40;
+const PAGE_LIMIT = FEED_PAGE_SIZE;
 
 function mergeUniqueMedia(
   previous: readonly PublicMediaDTO[],
@@ -28,6 +31,8 @@ export function PublicWallPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = searchParams.get('q') ?? '';
   const tag = searchParams.get('tag') ?? '';
+  const hasFilters = query.length > 0 || tag.length > 0;
+  const [viewMode, setViewMode] = useViewMode();
 
   const [collections, setCollections] = useState<PublicCollectionDTO[]>([]);
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
@@ -110,7 +115,7 @@ export function PublicWallPage() {
       if (next.tag) {
         params.tag = next.tag;
       }
-      setSearchParams(params);
+      setSearchParams(params, { replace: true });
     },
     [setSearchParams],
   );
@@ -159,41 +164,42 @@ export function PublicWallPage() {
     }
   }, [collectionsError]);
 
+  const suggestedTags = useSuggestedTags(items, hasFilters);
+
   return (
-    <div data-testid="public-wall-page" className="min-h-screen w-full bg-[#FFFFFF] text-[#181818]">
+    <div data-testid="public-wall-page" data-view={viewMode} className="sz-page min-h-screen">
       <PublicTopBar
         collections={collections}
         activeSlug={null}
         searchQuery={query}
         searchTag={tag}
-        onSearchSubmit={updateFilters}
+        suggestedTags={suggestedTags}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onSearch={updateFilters}
       />
-
-      <main className="mx-auto max-w-[1920px] px-4 py-6 md:px-6 md:py-8 xl:px-8">
-        <PublicGalleryContent
-          items={items}
-          loading={loading}
-          loadingMore={loadingMore}
-          hasMore={nextCursor !== null}
-          loadError={wallError}
-          loadMoreError={loadMoreError}
-          bannerError={collectionsError ?? actionError}
-          onRetryMain={handleRetryWall}
-          onLoadMore={handleLoadMore}
-          onRetryBanner={
-            collectionsError ? () => setCollectionsReloadTick((prev) => prev + 1) : undefined
-          }
-          onDismissBanner={actionError ? () => setActionError(null) : undefined}
-          onTileActionError={setActionError}
-          activeQuery={query}
-          activeTag={tag}
-          onClearTag={() => updateFilters({ q: query || undefined })}
-          emptyMessage="暂无公开图片"
-          emptySearchMessage="未找到匹配的公开图片"
-          ariaLabel="公开图墙"
-          testId="public-masonry"
-        />
-      </main>
+      <PublicGalleryContent
+        viewMode={viewMode}
+        items={items}
+        loading={loading}
+        loadingMore={loadingMore}
+        hasMore={nextCursor !== null}
+        loadError={wallError}
+        loadMoreError={loadMoreError}
+        bannerError={collectionsError ?? actionError}
+        onRetryMain={handleRetryWall}
+        onLoadMore={handleLoadMore}
+        onRetryBanner={
+          collectionsError ? () => setCollectionsReloadTick((prev) => prev + 1) : undefined
+        }
+        onDismissBanner={actionError ? () => setActionError(null) : undefined}
+        onTileActionError={setActionError}
+        hasFilters={hasFilters}
+        emptyMessage="墙上还没有图"
+        emptySearchMessage="没有找到匹配的图"
+        ariaLabel="公开图墙"
+        testId="public-masonry"
+      />
     </div>
   );
 }

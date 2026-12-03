@@ -1,5 +1,5 @@
 import type { AdminCollectionDTO, AdminMediaDTO, PublicMediaDTO, TagSummary } from '@shizuku/shared';
-import { Upload, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -7,20 +7,24 @@ import { BatchSelectionBar } from '../components/BatchSelectionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
-import { Icon } from '../components/Icon';
 import type { LibraryFilterState } from '../components/LibraryFilterMenu';
-import { LibraryMasonryTile } from '../components/LibraryMasonryTile';
-import { LibraryShell, type LibraryVisibilityFilter } from '../components/LibraryShell';
-import { LibraryUploadModal } from '../components/LibraryUploadModal';
-import { MasonryGrid } from '../components/MasonryGrid';
+import { LibraryGrid } from '../components/LibraryGrid';
+import {
+  LibraryShell,
+  ROW_HEIGHT_RANGE,
+  type LibraryVisibilityFilter,
+} from '../components/LibraryShell';
+import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
+import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { subscribeLibraryMutated } from '../lib/library-events';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
-import { extractClipboardImageFiles } from '../lib/upload';
+import { useUploads } from '../lib/use-uploads';
+import { useStoredNumber } from '../lib/view-mode';
 import { useAdminGate } from './useAdminGate';
 
-const PAGE_LIMIT = 40;
+const PAGE_LIMIT = FEED_PAGE_SIZE;
 
 function mergeUniqueAdminMedia(
   previous: readonly AdminMediaDTO[],
@@ -86,20 +90,28 @@ export function LibraryPage() {
   const [metaReloadTick, setMetaReloadTick] = useState(0);
   const [mediaReloadTick, setMediaReloadTick] = useState(0);
 
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
   const [createColOpen, setCreateColOpen] = useState(false);
-  const [pageDragActive, setPageDragActive] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [purgeTarget, setPurgeTarget] = useState<AdminMediaDTO | null>(null);
   const [purgeBusy, setPurgeBusy] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
 
-  const dragDepthRef = useRef(0);
   const selectionAnchorRef = useRef<string | null>(null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const [rowHeight, setRowHeight] = useStoredNumber(
+    'shizuku:row-height',
+    ROW_HEIGHT_RANGE.fallback,
+    ROW_HEIGHT_RANGE.min,
+    ROW_HEIGHT_RANGE.max,
+  );
+  const reload = useCallback(() => {
+    setMediaReloadTick((prev) => prev + 1);
+    setMetaReloadTick((prev) => prev + 1);
+  }, []);
+  const uploads = useUploads({ enabled: gate.status === 'authenticated', onSucceeded: reload });
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
@@ -124,15 +136,12 @@ export function LibraryPage() {
 
   // React to mutations performed inside the modal lightbox
   useEffect(() => {
-    return subscribeLibraryMutated(() => {
-      setMediaReloadTick((prev) => prev + 1);
-      setMetaReloadTick((prev) => prev + 1);
-    });
-  }, []);
+    return subscribeLibraryMutated(reload);
+  }, [reload]);
 
   // Escape exits selection mode when no modal dialog is open
   useEffect(() => {
-    if (selectedIds.length === 0 || uploadOpen || createColOpen || purgeTarget !== null) {
+    if (selectedIds.length === 0 || createColOpen || purgeTarget !== null) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -143,7 +152,7 @@ export function LibraryPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [createColOpen, purgeTarget, selectedIds.length, uploadOpen]);
+  }, [createColOpen, purgeTarget, selectedIds.length]);
 
   // Sync URL query param -> local search input when navigating
   useEffect(() => {
@@ -181,24 +190,6 @@ export function LibraryPage() {
     }
     setSearchParams(next, { replace: true });
   }, [searchInput, searchParams, setSearchParams]);
-
-  // Global Ctrl+V / ⌘V image paste upload on /library
-  useEffect(() => {
-    if (gate.status !== 'authenticated') {
-      return;
-    }
-    const handlePaste = (event: ClipboardEvent) => {
-      const files = extractClipboardImageFiles(event.clipboardData);
-      if (files.length === 0) {
-        return;
-      }
-      event.preventDefault();
-      setPendingUploadFiles(files);
-      setUploadOpen(true);
-    };
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [gate.status]);
 
   // Load collections & tags for sidebar + cascading filter menu
   useEffect(() => {
@@ -388,13 +379,13 @@ export function LibraryPage() {
   }, [handleLoadMore, loadMoreError, loadingMore, mediaError, nextCursor]);
 
   const handleOpenLightbox = useCallback(
-    (selectedItem: AdminMediaDTO, originRect: RectBox) => {
+    (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {
       const initialIndex = items.findIndex((entry) => entry.id === selectedItem.id);
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
-        originRect,
+        originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
         isAdminContext: true,
       };
@@ -426,12 +417,11 @@ export function LibraryPage() {
     setActionError(null);
     try {
       await apiClient.library.restoreMedia(item.id);
-      setMediaReloadTick((prev) => prev + 1);
-      setMetaReloadTick((prev) => prev + 1);
+      reload();
     } catch (err: unknown) {
       setActionError(formatApiErrorMessage(err, '恢复图片失败，请重试'));
     }
-  }, []);
+  }, [reload]);
 
   const handleConfirmPurgeItem = useCallback(async () => {
     if (!purgeTarget || purgeBusy) {
@@ -442,34 +432,27 @@ export function LibraryPage() {
     try {
       await apiClient.library.deleteMedia(purgeTarget.id, { permanent: true });
       setPurgeTarget(null);
-      setMediaReloadTick((prev) => prev + 1);
-      setMetaReloadTick((prev) => prev + 1);
+      reload();
     } catch (err: unknown) {
       setPurgeError(formatApiErrorMessage(err, '彻底删除失败，请重试'));
     } finally {
       setPurgeBusy(false);
     }
-  }, [purgeBusy, purgeTarget]);
-
-  const handleUploadSucceeded = useCallback(() => {
-    setMediaReloadTick((prev) => prev + 1);
-    setMetaReloadTick((prev) => prev + 1);
-  }, []);
+  }, [purgeBusy, purgeTarget, reload]);
 
   const handleBatchCompleted = useCallback(() => {
     setSelectedIds([]);
     selectionAnchorRef.current = null;
-    setMediaReloadTick((prev) => prev + 1);
-    setMetaReloadTick((prev) => prev + 1);
-  }, []);
+    reload();
+  }, [reload]);
 
   if (gate.status === 'checking') {
-    return <div className="min-h-screen w-full bg-[#FFFFFF]" />;
+    return <div className="min-h-screen" />;
   }
 
   if (gate.status === 'error') {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFFFFF]">
+      <div className="flex min-h-screen items-center justify-center">
         <ErrorState
           message={gate.errorMessage ?? '无法校验登录状态，请稍后重试'}
           onRetry={gate.retry}
@@ -504,133 +487,97 @@ export function LibraryPage() {
   const selectedCollection = filter.collectionSlug
     ? collections.find((c) => c.slug === filter.collectionSlug)
     : undefined;
-  const selectionMode = selectedIds.length > 0;
+  const selectIds = (ids: string[]) => {
+    setSelectedIds(ids);
+    selectionAnchorRef.current = null;
+  };
+  const activeFilters = [
+    filter.mediaType && {
+      key: 'mediaType',
+      label: filter.mediaType === 'gif' ? '动图' : '静图',
+    },
+    filter.collectionSlug && {
+      key: 'collectionSlug',
+      label: selectedCollection?.name ?? filter.collectionSlug,
+    },
+    filter.tag && { key: 'tag', label: `#${filter.tag}` },
+  ].filter((entry) => typeof entry === 'object');
 
   return (
-    <div
-      data-testid="library-page"
-      data-view={activeNav}
-      onDragEnter={(event) => {
-        if (event.dataTransfer.types.includes('Files')) {
-          dragDepthRef.current += 1;
-          setPageDragActive(true);
-        }
-      }}
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) {
-          event.preventDefault();
-        }
-      }}
-      onDragLeave={() => {
-        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-        if (dragDepthRef.current === 0) {
-          setPageDragActive(false);
-        }
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) {
-          return;
-        }
-        event.preventDefault();
-        dragDepthRef.current = 0;
-        setPageDragActive(false);
-        const dropped = Array.from(event.dataTransfer.files);
-        if (dropped.length > 0) {
-          setPendingUploadFiles(dropped);
-          setUploadOpen(true);
-        }
-      }}
-    >
+    <div data-testid="library-page" data-view={activeNav} {...uploads.dropZone}>
       <LibraryShell
         collections={collections}
-        tags={tags}
         activeNav={activeNav}
-        visibilityFilter={displayedVisibilityPill}
-        onVisibilityFilterChange={handleVisibilityPillChange}
-        searchValue={searchInput}
-        onSearchChange={setSearchInput}
-        onSearchSubmit={flushSearchImmediately}
-        filter={filter}
-        onFilterChange={setFilter}
-        onOpenUpload={() => setUploadOpen(true)}
         onOpenCreateCollection={() => setCreateColOpen(true)}
+        toolbar={{
+          rowHeight,
+          onRowHeightChange: setRowHeight,
+          onFilesChosen: isTrashView ? undefined : uploads.add,
+          search: {
+            value: searchInput,
+            onChange: setSearchInput,
+            onSubmit: flushSearchImmediately,
+          },
+          visibility: isTrashView
+            ? undefined
+            : { value: displayedVisibilityPill, onChange: handleVisibilityPillChange },
+          filter: { value: filter, tags, onChange: setFilter },
+        }}
       >
         {!mediaError && (metaError || actionError) && (
           <ErrorState
             compact
             message={(metaError ?? actionError)!}
             actionVariant={metaError ? 'retry' : 'dismiss'}
-            actionLabel={metaError ? '重试' : '关闭'}
             onRetry={
               metaError ? () => setMetaReloadTick((prev) => prev + 1) : () => setActionError(null)
             }
           />
         )}
 
+        <UploadTray uploads={uploads} onSelect={selectIds} />
+
         {hasActiveFilterChips && !mediaError && (
-          <div className="mb-6 flex flex-wrap items-center gap-2">
-            {filter.mediaType && (
+          <div className="sz-filters">
+            {activeFilters.map(({ key, label }) => (
               <button
+                key={key}
                 type="button"
-                onClick={() => setFilter((prev) => ({ ...prev, mediaType: undefined }))}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[rgba(29,78,216,0.08)] pr-1 pl-3 text-[14px] font-medium text-[#1D4ED8] hover:bg-[rgba(29,78,216,0.14)]"
+                onClick={() => setFilter((prev) => ({ ...prev, [key]: undefined }))}
+                aria-label={`清除筛选 ${label}`}
               >
-                <span>{filter.mediaType === 'gif' ? '仅 GIF' : '仅静图'}</span>
-                <Icon icon={X} />
+                {label}
+                <X size={13} strokeWidth={2} />
               </button>
-            )}
-            {filter.collectionSlug && (
-              <button
-                type="button"
-                onClick={() => setFilter((prev) => ({ ...prev, collectionSlug: undefined }))}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[rgba(29,78,216,0.08)] pr-1 pl-3 text-[14px] font-medium text-[#1D4ED8] hover:bg-[rgba(29,78,216,0.14)]"
-              >
-                <span>{selectedCollection?.name ?? filter.collectionSlug}</span>
-                <Icon icon={X} />
-              </button>
-            )}
-            {filter.tag && (
-              <button
-                type="button"
-                onClick={() => setFilter((prev) => ({ ...prev, tag: undefined }))}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[rgba(29,78,216,0.08)] pr-1 pl-3 text-[14px] font-medium text-[#1D4ED8] hover:bg-[rgba(29,78,216,0.14)]"
-              >
-                <span>#{filter.tag}</span>
-                <Icon icon={X} />
-              </button>
-            )}
+            ))}
           </div>
         )}
 
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <div className={selectionMode ? 'pb-24' : undefined}>
-            <MasonryGrid
+          <>
+            <LibraryGrid
               items={items}
-              maxColumns={4}
+              arrangement={debouncedQuery ? 'search' : isTrashView ? 'flat' : 'days'}
+              query={debouncedQuery}
+              rowHeight={rowHeight}
+              hasMore={nextCursor !== null}
+              selectedIds={selectedSet}
               ariaLabel={isTrashView ? '回收站图片' : '私人图库'}
               testId="library-masonry"
-              renderItem={(item) => (
-                <LibraryMasonryTile
-                  item={item}
-                  onOpenLightbox={handleOpenLightbox}
-                  onActionError={setActionError}
-                  selected={selectedSet.has(item.id)}
-                  selectionMode={selectionMode}
-                  isTrashView={isTrashView}
-                  onToggleSelect={handleToggleSelect}
-                  onRestoreItem={isTrashView ? (target) => void handleRestoreItem(target) : undefined}
-                  onRequestPurgeItem={
-                    isTrashView
-                      ? (target) => {
-                          setPurgeError(null);
-                          setPurgeTarget(target);
-                        }
-                      : undefined
-                  }
-                />
-              )}
+              onOpenLightbox={handleOpenLightbox}
+              onActionError={setActionError}
+              onToggleSelect={handleToggleSelect}
+              onRestoreItem={isTrashView ? (target) => void handleRestoreItem(target) : undefined}
+              onRequestPurgeItem={
+                isTrashView
+                  ? (target) => {
+                      setPurgeError(null);
+                      setPurgeTarget(target);
+                    }
+                  : undefined
+              }
             />
 
             {loadMoreError && (
@@ -645,62 +592,35 @@ export function LibraryPage() {
                   type="button"
                   onClick={handleLoadMore}
                   disabled={loadingMore}
-                  className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-5 text-[14px] font-medium text-[#181818] hover:bg-[rgba(24,24,24,0.09)] disabled:opacity-60"
+                  className="sz-btn"
                 >
                   {loadingMore ? '加载中…' : '加载更多'}
                 </button>
               </div>
             )}
-          </div>
+          </>
         ) : !loading ? (
-          <div
-            data-testid="library-empty-state"
-            className="flex min-h-[48vh] flex-col items-center justify-center gap-4 text-center"
-          >
-            <p className="text-[14px] text-[#6A6A6A]">
-              {isTrashView
-                ? '回收站为空'
-                : debouncedQuery || hasActiveFilterChips
-                  ? '未找到匹配图片'
-                  : '当前视图暂无图片'}
-            </p>
-          </div>
+          <p data-testid="library-empty-state" className="sz-empty">
+            {isTrashView
+              ? '回收站是空的'
+              : debouncedQuery || hasActiveFilterChips
+                ? '没有找到匹配的图'
+                : '把图拖进来，或者按 ⌘V 粘贴'}
+          </p>
         ) : null}
       </LibraryShell>
 
       <BatchSelectionBar
         selectedIds={selectedIds}
+        previewItems={items}
         collections={collections}
         isTrashView={isTrashView}
-        onClearSelection={() => {
-          setSelectedIds([]);
-          selectionAnchorRef.current = null;
-        }}
+        onClearSelection={() => selectIds([])}
         onBatchCompleted={handleBatchCompleted}
         onError={setActionError}
       />
 
-      {/* Full-viewport drag-drop affordance */}
-      {pageDragActive && !uploadOpen && (
-        <div
-          data-testid="library-page-drop-overlay"
-          className="pointer-events-none fixed inset-4 z-50 flex items-center justify-center rounded-[24px] border-2 border-dashed border-[#1D4ED8] bg-[rgba(255,255,255,0.92)]"
-        >
-          <div className="flex items-center gap-3 text-[16px] font-medium text-[#1D4ED8]">
-            <Icon icon={Upload} />
-            <span>松手上传到私人图库</span>
-          </div>
-        </div>
-      )}
-
-      <LibraryUploadModal
-        open={uploadOpen}
-        collections={collections}
-        pendingFiles={pendingUploadFiles}
-        onConsumePendingFiles={() => setPendingUploadFiles([])}
-        onClose={() => setUploadOpen(false)}
-        onUploadSucceeded={handleUploadSucceeded}
-      />
+      <DropOverlay active={uploads.dragActive} target="图库" />
 
       <CreateCollectionModal
         open={createColOpen}
@@ -711,7 +631,7 @@ export function LibraryPage() {
       <ConfirmDialog
         open={purgeTarget !== null}
         title="彻底删除这张图片？"
-        description="彻底删除后将同步清理云端原图与缩略图文件，此操作无法恢复。"
+        description="云端的原图和缩略图会一起删除，无法恢复。"
         confirmLabel="彻底删除"
         tone="danger"
         busy={purgeBusy}

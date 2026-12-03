@@ -1,16 +1,22 @@
-import type { PublicMediaDTO } from '@shizuku/shared';
-import { X } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
+import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
+import type { ViewMode } from '../lib/view-mode';
+import { CollectionLead, CollectionOpening } from './CollectionOpening';
 import { ErrorState } from './ErrorState';
-import { Icon } from './Icon';
-import { MasonryGrid } from './MasonryGrid';
-import { PublicMasonryTile } from './PublicMasonryTile';
+import { SpreadView } from './SpreadView';
+import { WallTile } from './WallTile';
+
+const HallView = lazy(() => import('./HallView').then((mod) => ({ default: mod.HallView })));
+const IndexView = lazy(() => import('./IndexView').then((mod) => ({ default: mod.IndexView })));
 
 export interface PublicGalleryContentProps {
+  readonly viewMode: ViewMode;
   readonly items: readonly PublicMediaDTO[];
+  /** Set on `/c/:slug`; the collection introduces itself unless a filter is active. */
+  readonly collection?: PublicCollectionDTO | null;
   readonly loading: boolean;
   readonly loadingMore: boolean;
   readonly hasMore: boolean;
@@ -22,17 +28,17 @@ export interface PublicGalleryContentProps {
   readonly onDismissBanner?: () => void;
   readonly onRetryBanner?: () => void;
   readonly onTileActionError: (message: string) => void;
-  readonly activeQuery: string;
-  readonly activeTag: string;
-  readonly onClearTag: () => void;
+  readonly hasFilters: boolean;
   readonly emptyMessage: string;
   readonly emptySearchMessage: string;
   readonly ariaLabel: string;
-  readonly testId?: string;
+  readonly testId: string;
 }
 
 export function PublicGalleryContent({
+  viewMode,
   items,
+  collection = null,
   loading,
   loadingMore,
   hasMore,
@@ -44,9 +50,7 @@ export function PublicGalleryContent({
   onDismissBanner,
   onRetryBanner,
   onTileActionError,
-  activeQuery,
-  activeTag,
-  onClearTag,
+  hasFilters,
   emptyMessage,
   emptySearchMessage,
   ariaLabel,
@@ -56,117 +60,127 @@ export function PublicGalleryContent({
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleOpenLightbox = useCallback(
-    (selectedItem: PublicMediaDTO, originRect: RectBox) => {
-      const initialIndex = items.findIndex((entry) => entry.id === selectedItem.id);
+  const openLightbox = useCallback(
+    (selected: PublicMediaDTO, originRect: RectBox | null) => {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items,
-        initialIndex: initialIndex >= 0 ? initialIndex : 0,
-        originRect,
-        triggerMediaId: selectedItem.id,
+        initialIndex: Math.max(0, items.findIndex((entry) => entry.id === selected.id)),
+        originRect: originRect ?? undefined,
+        triggerMediaId: selected.id,
       };
-      navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
+      navigate(`/m/${encodeURIComponent(selected.id)}`, { state });
     },
     [items, location, navigate],
   );
 
   useEffect(() => {
-    if (!hasMore || loadingMore || loadError || loadMoreError) {
-      return;
-    }
     const target = sentinelRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') {
+    if (!hasMore || loadingMore || loadError || loadMoreError || !target) {
       return;
     }
-
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           onLoadMore();
         }
       },
-      { rootMargin: '400px 0px' },
+      { rootMargin: '600px' },
     );
-
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, loadError, loadMoreError, onLoadMore]);
+  }, [hasMore, loadingMore, loadError, loadMoreError, onLoadMore, viewMode, items.length]);
 
-  const hasFilters = activeQuery.length > 0 || activeTag.length > 0;
+  if (loadError) {
+    return <ErrorState message={loadError} onRetry={onRetryMain} />;
+  }
 
-  return (
-    <>
-      {!loadError && bannerError && (
-        <ErrorState
-          compact
-          message={bannerError}
-          actionVariant={onRetryBanner ? 'retry' : onDismissBanner ? 'dismiss' : 'retry'}
-          actionLabel={onRetryBanner ? '重试' : onDismissBanner ? '关闭' : '重试'}
-          onRetry={onRetryBanner ?? onDismissBanner ?? onRetryMain}
-        />
-      )}
+  const banner = bannerError && (
+    <ErrorState
+      compact
+      message={bannerError}
+      actionVariant={onRetryBanner ? 'retry' : 'dismiss'}
+      onRetry={onRetryBanner ?? onDismissBanner ?? onRetryMain}
+    />
+  );
 
-      {activeTag && !loadError && (
-        <button
-          type="button"
-          onClick={onClearTag}
-          data-testid="active-tag-chip"
-          aria-label={`清除标签筛选 ${activeTag}`}
-          className="mb-6 flex h-8 w-fit items-center gap-1 rounded-full bg-[rgba(29,78,216,0.08)] pr-1 pl-3 text-[14px] font-medium text-[#1D4ED8] hover:bg-[rgba(29,78,216,0.14)]"
-        >
-          <span>#{activeTag}</span>
-          <Icon icon={X} />
-        </button>
-      )}
-
-      {loadError ? (
-        <ErrorState message={loadError} onRetry={onRetryMain} />
-      ) : items.length > 0 ? (
-        <>
-          <MasonryGrid
-            items={items}
-            ariaLabel={ariaLabel}
-            testId={testId}
-            renderItem={(item) => (
-              <PublicMasonryTile
-                item={item}
-                onActionError={onTileActionError}
-                onOpenLightbox={handleOpenLightbox}
-              />
-            )}
-          />
-
-          {loadMoreError && (
-            <div className="mt-8">
-              <ErrorState compact message={loadMoreError} onRetry={onLoadMore} />
-            </div>
-          )}
-
-          {hasMore && !loadMoreError && (
-            <div ref={sentinelRef} className="mt-8 flex justify-center">
-              <button
-                type="button"
-                onClick={onLoadMore}
-                disabled={loadingMore}
-                data-testid="load-more-button"
-                className="inline-flex h-10 items-center justify-center rounded-[8px] bg-[#F5F5F7] px-5 text-[14px] font-medium text-[#181818] hover:bg-[rgba(24,24,24,0.09)] disabled:opacity-60"
-              >
-                {loadingMore ? '加载中…' : '加载更多'}
-              </button>
-            </div>
-          )}
-        </>
-      ) : !loading ? (
-        <div
-          data-testid="public-empty-state"
-          className="flex min-h-[48vh] flex-col items-center justify-center text-center"
-        >
-          <p className="text-[14px] text-[#6A6A6A]">
+  if (items.length === 0) {
+    return (
+      <>
+        {banner}
+        {!loading && (
+          <p data-testid="public-empty-state" className="sz-empty">
             {hasFilters ? emptySearchMessage : emptyMessage}
           </p>
-        </div>
-      ) : null}
-    </>
+        )}
+      </>
+    );
+  }
+
+  const tail = (loadMoreError || hasMore) && (
+    <div ref={sentinelRef} className="flex shrink-0 justify-center px-4 py-8">
+      {loadMoreError ? (
+        <ErrorState compact message={loadMoreError} onRetry={onLoadMore} />
+      ) : (
+        <button
+          type="button"
+          onClick={onLoadMore}
+          disabled={loadingMore}
+          data-testid="load-more-button"
+          className="sz-btn"
+        >
+          {loadingMore ? '加载中…' : '加载更多'}
+        </button>
+      )}
+    </div>
+  );
+  const shared = { ariaLabel, testId, onOpenLightbox: openLightbox };
+  const introduced = hasFilters ? null : collection;
+  const lead = introduced && (
+    <CollectionLead collection={introduced} onActionError={onTileActionError} />
+  );
+
+  if (viewMode !== 'wall') {
+    const View = viewMode === 'hall' ? HallView : IndexView;
+    return (
+      <>
+        {banner}
+        <Suspense fallback={null}>
+          <View {...shared} items={items} lead={lead} tail={tail} />
+        </Suspense>
+      </>
+    );
+  }
+
+  const cover = introduced
+    ? (items.find((item) => item.thumbUrl === introduced.coverThumbUrl) ?? items[0]!)
+    : null;
+
+  return (
+    <main className="sz-wall">
+      {banner}
+      {introduced && cover && (
+        <CollectionOpening
+          collection={introduced}
+          cover={cover}
+          onActionError={onTileActionError}
+          renderCover={(renderedWidth) => (
+            <WallTile
+              item={cover}
+              renderedWidth={renderedWidth}
+              eager
+              onActionError={onTileActionError}
+              onOpenLightbox={openLightbox}
+            />
+          )}
+        />
+      )}
+      <SpreadView
+        {...shared}
+        items={cover ? items.filter((item) => item !== cover) : items}
+        onActionError={onTileActionError}
+      />
+      {tail}
+    </main>
   );
 }

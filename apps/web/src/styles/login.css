@@ -1,0 +1,122 @@
+.sz-login {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.sz-frieze {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: 70svh;
+  overflow: hidden;
+}
+
+.sz-frieze > div {
+  position: relative;
+  flex: none;
+}
+
+.sz-frieze .sz-print {
+  position: absolute;
+}
+
+.sz-develop {
+  opacity: 0;
+  transition: opacity 700ms cubic-bezier(0.3, 0.1, 0.2, 1);
+}
+
+[data-developed="true"] > .sz-develop {
+  opacity: 1;
+}
+
+.sz-login form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 20px;
+  padding: 24px 48px;
+}
+
+.sz-login form > div {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.sz-login input {
+  width: 100%;
+  background: none;
+  caret-color: var(--color-accent);
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 56px;
+  letter-spacing: 0.06em;
+}
+
+.sz-login input::placeholder {
+  color: #7088a0;
+  letter-spacing: 0;
+}
+
+/* Only the form's own message: the session banner above it is an ordinary block */
+.sz-login form [role="alert"] {
+  position: absolute;
+  top: 100%;
+  color: var(--color-danger);
+}
+
+.sz-login form .sz-btn {
+  height: 48px;
+  padding: 0 16px 0 20px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.sz-login form > a {
+  margin-left: 8px;
+  color: var(--color-text-secondary);
+}
+
+.sz-login form > a:hover {
+  color: var(--color-accent);
+}
+
+@media (max-width: 767px) {
+  .sz-login form {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 12px 16px;
+    padding: 24px 20px;
+  }
+
+  .sz-login form img {
+    align-self: flex-start;
+    width: 44px;
+    height: 44px;
+    margin-top: 6px;
+  }
+
+  /* The button wraps onto the next line here, so the message has to take up room */
+  .sz-login form [role="alert"] {
+    position: static;
+    margin-top: 4px;
+  }
+
+  .sz-login form > div {
+    flex: 1 0 60%;
+  }
+
+  .sz-login input {
+    font-size: 30px;
+  }
+
+  .sz-login form .sz-btn {
+    flex: 1 0 100%;
+  }
+
+  .sz-login form > a {
+    margin: 0 auto;
+    line-height: 40px;
+  }
+}

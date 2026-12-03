@@ -4,6 +4,7 @@ import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
+import { runMobileCollectionChecks, runMobileLoginChecks } from './verify-mobile-layout.mjs';
 
 function httpGetRaw(urlString) {
   return new Promise((resolve, reject) => {
@@ -301,6 +302,18 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
 
   const { webUrl, verifyDir, evidenceDir, seed } = cfg;
 
+  const layoutHelpers = {
+    capturePng,
+    collectDiagnostics,
+    hasZeroErrors,
+    recordCheck,
+    waitForPageSettled,
+  };
+
+  // --- Mobile 390x844, signed out ---
+  await setViewport(page, { width: 390, height: 844, mobile: true });
+  await runMobileLoginChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
+
   // --- Desktop 1440x900 ---
   await setViewport(page, { width: 1440, height: 900, mobile: false });
 
@@ -308,6 +321,8 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   await page.events();
   await page.goto(`${webUrl}/library`);
   await page.waitForSelector('[data-testid="login-page"]', { state: 'visible', timeout: 10_000 });
+  // Start from default preferences, whatever an earlier run or a person left in this profile
+  await page.evaluate(() => window.localStorage.clear());
   await waitForPageSettled(page, { requireImages: false });
 
   await page.fill('#admin-password', 'wrong-password-for-test');
@@ -361,7 +376,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     'private-desktop-1440-library-default',
     libDefaultInspect.pathname === '/library' &&
       libDefaultInspect.sidebarWidth === 232 &&
-      libDefaultInspect.sidebarBg === 'rgb(245, 245, 247)' &&
+      libDefaultInspect.sidebarBg === 'rgb(242, 247, 252)' &&
       libDefaultInspect.topbarHeight === 64 &&
       libDefaultInspect.topbarBg === 'rgb(255, 255, 255)' &&
       libDefaultInspect.hasPublicBadge &&
@@ -374,6 +389,28 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   );
   screenshots.push(
     await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-default.png')),
+  );
+
+  // 1b. The size slider makes pictures bigger, and a reload keeps the choice
+  const readTileHeight = () =>
+    page.evaluate(() =>
+      Math.round(
+        document.querySelector('[data-testid="library-masonry"] [data-masonry-item]').offsetHeight,
+      ),
+    );
+  const heightBefore = await readTileHeight();
+  await page.focus('[data-testid="library-density"]');
+  await page.press('[data-testid="library-density"]', 'End');
+  await page.waitForTimeout(320);
+  const heightLarge = await readTileHeight();
+  await page.goto(`${webUrl}/library`);
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
+  const heightReloaded = await readTileHeight();
+  recordCheck(
+    checks,
+    'private-desktop-1440-picture-size-slider',
+    heightLarge > heightBefore && heightReloaded === heightLarge,
+    { heightBefore, heightLarge, heightReloaded },
   );
 
   // 2. Hover state reveals top-right secondary action button
@@ -598,7 +635,8 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   recordCheck(
     checks,
     'private-desktop-1440-filter-menu-esc-close-zero-scroll',
-    escMenuState.activeTestId === 'library-filter-trigger' &&
+    filterScrollBefore > 0 &&
+      escMenuState.activeTestId === 'library-filter-trigger' &&
       escMenuState.scrollY === filterScrollBefore,
     { filterScrollBefore, ...escMenuState },
   );
@@ -609,7 +647,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     state: 'visible',
     timeout: 3_000,
   });
-  await page.mouse.click(260, 80, { label: 'click blank area outside filter menu' });
+  await page.mouse.click(120, 640, { label: 'click blank area outside filter menu' });
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="library-filter-menu"]'),
     {},
@@ -637,24 +675,26 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   await writeFile(testPngPath, buildTestPngBuffer(320, 240, 0xee, 0xf2, 0xfa));
   await writeFile(testHeicPath, Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]));
 
+  // The button hands over to the system file picker straight away: no dialog in between
   await page.events();
-  await page.click('[data-testid="sidebar-upload-btn"]', { label: 'open upload modal from sidebar' });
-  await page.waitForSelector('[data-testid="upload-modal-panel"]', {
-    state: 'visible',
-    timeout: 5_000,
-  });
-  await page.waitForTimeout(260);
+  const chooserPromise = page.waitForFileChooser({ timeout: 5_000 });
+  await page.click('[data-testid="library-upload-btn"]', { label: 'open the system file picker' });
+  const chooser = await chooserPromise;
+  recordCheck(checks, 'private-desktop-1440-upload-opens-file-picker', Boolean(chooser), {});
 
-  const modalBg = await page.evaluate(() => {
-    const panel = document.querySelector('[data-testid="upload-modal-panel"]');
-    return panel ? getComputedStyle(panel).backgroundColor : '';
+  // Upload 1: brand-new PNG. Colour must rise over the blue-and-white picture while it goes up.
+  await page.evaluate(() => {
+    window.__SHIZUKU_LEVELS__ = new Set();
+    const tick = () => {
+      const item = document.querySelector('[data-testid="upload-queue-item"]');
+      if (item) {
+        window.__SHIZUKU_LEVELS__.add(getComputedStyle(item).getPropertyValue('--level').trim());
+      }
+      window.__SHIZUKU_LEVEL_RAF__ = requestAnimationFrame(tick);
+    };
+    tick();
   });
-  recordCheck(checks, 'private-desktop-1440-upload-modal-solid', modalBg === 'rgb(255, 255, 255)', {
-    modalBg,
-  });
-
-  // Upload 1: brand-new PNG
-  await setFileInput(page, '[data-testid="upload-file-input"]', [testPngPath]);
+  await chooser.setFiles(testPngPath);
   await page.waitForFunction(
     () =>
       document.querySelector('[data-testid="upload-queue-item"]')?.getAttribute('data-upload-status') ===
@@ -667,6 +707,17 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
       document.querySelectorAll('[data-testid^="library-card-"]').length === expectedCount,
     { expectedCount: countBeforeUpload + 1 },
     { timeout: 10_000 },
+  );
+
+  const waterLevels = await page.evaluate(() => {
+    cancelAnimationFrame(window.__SHIZUKU_LEVEL_RAF__);
+    return [...window.__SHIZUKU_LEVELS__];
+  });
+  recordCheck(
+    checks,
+    'private-desktop-1440-upload-colour-rises',
+    waterLevels.length >= 2 && waterLevels.at(-1) === '100%',
+    { waterLevels },
   );
 
   // Upload 2: exact same PNG -> deduplicated (count stays constant)
@@ -717,7 +768,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     { countBeforeUpload, ...uploadSummary, ...uploadDiag },
   );
   screenshots.push(
-    await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-upload-modal.png')),
+    await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-upload-tray.png')),
   );
 
   const uploadedMediaId = await page.evaluate(
@@ -731,9 +782,27 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     { prevIds: idsBeforeUpload },
   );
 
+  // A finished batch can be picked up in one click, so it can be filed, tagged or published together
+  await page.click('[data-testid="upload-select-batch"]', { label: 'select the uploaded batch' });
+  await page.waitForSelector('[data-testid="batch-selection-bar"]', {
+    state: 'visible',
+    timeout: 3_000,
+  });
+  const batchSelected = await page.evaluate(
+    ({ id }) =>
+      document.querySelector(`[data-testid="library-card-${id}"]`)?.getAttribute('data-selected'),
+    { id: uploadedMediaId },
+  );
+  recordCheck(checks, 'private-desktop-1440-upload-select-batch', batchSelected === 'true', {
+    uploadedMediaId,
+    batchSelected,
+  });
   await page.press('body', 'Escape');
+  await page.click('[data-testid="upload-tray-clear"]', { label: 'put the upload tray away' });
   await page.waitForFunction(
-    () => !document.querySelector('[data-testid="upload-modal"]'),
+    () =>
+      !document.querySelector('[data-testid="upload-tray"]') &&
+      !document.querySelector('[data-testid="batch-selection-bar"]'),
     {},
     { timeout: 3_000 },
   );
@@ -745,23 +814,22 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="library-masonry"]' });
 
   const mobileLibInspect = await page.evaluate(() => {
-    const bottomPill = document.querySelector('[data-testid="library-mobile-bottom-pill"]');
-    const pillLinks = bottomPill ? Array.from(bottomPill.querySelectorAll('a')) : [];
-    const maxLinkHeight = pillLinks.reduce(
-      (max, el) => Math.max(max, Math.round(el.getBoundingClientRect().height)),
-      0,
-    );
+    const sizeOf = (testId) => {
+      const rect = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+      return rect ? Math.round(Math.min(rect.width, rect.height)) : 0;
+    };
+    const firstRow = Array.from(
+      document.querySelectorAll('[data-testid="library-masonry"] [data-masonry-item]'),
+    ).map((el) => Math.round(el.getBoundingClientRect().top));
     return {
       sidebarVisible:
         getComputedStyle(document.querySelector('[data-testid="library-sidebar"]')).display !==
         'none',
-      hasBottomPill: Boolean(bottomPill),
-      maxLinkHeight,
-      masonryColumns: Number(
-        document
-          .querySelector('[data-testid="library-masonry"]')
-          ?.getAttribute('data-masonry-columns') ?? 0,
-      ),
+      // Everything the old bottom bar offered is one thumb-sized tap away in the top bar
+      drawerTarget: sizeOf('library-drawer-trigger'),
+      uploadTarget: sizeOf('library-upload-btn'),
+      filterTarget: sizeOf('library-filter-trigger'),
+      picturesInFirstRow: firstRow.filter((top) => top === firstRow[0]).length,
     };
   });
   const mobileLibDiag = await collectDiagnostics(page);
@@ -769,10 +837,11 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     checks,
     'private-mobile-390-library-default',
     !mobileLibInspect.sidebarVisible &&
-      mobileLibInspect.hasBottomPill &&
-      mobileLibInspect.maxLinkHeight > 0 &&
-      mobileLibInspect.maxLinkHeight <= 36 &&
-      mobileLibInspect.masonryColumns === 2 &&
+      mobileLibInspect.drawerTarget >= 44 &&
+      mobileLibInspect.uploadTarget >= 44 &&
+      mobileLibInspect.filterTarget >= 44 &&
+      mobileLibInspect.picturesInFirstRow >= 1 &&
+      mobileLibInspect.picturesInFirstRow <= 4 &&
       mobileLibDiag.scrollWidth <= mobileLibDiag.innerWidth &&
       mobileLibDiag.brokenImages.length === 0 &&
       hasZeroErrors(mobileLibDiag),
@@ -802,6 +871,8 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   recordCheck(checks, 'private-mobile-390-drawer-solid-and-esc', drawerBg === 'rgb(255, 255, 255)', {
     drawerBg,
   });
+
+  await runMobileCollectionChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
 
   // 7. T12 Full Admin Lifecycle (lightbox admin edit + R2 sync/revoke, batch ops, collection mgmt, trash, API tokens)
   await runAdminLifecycleChecks({

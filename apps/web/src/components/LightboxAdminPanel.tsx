@@ -3,20 +3,13 @@ import type {
   AdminMediaDTO,
   AdminMediaDetailResponse,
 } from '@shizuku/shared';
-import {
-  Check,
-  Download,
-  FileText,
-  Plus,
-  RotateCcw,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Download, Lock, RotateCcw, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { isMediaEffectivelyPublic, parseTagInput } from '../lib/admin-helpers';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Drop } from './Drop';
 import { Icon } from './Icon';
 
 export interface LightboxAdminPanelProps {
@@ -26,12 +19,6 @@ export interface LightboxAdminPanelProps {
   readonly onMediaUpdated: (detail: AdminMediaDetailResponse) => void;
   readonly onMediaRemoved: (mediaId: string, permanent: boolean) => void;
 }
-
-const INPUT_CLASS =
-  'h-10 w-full rounded-[8px] bg-[#FFFFFF] px-3 text-[14px] text-[#181818] ring-1 ring-[rgba(24,24,24,0.12)] ring-inset placeholder:text-[#6A6A6A] transition-shadow focus:ring-2 focus:ring-[#1D4ED8] focus:outline-none';
-
-const TEXTAREA_CLASS =
-  'min-h-[96px] w-full resize-none rounded-[8px] bg-[#FFFFFF] px-3 py-2 text-[14px] leading-6 text-[#181818] ring-1 ring-[rgba(24,24,24,0.12)] ring-inset [field-sizing:content] placeholder:text-[#6A6A6A] transition-shadow focus:ring-2 focus:ring-[#1D4ED8] focus:outline-none';
 
 function ocrStatusLabel(status: AdminMediaDTO['ocrStatus']): string {
   switch (status) {
@@ -90,12 +77,16 @@ export function LightboxAdminPanel({
     setOcrDraft(media.ocrText ?? '');
     setOcrEditing(false);
     setPanelError(null);
-    setMetaSaved(false);
-    setOcrSaved(false);
     setPurgeConfirmOpen(false);
     setPurgeError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [media.id, media.updatedAt, colSignature]);
+
+  // Saving bumps `updatedAt`, so "saved" notes may only clear when another picture is shown.
+  useEffect(() => {
+    setMetaSaved(false);
+    setOcrSaved(false);
+  }, [media.id]);
 
   useEffect(() => {
     return () => {
@@ -268,27 +259,29 @@ export function LightboxAdminPanel({
     }
   };
 
+  const dirty =
+    title !== (media.title ?? '') ||
+    sourceUrl !== (media.sourceUrl ?? '') ||
+    note !== (media.note ?? '') ||
+    tagDraft.trim().length > 0 ||
+    tags.join('\n') !== media.tags.join('\n') ||
+    [...selectedColIds].sort().join() !== mediaCollections.map((c) => c.id).sort().join();
+
   return (
-    <div
-      data-testid="lightbox-admin-panel"
-      className="space-y-6 border-t border-[rgba(24,24,24,0.08)] pt-6"
-    >
-      {/* Visibility toggle or trashed state controls */}
+    <div data-testid="lightbox-admin-panel">
       {isTrashed ? (
-        <div className="space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#F5F5F7] px-3 py-1 text-[14px] font-medium text-[#6A6A6A]">
-            <span>已在回收站</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+        <div className="sz-show-row">
+          <span>已在回收站</span>
+          <span>
             <button
               type="button"
               onClick={handleRestore}
               disabled={trashBusy}
               data-testid="admin-restore-btn"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-3 text-[14px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#1E40AF] disabled:opacity-60"
+              className="sz-btn"
             >
               <Icon icon={RotateCcw} />
-              <span>恢复图片</span>
+              放回
             </button>
             <button
               type="button"
@@ -298,25 +291,20 @@ export function LightboxAdminPanel({
               }}
               disabled={trashBusy}
               data-testid="admin-purge-btn"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-[8px] bg-[#F5F5F7] px-3 text-[14px] font-medium text-[#DC2626] transition-colors hover:bg-[rgba(220,38,38,0.1)] disabled:opacity-60"
+              data-tone="danger"
+              className="sz-btn"
             >
-              <Icon icon={Trash2} />
-              <span>彻底删除</span>
+              彻底删除
             </button>
-          </div>
+          </span>
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-[14px] font-medium text-[#181818]">公开展出</div>
-            <p className="mt-1 text-[12px] text-[#6A6A6A]">
-              {isDirectPublic
-                ? '已同步至公开图墙展示'
-                : isEffectivePublic
-                  ? '通过所属公开合集对外可见'
-                  : '仅在私人图库可见'}
-            </p>
-          </div>
+        <div className="sz-show-row">
+          <span>
+            <Drop size={9} />
+            公开展出
+            {!isDirectPublic && isEffectivePublic && <small>已随公开合集展出</small>}
+          </span>
           <button
             type="button"
             role="switch"
@@ -325,231 +313,178 @@ export function LightboxAdminPanel({
             disabled={visibilityBusy}
             onClick={handleToggleVisibility}
             data-testid="admin-visibility-toggle"
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 disabled:opacity-60 ${
-              isDirectPublic ? 'bg-[#1D4ED8]' : 'bg-[rgba(24,24,24,0.16)]'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-[#FFFFFF] shadow-[0_1px_3px_rgba(24,24,24,0.18)] transition-transform duration-150 ${
-                isDirectPublic ? 'translate-x-[22px]' : 'translate-x-[2px]'
-              }`}
-            />
-          </button>
+            className="sz-switch"
+          />
         </div>
       )}
 
       {panelError && (
-        <p role="alert" data-testid="admin-panel-error" className="text-[14px] text-[#DC2626]">
+        <p role="alert" data-testid="admin-panel-error" className="mt-3 text-[13px] text-danger">
           {panelError}
         </p>
       )}
 
-      {/* Editable metadata form */}
-      <form onSubmit={handleSaveMeta} className="space-y-6">
-        <div className="space-y-2">
-          <label htmlFor="admin-media-title" className="block text-[14px] font-medium text-[#6A6A6A]">
-            标题
-          </label>
+      <form onSubmit={handleSaveMeta} className="mt-5">
+        <div className="sz-field">
+          <label htmlFor="admin-media-title">标题</label>
           <input
             id="admin-media-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="为图片添加标题"
+            placeholder="无题"
             data-testid="admin-title-input"
-            className={INPUT_CLASS}
           />
         </div>
-
-        <div className="space-y-2">
-          <label htmlFor="admin-media-source" className="block text-[14px] font-medium text-[#6A6A6A]">
-            来源链接
-          </label>
+        <div className="sz-field">
+          <label htmlFor="admin-media-source">来源</label>
           <input
             id="admin-media-source"
             type="url"
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
-            placeholder="https://..."
+            placeholder="https://"
             data-testid="admin-source-url-input"
-            className={INPUT_CLASS}
           />
         </div>
-
-        <div className="space-y-2">
-          <label htmlFor="admin-media-tag" className="block text-[14px] font-medium text-[#6A6A6A]">
-            标签
-          </label>
-          {tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] py-1 pr-2 pl-3 text-[14px] text-[#181818]"
+        <div className="sz-field">
+          <label htmlFor="admin-media-tag">标签</label>
+          <div>
+            {tags.length > 0 && (
+              <div className="sz-chips">
+                {tags.map((tag) => (
+                  <span key={tag}>
+                    {tag}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      aria-label={`移除标签 ${tag}`}
+                      data-testid={`admin-tag-remove-${tag}`}
+                    >
+                      <X size={12} strokeWidth={2} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex">
+              <input
+                id="admin-media-tag"
+                type="text"
+                value={tagDraft}
+                onChange={(e) => setTagDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddTag();
+                  }
+                }}
+                placeholder="加标签"
+                data-testid="admin-tag-input"
+              />
+              {tagDraft.trim() && (
+                <button
+                  type="button"
+                  onClick={handleAddTag}
+                  data-testid="admin-tag-add-btn"
+                  className="shrink-0 pl-2 font-medium text-accent"
                 >
-                  <span>#{tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTag(tag)}
-                    aria-label={`移除标签 ${tag}`}
-                    data-testid={`admin-tag-remove-${tag}`}
-                    className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[#6A6A6A] hover:bg-[rgba(24,24,24,0.08)] hover:text-[#181818]"
-                  >
-                    <Icon icon={X} />
-                  </button>
-                </span>
+                  添加
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        {allCollections.length > 0 && (
+          <div className="sz-field">
+            <span>合集</span>
+            <div className="sz-chips">
+              {allCollections.map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  aria-pressed={selectedColIds.includes(col.id)}
+                  onClick={() => handleToggleCollection(col.id)}
+                  data-testid={`admin-collection-toggle-${col.id}`}
+                >
+                  {col.name}
+                </button>
               ))}
             </div>
-          )}
-          <div className="flex gap-2">
-            <input
-              id="admin-media-tag"
-              type="text"
-              value={tagDraft}
-              onChange={(e) => setTagDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddTag();
-                }
-              }}
-              placeholder="输入标签，回车添加"
-              data-testid="admin-tag-input"
-              className={INPUT_CLASS}
-            />
-            <button
-              type="button"
-              onClick={handleAddTag}
-              data-testid="admin-tag-add-btn"
-              aria-label="添加标签"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#F5F5F7] text-[#181818] hover:bg-[rgba(24,24,24,0.09)]"
-            >
-              <Icon icon={Plus} />
-            </button>
-          </div>
-        </div>
-
-        {allCollections.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-[14px] font-medium text-[#6A6A6A]">所属合集</div>
-            <div className="flex flex-wrap gap-2">
-              {allCollections.map((col) => {
-                const selected = selectedColIds.includes(col.id);
-                return (
-                  <button
-                    key={col.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => handleToggleCollection(col.id)}
-                    data-testid={`admin-collection-toggle-${col.id}`}
-                    className={`rounded-full px-3 py-1 text-[14px] transition-colors ${
-                      selected
-                        ? 'bg-[rgba(29,78,216,0.12)] font-medium text-[#1D4ED8]'
-                        : 'bg-[#F5F5F7] text-[#6A6A6A] hover:text-[#181818]'
-                    }`}
-                  >
-                    {col.name}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
 
-        <div className="space-y-2">
-          <label htmlFor="admin-media-note" className="block text-[14px] font-medium text-[#6A6A6A]">
-            私密备注（仅图库可见）
-          </label>
+        <section className="sz-private">
+          <p>
+            <Icon icon={Lock} />
+            只有你能看到
+          </p>
+          <h2>
+            <label htmlFor="admin-media-note">备注</label>
+          </h2>
           <textarea
             id="admin-media-note"
-            rows={3}
+            rows={1}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="记录来源背景、灵感或私密笔记…"
+            placeholder="写一句"
             data-testid="admin-note-input"
-            className={TEXTAREA_CLASS}
           />
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="submit"
-            disabled={metaBusy}
-            data-testid="admin-save-meta-btn"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium text-[#FFFFFF] transition-colors hover:bg-[#1E40AF] disabled:opacity-60"
-          >
-            {metaSaved && <Icon icon={Check} />}
-            <span>{metaBusy ? '保存中…' : metaSaved ? '已保存' : '保存信息'}</span>
-          </button>
-        </div>
-      </form>
-
-      {/* OCR readonly view + expandable proofreading editor */}
-      <div className="space-y-2 border-t border-[rgba(24,24,24,0.08)] pt-6">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[14px] font-medium text-[#6A6A6A]">
-            <Icon icon={FileText} />
-            <span>OCR 文字</span>
-            <span className="font-normal">· {ocrStatusLabel(media.ocrStatus)}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setOcrDraft(media.ocrText ?? '');
-              setOcrEditing((prev) => !prev);
-            }}
-            data-testid="admin-ocr-edit-toggle"
-            className="text-[14px] font-medium text-[#1D4ED8] hover:text-[#1E40AF]"
-          >
-            {ocrEditing ? '取消' : '校对文字'}
-          </button>
-        </div>
-
-        {ocrEditing ? (
-          <div className="space-y-2">
-            <textarea
-              rows={4}
-              value={ocrDraft}
-              onChange={(e) => setOcrDraft(e.target.value)}
-              placeholder="输入或修正图片中的文字内容…"
-              data-testid="admin-ocr-textarea"
-              className={TEXTAREA_CLASS}
-            />
+          <h2>
+            图内文字{media.ocrStatus !== 'done' && `，${ocrStatusLabel(media.ocrStatus)}`}
             <button
               type="button"
-              onClick={handleSaveOcr}
-              disabled={ocrBusy}
-              data-testid="admin-ocr-save-btn"
-              className="inline-flex h-9 items-center justify-center rounded-[8px] bg-[#1D4ED8] px-3 text-[14px] font-medium text-[#FFFFFF] hover:bg-[#1E40AF] disabled:opacity-60"
+              onClick={() => {
+                setOcrDraft(media.ocrText ?? '');
+                setOcrEditing((prev) => !prev);
+              }}
+              data-testid="admin-ocr-edit-toggle"
             >
-              {ocrBusy ? '保存中…' : '保存 OCR'}
+              {ocrEditing ? '取消' : ocrSaved ? '已保存' : '校对'}
+            </button>
+          </h2>
+          {ocrEditing ? (
+            <>
+              <textarea
+                rows={2}
+                value={ocrDraft}
+                onChange={(e) => setOcrDraft(e.target.value)}
+                aria-label="图内文字"
+                data-testid="admin-ocr-textarea"
+              />
+              <button
+                type="button"
+                onClick={handleSaveOcr}
+                disabled={ocrBusy}
+                data-testid="admin-ocr-save-btn"
+                className="sz-btn mt-2"
+              >
+                {ocrBusy ? '保存中…' : '保存文字'}
+              </button>
+            </>
+          ) : (
+            <p data-testid="admin-ocr-readonly" className="sz-ocr">
+              {media.ocrText || '没有识别到文字'}
+            </p>
+          )}
+        </section>
+
+        {(dirty || metaBusy || metaSaved) && (
+          <div className="sz-save">
+            <button
+              type="submit"
+              disabled={metaBusy || (metaSaved && !dirty)}
+              data-testid="admin-save-meta-btn"
+              data-tone="primary"
+              className="sz-btn"
+            >
+              {metaBusy ? '保存中…' : metaSaved && !dirty ? '已保存' : '保存'}
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setOcrDraft(media.ocrText ?? '');
-              setOcrEditing(true);
-            }}
-            data-testid="admin-ocr-readonly"
-            className="block w-full rounded-[12px] bg-[#F5F5F7] p-3 text-left text-[14px] leading-relaxed text-[#181818] transition-colors hover:bg-[rgba(24,24,24,0.07)]"
-          >
-            {media.ocrText ? (
-              <span className="whitespace-pre-wrap break-words">{media.ocrText}</span>
-            ) : (
-              <span className="text-[#6A6A6A]">暂无识别文字，点击可手动补充校对</span>
-            )}
-          </button>
         )}
+      </form>
 
-        {ocrSaved && (
-          <p className="text-[12px] text-[#15803D]">OCR 文本已更新并同步搜索索引</p>
-        )}
-      </div>
-
-      {/* Private original download + Trash action */}
-      <div className="space-y-2 border-t border-[rgba(24,24,24,0.08)] pt-6">
+      <div className="mt-4 flex gap-2">
         {media.originalUrl && (
           <a
             href={media.originalUrl}
@@ -557,23 +492,23 @@ export function LightboxAdminPanel({
             target="_blank"
             rel="noopener noreferrer"
             data-testid="admin-download-original"
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#F5F5F7] px-4 text-[14px] font-medium text-[#181818] transition-colors hover:bg-[rgba(24,24,24,0.09)]"
+            className="sz-btn flex-1"
           >
             <Icon icon={Download} />
-            <span>下载无损原图</span>
+            下载原图
           </a>
         )}
-
         {!isTrashed && (
           <button
             type="button"
             onClick={handleTrash}
             disabled={trashBusy}
             data-testid="admin-trash-btn"
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-[14px] font-medium text-[#DC2626] transition-colors hover:bg-[rgba(220,38,38,0.08)] disabled:opacity-60"
+            data-tone="danger"
+            className="sz-btn"
           >
             <Icon icon={Trash2} />
-            <span>{trashBusy ? '移入中…' : '移入回收站'}</span>
+            {trashBusy ? '移入中…' : '删除'}
           </button>
         )}
       </div>
@@ -581,7 +516,7 @@ export function LightboxAdminPanel({
       <ConfirmDialog
         open={purgeConfirmOpen}
         title="彻底删除这张图片？"
-        description="彻底删除后将同步清理云端原图与缩略图文件，此操作无法恢复。"
+        description="云端的原图和缩略图会一起删除，无法恢复。"
         confirmLabel="彻底删除"
         tone="danger"
         busy={purgeBusy}

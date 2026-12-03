@@ -1,5 +1,5 @@
 import type { AdminCollectionDTO, ApiTokenSummary } from '@shizuku/shared';
-import { Check, Copy, KeyRound, LogOut, Plus, ShieldOff, X } from 'lucide-react';
+import { Check, Copy, LogOut, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -119,12 +119,12 @@ export function LibrarySettingsPage() {
   }, [gate.status, navigate, tokensReloadTick]);
 
   if (gate.status === 'checking') {
-    return <div className="min-h-screen w-full bg-[#FFFFFF]" />;
+    return <div className="min-h-screen" />;
   }
 
   if (gate.status === 'error') {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFFFFF]">
+      <div className="flex min-h-screen items-center justify-center">
         <ErrorState
           message={gate.errorMessage ?? '无法校验登录状态，请稍后重试'}
           onRetry={gate.retry}
@@ -132,18 +132,6 @@ export function LibrarySettingsPage() {
       </div>
     );
   }
-
-  const toggleScope = (scope: CreatableScope) => {
-    setSelectedScopes((prev) => {
-      if (prev.includes(scope)) {
-        if (prev.length === 1) {
-          return prev;
-        }
-        return prev.filter((item) => item !== scope);
-      }
-      return [...prev, scope];
-    });
-  };
 
   const handleCreateToken = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -225,15 +213,18 @@ export function LibrarySettingsPage() {
     }
   };
 
+  const scopeText = (scopes: readonly string[]) =>
+    !scopes.includes('write') ? '只读' : scopes.includes('read') ? '读写' : '只写';
+  const writable = selectedScopes.includes('write');
+
   return (
     <div data-testid="library-settings-page">
       <LibraryShell
         collections={collections}
         activeNav="settings"
-        headerTitle="设置与 API Token"
         onOpenCreateCollection={() => setCreateColOpen(true)}
       >
-        <div className="max-w-[720px] space-y-10">
+        <div className="sz-settings">
           {collectionsError && (
             <ErrorState
               compact
@@ -242,224 +233,141 @@ export function LibrarySettingsPage() {
             />
           )}
 
-          {/* Create API Token form */}
-          <section className="space-y-4">
-            <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
-              新建 API Token
-            </h2>
+          <h1>API Token</h1>
 
-            <form
-              onSubmit={handleCreateToken}
-              data-testid="create-token-form"
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
-            >
-              <div className="min-w-0 flex-1 space-y-2">
-                <label
-                  htmlFor="api-token-name"
-                  className="block text-[14px] font-medium text-[#6A6A6A]"
-                >
-                  Token 名称
-                </label>
-                <input
-                  id="api-token-name"
-                  type="text"
-                  value={tokenName}
-                  onChange={(e) => setTokenName(e.target.value)}
-                  placeholder="例如：Raycast 只读检索"
-                  maxLength={80}
-                  required
-                  data-testid="token-name-input"
-                  className="h-10 w-full rounded-[8px] bg-[#F5F5F7] px-3 text-[14px] text-[#181818] placeholder:text-[#6A6A6A] focus:bg-[#FFFFFF] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <div className="text-[14px] font-medium text-[#6A6A6A]">权限作用域</div>
-                <div className="flex items-center gap-2">
-                  {(['read', 'write'] as const).map((scope) => {
-                    const active = selectedScopes.includes(scope);
-                    return (
-                      <button
-                        key={scope}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => toggleScope(scope)}
-                        data-testid={`token-scope-${scope}`}
-                        className={`inline-flex h-10 items-center rounded-[8px] px-3 text-[14px] font-medium whitespace-nowrap transition-colors ${
-                          active
-                            ? 'bg-[rgba(29,78,216,0.12)] text-[#1D4ED8]'
-                            : 'bg-[#F5F5F7] text-[#6A6A6A] hover:text-[#181818]'
-                        }`}
-                      >
-                        {scope === 'read' ? 'read · 读取' : 'write · 写入'}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
+          {createdBanner && (
+            <div role="status" data-testid="created-token-banner" className="sz-fresh">
+              <code data-testid="created-token-plain">{createdBanner.plainToken}</code>
+              <p>
+                「{createdBanner.name}」只显示这一次
+                {copyTokenError && <span role="alert">，{copyTokenError}</span>}
+              </p>
               <button
-                type="submit"
-                disabled={creatingToken || tokenName.trim().length === 0}
-                data-testid="create-token-submit"
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium whitespace-nowrap text-[#FFFFFF] hover:bg-[#1E40AF] disabled:opacity-60"
+                type="button"
+                onClick={() => void handleCopyPlainToken()}
+                data-testid="created-token-copy"
+                data-tone="primary"
+                className="sz-btn"
               >
-                <Icon icon={Plus} />
-                <span>{creatingToken ? '创建中…' : '创建 Token'}</span>
+                <Icon icon={copiedPlainToken ? Check : Copy} />
+                {copiedPlainToken ? '已复制' : '复制'}
               </button>
-            </form>
-
-            {createTokenError && (
-              <p role="alert" data-testid="create-token-error" className="text-[14px] text-[#DC2626]">
-                {createTokenError}
-              </p>
-            )}
-
-            {/* One-time plaintext reveal banner (never persisted) */}
-            {createdBanner && (
-              <div
-                role="status"
-                data-testid="created-token-banner"
-                className="space-y-4 rounded-[16px] bg-[#F6F8FD] p-6 ring-1 ring-[rgba(29,78,216,0.12)]"
+              <button
+                type="button"
+                onClick={() => setCreatedBanner(null)}
+                aria-label="收起"
+                data-testid="created-token-dismiss"
+                className="sz-icon-btn"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-[14px] font-semibold text-[#181818]">
-                      <Icon icon={KeyRound} className="text-[#1D4ED8]" />
-                      <span>已创建「{createdBanner.name}」</span>
-                    </div>
-                    <p className="text-[14px] text-[#6A6A6A]">
-                      请立即复制并妥善保存此明文 Token，关闭或刷新页面后将不再显示。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCreatedBanner(null)}
-                    aria-label="收起明文提示"
-                    data-testid="created-token-dismiss"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#6A6A6A] hover:bg-[#F5F5F7] hover:text-[#181818]"
+                <Icon icon={X} />
+              </button>
+            </div>
+          )}
+
+          {tokensError ? (
+            <ErrorState
+              compact
+              message={tokensError}
+              onRetry={() => setTokensReloadTick((prev) => prev + 1)}
+            />
+          ) : tokens.length > 0 ? (
+            <ul data-testid="token-list">
+              {tokens.map((token) => {
+                const revoked = token.revokedAt !== null;
+                return (
+                  <li
+                    key={token.id}
+                    data-testid={`token-row-${token.id}`}
+                    data-token-status={revoked ? 'revoked' : 'active'}
                   >
-                    <Icon icon={X} />
-                  </button>
-                </div>
+                    <b>{token.name}</b>
+                    <code>{token.tokenPrefix}…</code>
+                    <span>{revoked ? '已吊销' : scopeText(token.scopes)}</span>
+                    <time className="tabular-nums">
+                      {formatTimestampLabel(token.lastUsedAt, '还没用过')}
+                    </time>
+                    {revoked ? (
+                      <span />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRevokeError(null);
+                          setRevokeTarget(token);
+                        }}
+                        data-testid={`revoke-token-btn-${token.id}`}
+                        data-tone="danger"
+                        className="sz-btn"
+                      >
+                        吊销
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : !tokensLoading ? (
+            <p>还没有 Token。手机收图和整理助手都靠它登录。</p>
+          ) : null}
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <code
-                    data-testid="created-token-plain"
-                    className="block min-w-0 flex-1 select-all break-all rounded-[8px] bg-[#FFFFFF] px-4 py-2 font-mono text-[14px] leading-6 text-[#181818] ring-1 ring-[rgba(24,24,24,0.08)]"
-                  >
-                    {createdBanner.plainToken}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPlainToken()}
-                    data-testid="created-token-copy"
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[8px] bg-[#1D4ED8] px-4 text-[14px] font-medium whitespace-nowrap text-[#FFFFFF] transition duration-150 hover:bg-[#1E40AF] active:scale-[0.98]"
-                  >
-                    <Icon icon={copiedPlainToken ? Check : Copy} />
-                    <span>{copiedPlainToken ? '已复制' : '复制明文'}</span>
-                  </button>
-                </div>
+          <form onSubmit={handleCreateToken} data-testid="create-token-form">
+            <input
+              type="text"
+              value={tokenName}
+              onChange={(e) => setTokenName(e.target.value)}
+              placeholder="新 Token 的名称"
+              aria-label="Token 名称"
+              maxLength={80}
+              required
+              data-testid="token-name-input"
+            />
+            <div role="group" aria-label="权限" className="sz-segments">
+              <button
+                type="button"
+                aria-pressed={!writable}
+                onClick={() => setSelectedScopes(['read'])}
+                data-testid="token-scope-read"
+              >
+                只读
+              </button>
+              <button
+                type="button"
+                aria-pressed={writable}
+                onClick={() => setSelectedScopes(['read', 'write'])}
+                data-testid="token-scope-write"
+              >
+                读写
+              </button>
+            </div>
+            <button
+              type="submit"
+              disabled={creatingToken || tokenName.trim().length === 0}
+              data-testid="create-token-submit"
+              className="sz-btn"
+            >
+              <Icon icon={Plus} />
+              {creatingToken ? '创建中…' : '新建'}
+            </button>
+          </form>
+          {createTokenError && (
+            <p role="alert" data-testid="create-token-error">
+              {createTokenError}
+            </p>
+          )}
 
-                {copyTokenError && (
-                  <p role="alert" className="text-[14px] text-[#DC2626]">
-                    {copyTokenError}
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* Existing API Tokens list */}
-          <section className="space-y-4 border-t border-[rgba(24,24,24,0.08)] pt-8">
-            <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-[#181818]">
-              已有 API Token
-            </h2>
-
-            {tokensError ? (
-              <ErrorState
-                compact
-                message={tokensError}
-                onRetry={() => setTokensReloadTick((prev) => prev + 1)}
-              />
-            ) : tokens.length > 0 ? (
-              <ul data-testid="token-list" className="divide-y divide-[rgba(24,24,24,0.08)]">
-                {tokens.map((token) => {
-                  const revoked = token.revokedAt !== null;
-                  return (
-                    <li
-                      key={token.id}
-                      data-testid={`token-row-${token.id}`}
-                      data-token-status={revoked ? 'revoked' : 'active'}
-                      className="flex flex-col gap-3 py-4 text-[14px] sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-[#181818]">{token.name}</span>
-                          <span
-                            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-medium ${
-                              revoked
-                                ? 'bg-[#F5F5F7] text-[#6A6A6A]'
-                                : 'bg-[rgba(29,78,216,0.08)] text-[#1D4ED8]'
-                            }`}
-                          >
-                            {!revoked && <span className="h-2 w-2 rounded-full bg-[#1D4ED8]" />}
-                            <span>{revoked ? '已吊销' : '生效中'}</span>
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[#6A6A6A]">
-                          <span className="font-mono text-[#181818]">{token.tokenPrefix}…</span>
-                          <span>作用域：{token.scopes.join(', ')}</span>
-                          <span className="tabular-nums">
-                            创建于 {formatTimestampLabel(token.createdAt, '未知')}
-                          </span>
-                          <span className="tabular-nums">
-                            最近使用：{formatTimestampLabel(token.lastUsedAt, '未使用')}
-                          </span>
-                        </div>
-                      </div>
-
-                      {!revoked && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRevokeError(null);
-                            setRevokeTarget(token);
-                          }}
-                          data-testid={`revoke-token-btn-${token.id}`}
-                          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 self-start rounded-[8px] px-3 text-[14px] font-medium whitespace-nowrap text-[#DC2626] hover:bg-[rgba(220,38,38,0.08)] sm:self-center"
-                        >
-                          <Icon icon={ShieldOff} />
-                          <span>吊销</span>
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : !tokensLoading ? (
-              <p className="text-[14px] text-[#6A6A6A]">暂无 API Token</p>
-            ) : null}
-          </section>
-
-          {/* Account session logout */}
-          <section className="space-y-3 border-t border-[rgba(24,24,24,0.08)] pt-8">
-            {logoutError && (
-              <p role="alert" className="text-[14px] text-[#DC2626]">
-                {logoutError}
-              </p>
-            )}
+          <h1>会话</h1>
+          <div className="sz-session">
+            {logoutError ? <p role="alert">{logoutError}</p> : <span>这台浏览器已登录</span>}
             <button
               type="button"
               onClick={handleLogout}
               data-testid="settings-logout-btn"
-              className="inline-flex h-10 items-center gap-2 rounded-[8px] px-4 text-[14px] font-medium text-[#DC2626] hover:bg-[rgba(220,38,38,0.08)]"
+              className="sz-btn"
             >
               <Icon icon={LogOut} />
-              <span>退出登录</span>
+              退出登录
             </button>
-          </section>
+          </div>
         </div>
       </LibraryShell>
 
@@ -472,7 +380,7 @@ export function LibrarySettingsPage() {
       <ConfirmDialog
         open={revokeTarget !== null}
         title={`吊销「${revokeTarget?.name ?? ''}」？`}
-        description="吊销后使用该 Token 的所有请求会立即返回 401，且无法恢复。"
+        description="用它登录的设备和脚本会立刻失效，无法恢复。"
         confirmLabel="立即吊销"
         tone="danger"
         busy={revoking}

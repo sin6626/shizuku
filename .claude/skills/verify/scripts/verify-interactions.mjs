@@ -143,6 +143,10 @@ async function main() {
   const envData = JSON.parse(await readFile(path.join(verifyDir, 'env.json'), 'utf8'));
   const seedData = JSON.parse(await readFile(path.join(verifyDir, 'seed.json'), 'utf8'));
 
+  if (seedData.preview) {
+    throw new Error('This stack holds preview pictures; relaunch without PREVIEW_ASSET_DIR to verify');
+  }
+
   const driverConfig = {
     suite: opts.suite,
     runId: envData.runId,
