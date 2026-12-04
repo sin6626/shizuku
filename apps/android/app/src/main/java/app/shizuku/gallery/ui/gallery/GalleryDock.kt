@@ -9,13 +9,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -37,22 +41,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
@@ -174,6 +182,7 @@ internal fun GalleryDock(
     }
 }
 
+/** "全部" stays put; the collections scroll beside it, and the current one is always whole and in view. */
 @Composable
 private fun RowScope.CollectionNames(
     state: GalleryUiState,
@@ -182,90 +191,135 @@ private fun RowScope.CollectionNames(
     onRetryCollections: () -> Unit,
 ) {
     val current = state.selectedCollection
-    // The name before the current one stays in view, so the way back to "全部" is never hidden.
-    val anchor = state.collections.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = anchor)
-    LaunchedEffect(anchor) { listState.animateScrollToItem(anchor) }
+    val position = state.collections.indexOfFirst { it.id == current?.id }
+    val listState = rememberLazyListState()
+    val fadePx = with(LocalDensity.current) { EdgeFade.toPx() }
+    LaunchedEffect(position) {
+        if (position >= 0 && !listState.showsWhole(position, fadePx)) {
+            listState.animateScrollToItem(position)
+        }
+    }
 
-    LazyRow(
-        state = listState,
-        modifier = Modifier
-            .weight(1f)
-            .padding(start = ShizukuTokens.Space8),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item(key = "__all__") {
-            CollectionName(
-                name = "全部",
-                count = null,
-                selected = current == null,
-                onClick = onShowAll,
-                modifier = Modifier.fadeWhenCut(listState, "__all__"),
-            )
-        }
-        items(state.collections, key = { it.id }) { collection ->
-            CollectionName(
-                name = collection.name,
-                count = collection.mediaCount,
-                selected = collection.id == current?.id,
-                onClick = { onOpenCollection(collection) },
-                modifier = Modifier.fadeWhenCut(listState, collection.id),
-            )
-        }
-        if (state.collectionsError != null && state.collections.isEmpty()) {
-            item(key = "__retry__") {
-                TextAction(label = "合集没加载出来，重试", onClick = onRetryCollections)
+    CollectionName(
+        name = "全部",
+        selected = current == null,
+        onClick = onShowAll,
+        modifier = Modifier.padding(start = ShizukuTokens.Space8),
+    )
+    BoxWithConstraints(modifier = Modifier.weight(1f)) {
+        // Leaves room for the count and both faded edges, so one long name never fills the whole row.
+        val nameWidth = (maxWidth - 64.dp).coerceIn(48.dp, 144.dp)
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fadedEdges(listState),
+            flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(state.collections, key = { it.id }) { collection ->
+                CollectionName(
+                    name = collection.name,
+                    count = collection.mediaCount,
+                    selected = collection.id == current?.id,
+                    maxNameWidth = nameWidth,
+                    onClick = { onOpenCollection(collection) },
+                )
+            }
+            if (state.collectionsError != null && state.collections.isEmpty()) {
+                item(key = "__retry__") {
+                    TextAction(label = "合集没加载出来，重试", onClick = onRetryCollections)
+                }
             }
         }
     }
 }
 
-/** A name that runs off the row grows faint instead of stopping mid-character. */
-private fun Modifier.fadeWhenCut(list: LazyListState, key: Any): Modifier = graphicsLayer {
-    val row = list.layoutInfo
-    val item = row.visibleItemsInfo.firstOrNull { it.key == key }
-    if (item != null && item.size > 0) {
-        val start = maxOf(item.offset, row.viewportStartOffset)
-        val end = minOf(item.offset + item.size, row.viewportEndOffset)
-        val shown = (end - start).toFloat() / item.size
-        alpha = (shown * shown).coerceIn(0f, 1f)
-    }
+private val EdgeFade = 32.dp
+
+private val LazyListState.cutsFirstName: Boolean
+    get() = firstVisibleItemScrollOffset > 0
+
+/** In view and clear of both faded edges; the 8dp padding inside a name may lie under them. */
+private fun LazyListState.showsWhole(index: Int, fadePx: Float): Boolean {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return false
+    val start = if (cutsFirstName) fadePx * 0.75f else 0f
+    val end = layoutInfo.viewportEndOffset - if (canScrollForward) fadePx * 0.75f else 0f
+    return item.offset >= start && item.offset + item.size <= end
 }
+
+/**
+ * Names dissolve at an edge that cuts one. The outer half is fully clear, so the leftover of a neighbour
+ * (its count, say) never reads as part of the name beside it. A mask on the text, not a colour on the wall.
+ */
+private fun Modifier.fadedEdges(list: LazyListState): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val edge = Size(EdgeFade.toPx(), size.height)
+        if (list.cutsFirstName) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0.5f to Color.Transparent,
+                    1f to Color.Black,
+                    startX = 0f,
+                    endX = edge.width,
+                ),
+                size = edge,
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (list.canScrollForward) {
+            val start = size.width - edge.width
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Black,
+                    0.75f to Color.Transparent,
+                    startX = start,
+                    endX = size.width,
+                ),
+                topLeft = Offset(start, 0f),
+                size = edge,
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
 
 @Composable
 private fun CollectionName(
     name: String,
-    count: Int?,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    count: Int? = null,
+    maxNameWidth: Dp = Dp.Unspecified,
 ) {
-    Box(
+    Row(
         modifier = modifier
             .height(ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .widthIn(min = ShizukuTokens.TouchTarget)
             .padding(horizontal = ShizukuTokens.Space8),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = buildAnnotatedString {
-                append(name)
-                if (count != null) {
-                    withStyle(
-                        SpanStyle(
-                            color = if (selected) ShizukuColors.Accent else ShizukuColors.InkTertiary,
-                            fontSize = 11.sp,
-                            baselineShift = BaselineShift(0.5f),
-                        ),
-                    ) { append(" $count") }
-                }
-            },
+            text = name,
             style = MaterialTheme.typography.titleMedium,
             color = if (selected) ShizukuColors.Ink else ShizukuColors.InkTertiary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = maxNameWidth),
         )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = if (selected) ShizukuColors.Accent else ShizukuColors.InkTertiary,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = 3.dp)
+                    .offset(y = (-5).dp),
+            )
+        }
     }
 }
 

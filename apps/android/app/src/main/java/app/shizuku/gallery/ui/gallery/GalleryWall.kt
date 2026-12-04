@@ -80,7 +80,7 @@ internal fun GalleryWall(
     reducedMotion: Boolean,
     onOpenSettings: () -> Unit,
     onOpenQueueSheet: () -> Unit,
-    onRetry: () -> Unit,
+    notice: @Composable () -> Unit,
     onLoadMore: () -> Unit,
     onMediaClick: (AdminMediaDto) -> Unit,
     onMediaLongPress: (AdminMediaDto) -> Unit,
@@ -89,7 +89,7 @@ internal fun GalleryWall(
         derivedStateOf {
             val layout = gridState.layoutInfo
             val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.nextCursor != null && state.mediaItems.isNotEmpty() && lastVisible >= layout.totalItemsCount - 6
+            state.nextCursor != null && lastVisible >= layout.totalItemsCount - 6
         }
     }
     LaunchedEffect(shouldLoadMore) {
@@ -156,11 +156,9 @@ internal fun GalleryWall(
             }
         }
 
-        val notice = state.wallNotice
-        if (notice != null) {
-            item(key = "__notice__", span = StaggeredGridItemSpan.FullLine) {
-                WallNoticeText(notice = notice, onOpenSettings = onOpenSettings, onRetry = onRetry)
-            }
+        // Only reached with uploads on the wall: a load that failed still has to say so.
+        if (state.wallNotice != null) {
+            item(key = "__notice__", span = StaggeredGridItemSpan.FullLine) { notice() }
         }
     }
 }

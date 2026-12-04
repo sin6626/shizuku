@@ -14,15 +14,19 @@ sealed interface ConnectionTestState {
     data class Failure(val message: String) : ConnectionTestState
 }
 
-/** What the wall says when there are no pictures to show. */
-sealed interface WallNotice {
-    val text: String
+/** The wall that [GalleryUiState.mediaItems] answers for. */
+data class LoadedWall(
+    val collectionId: String?,
+    val query: String,
+)
 
-    data class Empty(override val text: String) : WallNotice
-    data class Failed(override val text: String) : WallNotice
-    data object Unconnected : WallNotice {
-        override val text = "连接你的图库"
-    }
+/** Why there is no picture on the wall. */
+sealed interface WallNotice {
+    data object Unconnected : WallNotice
+    data class Failed(val message: String) : WallNotice
+    data class NoMatch(val query: String) : WallNotice
+    data object EmptyCollection : WallNotice
+    data object EmptyGallery : WallNotice
 }
 
 data class UiFeedback(
@@ -37,6 +41,7 @@ data class GalleryUiState(
     val searchActive: Boolean = false,
     val searchQuery: String = "",
     val mediaItems: List<AdminMediaDto> = emptyList(),
+    val loaded: LoadedWall? = null,
     val nextCursor: String? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -93,15 +98,21 @@ data class GalleryUiState(
             }
         }
 
+    /**
+     * Speaks only for a load that has finished, so typing, refreshing or switching collections never claims
+     * "nothing here" about a wall that is still on its way.
+     */
     val wallNotice: WallNotice?
         get() = when {
             !configLoaded || mediaItems.isNotEmpty() -> null
             !config.isConfigured -> WallNotice.Unconnected
             loadError != null -> WallNotice.Failed(loadError)
-            isLoading || isRefreshing || wallUploads.isNotEmpty() -> null
-            searchQuery.isNotBlank() -> WallNotice.Empty("没有找到")
-            selectedCollection != null -> WallNotice.Empty("这个合集还没有图片")
-            else -> WallNotice.Empty("还没有图片")
+            loaded == null || loaded.collectionId != selectedCollection?.id -> null
+            nextCursor != null || wallUploads.isNotEmpty() -> null
+            loaded.query.isNotEmpty() && searchQuery.isNotBlank() -> WallNotice.NoMatch(loaded.query)
+            loaded.query.isNotEmpty() || searchQuery.isNotBlank() -> null
+            selectedCollection != null -> WallNotice.EmptyCollection
+            else -> WallNotice.EmptyGallery
         }
 
     /** Grid position of a picture: one opening item and the uploads come first. */

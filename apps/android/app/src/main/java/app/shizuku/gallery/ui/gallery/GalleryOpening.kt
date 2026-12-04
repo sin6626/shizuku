@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.shizuku.gallery.R
 import app.shizuku.gallery.core.network.AdminCollectionDto
-import app.shizuku.gallery.ui.components.ActionButton
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.theme.ShizukuColors
@@ -119,31 +118,6 @@ private fun CollectionOpening(collection: AdminCollectionDto) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun WallNoticeText(
-    notice: WallNotice,
-    onOpenSettings: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space32, top = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space24),
-    ) {
-        Text(
-            text = notice.text,
-            style = MaterialTheme.typography.headlineSmall,
-            color = if (notice is WallNotice.Unconnected) ShizukuColors.Ink else ShizukuColors.InkTertiary,
-        )
-        when (notice) {
-            is WallNotice.Empty -> Unit
-            is WallNotice.Failed -> ActionButton(label = "重试", primary = false, onClick = onRetry)
-            WallNotice.Unconnected -> ActionButton(label = "填写服务端", onClick = onOpenSettings)
         }
     }
 }

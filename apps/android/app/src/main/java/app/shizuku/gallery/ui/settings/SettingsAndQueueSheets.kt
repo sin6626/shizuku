@@ -44,6 +44,7 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.ui.components.ActionButton
+import app.shizuku.gallery.ui.components.BlankPrint
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.LineField
 import app.shizuku.gallery.ui.components.NameChip
@@ -215,26 +216,39 @@ fun UploadQueueSheet(
     ShizukuBottomSheet(
         onDismiss = onDismiss,
         header = {
-            SheetTitle(text = if (items.isEmpty()) "都收好了" else "还有 ${items.size} 张在路上") {
+            SheetTitle(text = if (items.isEmpty()) "上传队列" else "还有 ${items.size} 张在路上") {
                 if (items.any { it.status == UploadQueueStatus.FAILED }) {
                     TextAction(label = "全部重试", onClick = onRetryAllFailed)
                 }
             }
         },
         body = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .padding(vertical = ShizukuTokens.Space12),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    UploadQueueRow(
-                        item = item,
-                        previewBitmap = previewBitmaps[item.id],
-                        onRetry = { onRetryItem(item.id) },
-                        onRemove = { onRemoveItem(item.id) },
-                    )
+            if (items.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = ShizukuTokens.Space16, bottom = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space16),
+                ) {
+                    BlankPrint(icon = ShizukuIcons.Check)
+                    Text(text = "所有图片都已收好", style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(vertical = ShizukuTokens.Space12),
+                ) {
+                    items(items, key = { it.id }) { item ->
+                        UploadQueueRow(
+                            item = item,
+                            previewBitmap = previewBitmaps[item.id],
+                            onRetry = { onRetryItem(item.id) },
+                            onRemove = { onRemoveItem(item.id) },
+                        )
+                    }
                 }
             }
         },

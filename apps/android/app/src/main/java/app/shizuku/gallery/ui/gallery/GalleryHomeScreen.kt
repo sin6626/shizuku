@@ -74,19 +74,44 @@ fun GalleryHomeScreen(
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            GalleryWall(
-                state = state,
-                gridState = gridState,
-                sharedTransitionScope = sharedTransitionScope,
-                isViewerOpen = isViewerOpen,
-                reducedMotion = reducedMotion,
-                onOpenSettings = onOpenSettings,
-                onOpenQueueSheet = onOpenQueueSheet,
-                onRetry = onRefresh,
-                onLoadMore = onLoadMore,
-                onMediaClick = onMediaClick,
-                onMediaLongPress = onMediaLongPress,
-            )
+            val notice = @Composable {
+                state.wallNotice?.let {
+                    WallNoticeContent(
+                        notice = it,
+                        onOpenSettings = onOpenSettings,
+                        onRetry = onRefresh,
+                        onQuickAddClick = onQuickAddClick,
+                        onCloseSearch = onCloseSearch,
+                    )
+                }
+                Unit
+            }
+            if (state.wallNotice != null && state.wallUploads.isEmpty()) {
+                EmptyWall(
+                    opening = {
+                        WallOpening(
+                            state = state,
+                            onOpenSettings = onOpenSettings,
+                            onOpenQueueSheet = onOpenQueueSheet,
+                        )
+                    },
+                    notice = notice,
+                )
+            } else {
+                GalleryWall(
+                    state = state,
+                    gridState = gridState,
+                    sharedTransitionScope = sharedTransitionScope,
+                    isViewerOpen = isViewerOpen,
+                    reducedMotion = reducedMotion,
+                    onOpenSettings = onOpenSettings,
+                    onOpenQueueSheet = onOpenQueueSheet,
+                    notice = notice,
+                    onLoadMore = onLoadMore,
+                    onMediaClick = onMediaClick,
+                    onMediaLongPress = onMediaLongPress,
+                )
+            }
         }
 
         if (state.config.isConfigured) {

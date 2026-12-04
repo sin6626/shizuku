@@ -10,10 +10,13 @@ import androidx.compose.ui.test.performClick
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.ui.gallery.GalleryUiState
+import app.shizuku.gallery.ui.gallery.LoadedWall
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
+import app.shizuku.gallery.ui.gallery.WallNotice
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +105,73 @@ class GalleryWallScreenshotTest {
     fun wallNotConnected() {
         show(GalleryUiState(configLoaded = true, config = ShizukuConfig()))
         composeRule.onNodeWithText("连接你的图库").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    private val bare = SampleWall.state.copy(
+        mediaItems = emptyList(),
+        previewBitmaps = emptyMap(),
+        loaded = LoadedWall(collectionId = null, query = ""),
+    )
+
+    @Test
+    fun wallEmpty() {
+        show(bare)
+        composeRule.onNodeWithText("还没有图片").assertIsDisplayed()
+        composeRule.onNodeWithText("选择图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun wallSearchEmpty() {
+        show(bare.copy(searchActive = true, searchQuery = "猫", loaded = LoadedWall(null, "猫")))
+        composeRule.onNodeWithText("没有找到「猫」").assertIsDisplayed()
+        composeRule.onNodeWithText("清空搜索").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun wallCollectionEmpty() {
+        val seaside = bare.collections[2].copy(mediaCount = 0)
+        show(
+            bare.copy(
+                collections = bare.collections.map { if (it.id == seaside.id) seaside else it },
+                selectedCollection = seaside,
+                loaded = LoadedWall(seaside.id, ""),
+            ),
+        )
+        composeRule.onNodeWithText("这个合集还没有图片").assertIsDisplayed()
+        composeRule.onNodeWithText("选择图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun wallFailedToLoad() {
+        show(bare.copy(loaded = null, loadError = "连不上服务端，检查网络后重试"))
+        composeRule.onNodeWithText("重试").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    /** "Nothing here" may only be said about a wall that has finished loading. */
+    @Test
+    fun wallNoticeNeverSpeaksForAWallStillOnItsWay() {
+        assertEquals(WallNotice.EmptyGallery, bare.wallNotice)
+        assertNull("First load", bare.copy(loaded = null).wallNotice)
+        assertNull("Typing a word not searched yet", bare.copy(searchQuery = "猫").wallNotice)
+        assertEquals(
+            "Typing on keeps the last answer",
+            WallNotice.NoMatch("猫"),
+            bare.copy(searchQuery = "猫咪", loaded = LoadedWall(null, "猫")).wallNotice,
+        )
+        assertNull("Search just closed", bare.copy(loaded = LoadedWall(null, "猫")).wallNotice)
+        assertNull("Another collection", bare.copy(selectedCollection = bare.collections.first()).wallNotice)
+        assertNull("More pages behind the deleted ones", bare.copy(nextCursor = "next").wallNotice)
+    }
+
+    @Test
+    fun uploadQueueEmpty() {
+        show(SampleWall.state.copy(showQueueSheet = true))
+        composeRule.onNodeWithText("所有图片都已收好").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 

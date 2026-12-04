@@ -66,7 +66,9 @@ class GalleryController(
             configStore.configFlow.collect { config ->
                 val configChanged = config != lastLoadedConfig
                 lastLoadedConfig = config
-                _state.update { it.copy(config = config, configLoaded = true) }
+                _state.update {
+                    it.copy(config = config, configLoaded = true, loaded = if (configChanged) null else it.loaded)
+                }
                 if (config.isConfigured && configChanged) {
                     refreshAll(isPullRefresh = false)
                 } else if (!config.isConfigured) {
@@ -659,6 +661,7 @@ class GalleryController(
                 _state.update {
                     it.copy(
                         mediaItems = page.items,
+                        loaded = LoadedWall(current.selectedCollection?.id, current.searchQuery.trim()),
                         nextCursor = page.nextCursor,
                         isLoading = false,
                         isRefreshing = false,

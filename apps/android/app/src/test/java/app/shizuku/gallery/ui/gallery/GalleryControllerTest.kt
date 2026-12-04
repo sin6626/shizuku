@@ -200,6 +200,7 @@ class GalleryControllerTest {
         controller.updateSearchQuery("蓝")
         waitUntil { controller.state.value.mediaItems.size == 1 }
         assertTrue(recordedBodies.any { it.first.contains("q=") })
+        assertEquals("蓝", controller.state.value.loaded?.query)
 
         // 7. Single-item metadata edit sends PATCH /api/v1/media/:id
         controller.saveMediaMetadata(

@@ -59,6 +59,7 @@ class ShareIngestSheetScreenshotTest {
             }
         }
         composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
+        composeRule.assertTouchTargetsAtLeast44dp()
     }
 
     @Test
