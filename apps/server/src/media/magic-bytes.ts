@@ -46,7 +46,7 @@ export function detectImageMagicBytes(buffer: Uint8Array): DetectedImageSignatur
     return { mimeType: 'image/gif', mediaType: 'gif', extension: 'gif' };
   }
 
-  // WebP: RIFF....WEBP
+  // WebP: RIFF....WEBP (52 49 46 46 .... 57 45 42 50)
   if (
     buffer[0] === 0x52 &&
     buffer[1] === 0x49 &&
@@ -54,8 +54,8 @@ export function detectImageMagicBytes(buffer: Uint8Array): DetectedImageSignatur
     buffer[3] === 0x46 &&
     buffer[8] === 0x57 &&
     buffer[9] === 0x45 &&
-    buffer[10] === 0x50 &&
-    buffer[11] === 0x56
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
   ) {
     return { mimeType: 'image/webp', mediaType: 'image', extension: 'webp' };
   }
