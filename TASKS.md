@@ -1,9 +1,9 @@
 # Shizuku（雫）串行开发任务清单（TASKS）
 
-> 执行原则：严格单线串行 `T01 → T17`，全部由 Main 编码自验。
+> 执行原则：M1–M3（`T01 → T17`）严格单线串行完结，M4（`T18 → T22`）按上线与高定收口阶段逐项验收。
 > **UI/UX 与连续动效第一原则门禁**：凡标注 **[UI/UX 门禁]** 的任务，Main 自验后必须严格对照 [DESIGN.md](./DESIGN.md)（Light-only 蓝白纯浅色体系）与 [docs/animation-spec.md](./docs/animation-spec.md) 经过 **`Claude Opus 5.5 (high)` UI/UX 专项打磨 + 复跑实机验证与默认态/hover 态截图目检**，再提交只读 Reviewer（`Claude Opus 5.5 xhigh`）终审。
 > 仅在 Reviewer 输出 `VERDICT: PASS` 后勾选 `[x]`，并使用**英文 Conventional Commits**（不加 `Co-Authored-By`）提交并推送。
-> **M4（上线部署与外部 Agent 联调）** 留待项目所有者放行，不纳入本轮自动上线执行。
+> **公开仓脱敏铁律**：本文档及仓库内所有配置、脚本与示例严禁写入任何真实私人域名、IP、账号 ID、密钥或本机路径，统一使用 `gallery.example.com` / `media.example.com` 等占位符。
 
 ---
 
@@ -183,3 +183,41 @@
     - 运行全仓 `pnpm typecheck && pnpm test && pnpm build && pnpm check:loc`，复查公开仓库零私人路径/隐私配置泄露。
     - 同步更新 `Agent.md` 第 6 节 `Structural Invariants & Enforcers` 防线表（更新状态、落地执行器路径及新增防线）与 `README.md`，汇总 `AC-1..AC-14` 达成表，交付 Advisor `(d)` 全局终审并等待项目所有者放行 M4 上线。
   - **对应验收**：`AC-1..AC-14`
+
+---
+
+## Milestone 4 · 生产上线、外部 AI Agent 找图闭环与 Android 高定收口
+
+- [x] **T18 · 完成 Cloudflare R2 双桶、双桶 CORS、公开媒体域与站点 DNS 配置**
+  - **交付内容**：
+    - 在 Cloudflare R2 创建私有桶（`shizuku-private`，严格禁公开读，仅允许站点源 `https://gallery.example.com` 发起 `PUT`/`GET`/`HEAD` CORS 预签名直传与读取）与公开桶（`shizuku-public`，绑定公开媒体域名 `https://media.example.com`，允许站点源 `GET`/`HEAD` CORS 供灯箱 `fetch` 一键复制高清展示图）。
+    - 签发最小权限双桶 R2 API Token，仅授权对应私有桶与公开桶对象读写。
+    - 配置主站域名 `gallery.example.com` 指向生产 VPS 的 DNS A 记录。
+  - **验证门禁**：双桶隔离、公开媒体域 TLS 访问与站点 DNS 解析校验通过。
+
+- [ ] **T19 · 完成 Docker 容器化、VPS 部署与 HTTPS 反代线上验收**
+  - **交付内容**：
+    - 落地生产多阶段 `Dockerfile`（`node:22-bookworm-slim` + Corepack `pnpm@12.6.0` + 生产依赖裁剪 + 非 root `node` 用户 + 内置 `/api/health` `HEALTHCHECK`）、`.dockerignore` 与 `docker-compose.prod.yml`（绑定 `127.0.0.1:4180:4180`、`mem_limit: 512m`、`./data:/app/data` 持久化卷）。
+    - 落地基于 `better-sqlite3` 在线 `.backup()` API 的 WAL 安全备份脚本 `scripts/backup-sqlite.mjs`（默认保留 14 天自动轮转、`pnpm backup:db` 与单测），并在 VPS 配置定时任务按日备份，严禁使用 `cp` 拷贝运行中 SQLite。
+    - 在目标 2GB VPS 上以独立单容器部署启动，前置 OpenResty / Nginx 开启 `https://gallery.example.com` HTTPS 反向代理至 `127.0.0.1:4180`（不触碰宿主机其他服务），完成线上 `/api/health`、登录鉴权、R2 预签名上传、公开图墙与动态 OG 卡片实测验收。
+  - **验证门禁**：本地 `pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 全绿，且生产域名 `https://gallery.example.com` 端到端健康检查、上传、公私切换与 WAL 在线备份验证通过。
+
+- [ ] **T20 · 打通外部 AI Agent 只读 Token 找图闭环**
+  - **交付内容**：
+    - 在生产私库 `/library/settings` 为外部 AI Agent 签发最小权限 `read` 作用域 Bearer API Token。
+    - 联调外部 AI Agent 通过 `GET /api/v1/media`（含中英文关键词/OCR 检索、标签/合集筛选、分页与短时效缩略图签名）完成端到端自主找图闭环。
+    - 验证 `read` Token 调用写接口被严格拦截返回 `403`，以及吊销后即刻返回 `401`。
+  - **验证门禁**：外部 AI Agent 基于线上 `https://gallery.example.com` 实测找图命中预期图片，权限隔离与吊销行为全部符合契约。
+
+- [ ] **T21 · Android 同步 Web 新版「蓝白显色」高定视觉与 CI Roborazzi 过审 [UI/UX 门禁]**
+  - **交付内容**：
+    - 对照 [DESIGN.md](./DESIGN.md) 第三部分「蓝白显色」体系，同步更新 `apps/android` Material 3 色彩令牌（`#FFFFFF` / `#F2F7FC` / `#0A53BE`）、图片加载显色过渡、2 列纯图瀑布流发丝线、Share Sheet 与底部单手悬浮胶囊视觉质感。
+    - 更新并复跑 Robolectric + Roborazzi 截图测试，上传真实 PNG Artifact。
+  - **UI/UX 专项门禁**：推送临时分支跑通 Android CI 单测、Lint 与 Roborazzi 截图 → 下载 PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨** → 复跑 CI 并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）终审。
+
+- [ ] **T22 · 完成 Android Release 签名配置与 `v0.1.0` APK 发布**
+  - **交付内容**：
+    - 在 GitHub 仓库 Secrets 配置完整 4 项 Android Keystore 签名凭证（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）。
+    - 推送 `v0.1.0` Tag 触发 `.github/workflows/android-release.yml`，产出已签名 R8 瘦身 Release APK 与 `SHA256SUMS.txt` 并发布至 GitHub Release。
+    - 真机安装签名版 APK，配置 `https://gallery.example.com` 与 `write` API Token，实测系统分享 1 秒收图、HEIC 硬件转码、离线中文 OCR 与 `FileProvider` 无污染转发闭环。
+  - **验证门禁**：GitHub Release 产出可校验 SHA-256 的正式签名 `v0.1.0` APK，且真机全链路联调通过。

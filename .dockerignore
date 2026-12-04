@@ -1,0 +1,42 @@
+# Version control & editor metadata
+.git
+.gitignore
+.github
+.claude
+.artideck
+.ryugi
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# Dependencies & build caches
+node_modules
+**/node_modules
+.pnpm-store
+**/dist
+**/build
+**/.vite
+*.tsbuildinfo
+coverage
+
+# Environment secrets & local runtime data
+.env
+.env.*
+data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+tmp
+*.log
+
+# Non-containerized apps, design assets & documentation
+apps/android
+assets
+docs
+*.md
+LICENSE
+docker-compose*.yml
+Dockerfile*

@@ -1,0 +1,20 @@
+services:
+  shizuku:
+    build: .
+    image: shizuku:latest
+    container_name: shizuku
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:4180:4180"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4180"
+      WEB_DIST_DIR: /app/apps/web/dist
+      DATABASE_PATH: /app/data/shizuku.db
+    volumes:
+      - ./data:/app/data
+    mem_limit: 512m

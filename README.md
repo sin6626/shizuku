@@ -35,7 +35,11 @@ shizuku/
 ├── packages/
 │   └── shared/          # Web 与 Server 共用的 Zod Schema、公私隔离 DTO 契约、Workflow/R8 守卫测试
 ├── scripts/
+│   ├── backup-sqlite.mjs    # 基于 better-sqlite3 在线 .backup() 的 SQLite WAL 安全备份与旧文件轮转
 │   └── check-file-lines.mjs # 全仓单文件 <= 1000 行、禁 npm/npx、脱敏隐私静态守卫
+├── Dockerfile               # node:22-bookworm-slim 多阶段生产镜像（Corepack pnpm 12 + 非 root + HEALTHCHECK）
+├── .dockerignore            # 排除 .env、本地数据、Git 元数据与 Android 工程
+├── docker-compose.prod.yml  # 单容器生产部署模板（127.0.0.1:4180:4180、512m 内存上限、./data 持久化）
 ├── .github/workflows/
 │   ├── ci.yml           # Node 24/pnpm 12 全仓校验 + JDK 17 Android 单测/Lint/Debug & unsigned R8 Release APK/Roborazzi
 │   └── android-release.yml # v* Tag & 手动触发 R8 Release APK（条件签名 + 体积/SHA-256 报告 + signed-only GitHub Release）
@@ -45,7 +49,7 @@ shizuku/
 ├── DESIGN.md            # 蓝白纯浅色视觉与交互动效宪法（蓝白显色）
 ├── PRD.md               # V1 产品需求、7 路由清单与可证伪验收标准（AC-1..AC-14）
 ├── TechStack.md         # 技术选型、SQLite/FTS5、R2 双桶与 API 契约
-├── TASKS.md             # M1–M3 串行任务清单（T01..T17）
+├── TASKS.md             # M1–M4 串行任务清单（T01..T22）
 ├── Agent.md             # 工程红线与 Structural Invariants & Enforcers 防线表
 └── CLAUDE.md            # 单行引用 @Agent.md
 ```
@@ -77,6 +81,7 @@ pnpm typecheck    # 全仓 TypeScript 严格类型检查
 pnpm test         # @shizuku/shared + @shizuku/server + @shizuku/web 全部 Vitest 单测与集成测试
 pnpm build        # 编译 shared、server 与 web 生产静态包（apps/web/dist）
 pnpm check:loc    # 校验全仓源码/脚本/ProGuard 单文件 <= 1000 行、零 npm/npx 与零隐私路径泄露
+pnpm backup:db    # 执行 SQLite WAL 在线安全备份与超期旧备份自动轮转
 ```
 
 ### 3. 隔离端口实机验证与生产路由壳断言（`4190 / 4191`）
@@ -119,23 +124,78 @@ cd apps/android
 
 ---
 
-## M4 生产部署前置清单（待项目所有者放行上线）
+## Docker 生产部署与 SQLite 备份（M4）
 
-完成 M1–M3 开发与验收后，准备上线部署至个人 VPS 与 Cloudflare R2 时仅需核对以下项目：
+Shizuku 面向 2 核 2G 轻量 Linux VPS 提供独立单容器部署方案（容器默认非 root `node` 用户运行，仅监听宿主机回环 `127.0.0.1:4180`，内存上限 `512m`，不干扰宿主机现有服务）：
 
-1. **准备 Cloudflare R2 双桶与 CORS**：
-   - 创建私有桶（如 `shizuku-private`，禁止公开读）与公开桶（如 `shizuku-public`，绑定公开媒体域名或 R2.dev）；
-   - 按 [TechStack.md](./TechStack.md) 配置双桶 CORS：私有桶允许站点源 `PUT`/`GET`/`HEAD`（供浏览器预签名直传）；公开桶允许站点源 `GET`/`HEAD`（供灯箱 `fetch` 一键复制高清展示图）。
-2. **配置生产环境变量（参考 `.env.example`）**：
-   - 设置 `NODE_ENV=production`、`HOST=127.0.0.1`、`PORT=4180`、`SITE_BASE_URL=https://your-domain.example`、`WEB_DIST_DIR=apps/web/dist`；
-   - 生成强随机 `SESSION_SECRET`（64 字符 hex）与 `crypto.scrypt` 管理员口令哈希 `ADMIN_PASSWORD_HASH`（先执行 `pnpm build`，再运行：`node -e "import('./apps/server/dist/auth/password.js').then(m=>m.hashPassword(process.argv[1])).then(console.log)" 'your-strong-password'`）；
-   - 设置 `STORAGE_MODE=r2` 并填入 `R2_ENDPOINT`、`R2_REGION=auto`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`、`PUBLIC_MEDIA_BASE_URL`；按反代情况配置 `SECURE_COOKIE`（HTTPS 生产环境默认开启）与 `TRUST_PROXY`（仅在反代覆盖 `X-Forwarded-For` 时开启）。
-3. **单进程部署与反向代理**：
-   - 执行 `pnpm install --frozen-lockfile && pnpm build`，由 systemd / Docker / PM2 以单进程运行 `node apps/server/dist/server.js`（确保 SQLite WAL 持久化路径挂载于可靠卷并定时备份）；
-   - 前置 Caddy / Nginx 开启 HTTPS 并反向代理至 `127.0.0.1:4180`（放行 `client_max_body_size` 仅用于 API，图片直传直接走 R2 预签名 URL 不经 VPS 代理大包）。
-4. **配置 Android 签名发布与真机连接**：
-   - 在仓库 GitHub Actions Secrets 配置 4 项 Android Keystore 签名凭证，推送 `v0.1.0` Tag 获取正式签名 Release APK；
-   - 在 Web `/library/settings` 创建 `write` 作用域 API Token，填入 Android 设置页并测试系统分享 1 秒收图、离线 OCR 与外部 Agent 协作 API。
+### 1. 准备 Cloudflare R2 双桶、CORS 与站点 DNS
+
+- 创建私有桶（如 `shizuku-private`，禁止公开读）与公开桶（如 `shizuku-public`，绑定公开媒体域名如 `https://media.example.com`）；
+- 按 [TechStack.md](./TechStack.md) 配置双桶 CORS：私有桶允许站点源 `https://gallery.example.com` 发起 `PUT`/`GET`/`HEAD`（供浏览器预签名直传）；公开桶允许站点源 `GET`/`HEAD`（供灯箱 `fetch` 一键复制高清展示图）；
+- 创建最小权限双桶 R2 API Token，并将主站域名 `gallery.example.com` DNS A 记录指向 VPS。
+
+### 2. 构建镜像并配置生产环境变量（`.env`）
+
+在 VPS 部署目录（如 `/srv/shizuku`）中，先准备持久化数据目录并构建镜像，再利用镜像内编译产物生成口令哈希，避免依赖宿主机安装 Node/pnpm：
+
+```bash
+# 1) 提前创建持久化数据目录并赋予容器 node 用户（UID/GID 1000）写权限
+mkdir -p data/backups
+chown -R 1000:1000 data
+
+# 2) 构建生产镜像
+docker build -t shizuku:latest .
+
+# 3) 生成 scrypt 管理员口令哈希（输出写入 .env 的 ADMIN_PASSWORD_HASH）
+docker run --rm shizuku:latest node -e "import('./apps/server/dist/auth/password.js').then(m=>m.hashPassword(process.argv[1])).then(console.log)" 'your-strong-password'
+```
+
+随后基于 `.env.example` 创建 `.env` 并填入生产配置：
+
+- `SITE_BASE_URL=https://gallery.example.com`、`PUBLIC_MEDIA_BASE_URL=https://media.example.com`；
+- `STORAGE_MODE=r2`，并填入 `R2_ENDPOINT`、`R2_REGION=auto`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`；
+- 填入强随机 `SESSION_SECRET`（64 字符 hex）与上一步生成的 `ADMIN_PASSWORD_HASH`；
+- 在 HTTPS 反向代理后设置 `SECURE_COOKIE=true` 与 `TRUST_PROXY=true`（Docker 桥接网络下若设为 `TRUST_PROXY=false`，服务端看到的往往是同一网关地址导致所有访客共用登录限流额度；开启 `TRUST_PROXY=true` 时，反代必须按第 3 节严格覆写客户端 IP 请求头）；
+- `docker-compose.prod.yml` 已在 `environment` 中锁定容器内 `NODE_ENV=production`、`HOST=0.0.0.0`、`PORT=4180`、`WEB_DIST_DIR=/app/apps/web/dist` 与 `DATABASE_PATH=/app/data/shizuku.db`，避免本地开发态 `.env` 误覆盖容器绑定地址。
+
+### 3. 启动单容器与反向代理
+
+```bash
+# 后台启动独立单容器（内置 /api/health HEALTHCHECK；后续代码更新可附加 --build）
+docker compose -f docker-compose.prod.yml up -d
+
+# 校验宿主机回环健康检查
+curl -fsS http://127.0.0.1:4180/api/health
+```
+
+宿主机前置 OpenResty / Nginx / Caddy 为 `https://gallery.example.com` 开启 TLS，并将流量反向代理至 `http://127.0.0.1:4180`（大图上传经 R2 预签名直传，不占用 VPS 代理大包缓冲）。
+
+> **登录限流与反代头防伪造**：启用 `TRUST_PROXY=true` 时，服务端登录限流（`apps/server/src/auth/rate-limit.ts`）优先读取 `CF-Connecting-IP`，其次取 `X-Forwarded-For` 首个值。在**非 Cloudflare 代理（仅 DNS 解析直连 VPS）**场景下，反代**必须覆写而非透传**客户端 IP 请求头，防止访客伪造这两个头绕过限流：
+>
+> ```nginx
+> proxy_set_header Host $host;
+> proxy_set_header X-Real-IP $remote_addr;
+> proxy_set_header X-Forwarded-For $remote_addr;
+> proxy_set_header X-Forwarded-Proto $scheme;
+> proxy_set_header CF-Connecting-IP "";
+> ```
+
+### 4. SQLite WAL 在线安全定时备份
+
+由于数据库运行于 WAL 模式，**严禁直接 `cp` 运行中的 `shizuku.db`**。请使用内置的 `scripts/backup-sqlite.mjs`（调用 `better-sqlite3` 在线 `.backup()` API，先写临时文件再原子重命名；`BACKUP_DIR` 默认跟随 `DATABASE_PATH` 同级 `backups` 目录，容器内即 `/app/data/backups`，默认保留 `BACKUP_RETENTION_DAYS=14` 天并自动清理超期旧备份）：
+
+```bash
+# 生产容器内立即执行一次 WAL 在线安全备份（输出到宿主机 ./data/backups/）
+docker exec shizuku node scripts/backup-sqlite.mjs
+
+# 宿主机 cron 示例（每日 03:00 自动执行，按需覆盖 BACKUP_RETENTION_DAYS）
+0 3 * * * docker exec shizuku node scripts/backup-sqlite.mjs >> /var/log/shizuku-backup.log 2>&1
+```
+
+### 5. 外部 AI Agent 协作与 Android 正式签名发布
+
+- 在生产私库 `/library/settings` 按最小权限签发 `read`（只读找图）或 `write`（Android 收图与整理）API Token；
+- 在仓库 GitHub Actions Secrets 配齐 4 项 Android Keystore 签名凭证后推送 `v0.1.0` Tag，即可从 GitHub Release 下载正式签名 R8 Release APK 与 `SHA256SUMS.txt` 并连接 `https://gallery.example.com`。
 
 ---
 

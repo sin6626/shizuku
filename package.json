@@ -15,7 +15,8 @@
     "build": "pnpm --filter @shizuku/shared build && pnpm --filter @shizuku/server build && pnpm --filter @shizuku/web build",
     "typecheck": "pnpm --filter @shizuku/shared build && pnpm -r --if-present typecheck",
     "test": "pnpm --filter @shizuku/shared build && pnpm -r --if-present test",
-    "check:loc": "node scripts/check-file-lines.mjs"
+    "check:loc": "node scripts/check-file-lines.mjs",
+    "backup:db": "node scripts/backup-sqlite.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
