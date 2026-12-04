@@ -58,6 +58,9 @@ interface PendingUploadDao {
         updatedAt: Long,
     )
 
+    @Query("UPDATE pending_uploads SET ocr_reason = :reason WHERE id = :id")
+    suspend fun updateOcrReason(id: String, reason: String?)
+
     @Query("DELETE FROM pending_uploads WHERE id = :id")
     suspend fun deleteById(id: String)
 

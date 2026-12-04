@@ -67,4 +67,7 @@ data class PendingUploadEntity(
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
+    /** Why the text in the picture is not read yet, as the recognizer put it. */
+    @ColumnInfo(name = "ocr_reason")
+    val ocrReason: String? = null,
 )

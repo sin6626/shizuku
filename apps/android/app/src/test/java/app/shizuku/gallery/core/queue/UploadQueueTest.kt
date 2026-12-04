@@ -499,6 +499,7 @@ class UploadQueueTest {
 
         val initBody = server.takeRequest().body.readUtf8()
         assertTrue("Expected ocrStatus=pending in init body: $initBody", initBody.contains("\"ocrStatus\":\"pending\""))
+        assertEquals("module_not_ready", dao.getById(itemId)?.ocrReason)
         assertFalse("Owned staged copy must be cleaned up on deduplicated completion", staged.stagedFile.exists())
     }
 

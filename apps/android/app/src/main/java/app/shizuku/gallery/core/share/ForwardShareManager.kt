@@ -67,6 +67,8 @@ class ForwardShareManager(
         return deleted
     }
 
+    fun cacheBytes(): Long = forwardCacheDir.listFiles()?.sumOf { it.length() } ?: 0L
+
     /**
      * Downloads the lossless original image (via signed `originalUrl` from the detail API) into
      * `cacheDir/shared_forward/` without touching MediaStore. Never silently downgrades to the

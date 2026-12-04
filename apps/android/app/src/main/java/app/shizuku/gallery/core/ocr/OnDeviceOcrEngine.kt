@@ -24,6 +24,16 @@ sealed interface OcrResult {
     data object Skipped : OcrResult
 }
 
+/** [OcrResult.Pending.reason] in words for the person holding the phone. */
+fun ocrReasonText(reason: String): String = when {
+    "download" in reason -> "识别组件还在下载，稍后再试"
+    reason == OCR_TIMEOUT -> "识别超时，稍后再试"
+    "SERVICE_" in reason || "not available" in reason -> "这台手机没有 Google 服务，识别不了"
+    else -> "没能认出图里的字，稍后再试"
+}
+
+private const val OCR_TIMEOUT = "ocr_timeout"
+
 interface OnDeviceOcrEngine {
     suspend fun recognize(file: File, mimeType: String): OcrResult
 }
@@ -87,7 +97,7 @@ class MlKitChineseOcrEngine(
                         val image = InputImage.fromFilePath(appContext, Uri.fromFile(file))
                         recognizer.process(image).await().text
                     }
-                } ?: return@withContext OcrResult.Pending("ocr_timeout")
+                } ?: return@withContext OcrResult.Pending(OCR_TIMEOUT)
                 OcrResult.Completed(OcrTextCleaner.clean(rawText))
             } catch (cancelled: CancellationException) {
                 throw cancelled

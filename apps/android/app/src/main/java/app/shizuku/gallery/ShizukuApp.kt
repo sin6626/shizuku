@@ -19,6 +19,8 @@ import app.shizuku.gallery.core.share.StagedIngestStorage
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
@@ -115,6 +117,12 @@ class ShizukuApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .crossfade(180)
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(context.cacheDir, "pictures"))
+                    .maxSizeBytes(PICTURE_CACHE_BYTES)
+                    .build()
+            }
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { container.apiClient.httpClient }))
                 add(AnimatedImageDecoder.Factory())
@@ -122,6 +130,8 @@ class ShizukuApp : Application(), SingletonImageLoader.Factory {
             .build()
 
     companion object {
+        private const val PICTURE_CACHE_BYTES = 256L * 1024 * 1024
+
         @Volatile
         private var testContainerOverride: ShizukuContainer? = null
 

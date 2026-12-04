@@ -1,5 +1,6 @@
 package app.shizuku.gallery.core.queue
 
+import android.util.Log
 import app.shizuku.gallery.core.ingest.IngestRequestMapper
 import app.shizuku.gallery.core.media.AndroidHeicTranscoder
 import app.shizuku.gallery.core.media.ImageTranscoder
@@ -247,7 +248,13 @@ class UploadProcessor(
         if (localFile == null) {
             return entity.ocrText to entity.ocrStatus
         }
-        return when (val ocr = ocrEngine.recognize(localFile, mimeType)) {
+        val ocr = ocrEngine.recognize(localFile, mimeType)
+        val reason = (ocr as? OcrResult.Pending)?.reason
+        if (reason != null) {
+            Log.w("ShizukuOcr", "pending: $reason")
+        }
+        dao.updateOcrReason(entity.id, reason)
+        return when (ocr) {
             is OcrResult.Completed -> ocr.text to "done"
             is OcrResult.Pending -> entity.ocrText to "pending"
             OcrResult.Skipped -> "" to "skipped"
