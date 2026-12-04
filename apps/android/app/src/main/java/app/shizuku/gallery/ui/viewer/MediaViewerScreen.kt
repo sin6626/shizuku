@@ -4,14 +4,14 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +19,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,20 +44,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.shizuku.gallery.core.media.ThumbHashDecoder
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.ui.components.IconAction
+import app.shizuku.gallery.ui.gallery.ratio
 import app.shizuku.gallery.ui.gallery.sharedMediaElementKey
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.cyanotype
+import app.shizuku.gallery.ui.theme.printShadow
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 internal const val VIEWER_PAGER_TEST_TAG = "shizuku_viewer_pager"
 
@@ -117,6 +117,15 @@ fun MediaViewerScreen(
     val density = LocalDensity.current
     val dismissThresholdPx = remember(density) { with(density) { VIEWER_DISMISS_THRESHOLD_DP.dp.toPx() } }
 
+    var zoomed by remember { mutableStateOf(false) }
+
+    // With the details open the picture is narrow, and a strip at the screen edge would belong to nothing.
+    val peek by animateDpAsState(
+        targetValue = if (detailsExpanded) 0.dp else PrintInset,
+        animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)),
+        label = "peek",
+    )
+
     val dragProgress = computeViewerDragProgress(dragY.value, dismissThresholdPx)
     val effectiveBackProgress = maxOf(dragProgress, predictiveBackProgress.coerceIn(0f, 1f))
     val stageScale = computeViewerPullScale(effectiveBackProgress)
@@ -125,10 +134,9 @@ fun MediaViewerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ShizukuColors.SurfaceSubtle.copy(alpha = stageBackgroundAlpha)),
+            .background(ShizukuColors.Wall.copy(alpha = stageBackgroundAlpha)),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Light-only #F5F5F7 breathing stage with HorizontalPager + custom pager-friendly zoom/pull gestures
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -140,6 +148,8 @@ fun MediaViewerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag(VIEWER_PAGER_TEST_TAG),
+                    pageSpacing = ShizukuTokens.WallGap,
+                    beyondViewportPageCount = 1,
                     key = { index -> items[index].id },
                 ) { pageIndex ->
                     val pageMedia = items[pageIndex]
@@ -149,11 +159,16 @@ fun MediaViewerScreen(
                         serverBaseUrl = serverBaseUrl,
                         previewBitmap = previewBitmaps[pageMedia.id],
                         isCurrentPage = isCurrentPage,
+                        peek = { peek },
+                        distance = {
+                            (pageIndex - pagerState.currentPage - pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        },
                         stageTranslationY = if (isCurrentPage) dragY.value else 0f,
                         stageScale = if (isCurrentPage) stageScale else 1f,
                         reducedMotion = reducedMotion,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        onZoomedChange = { zoomed = it },
                         onPullDragDelta = { deltaY ->
                             scope.launch {
                                 val next = (dragY.value + deltaY).coerceAtLeast(0f)
@@ -170,14 +185,12 @@ fun MediaViewerScreen(
                                 if (shouldClose) {
                                     onClose()
                                 } else {
-                                    val duration = if (reducedMotion) {
-                                        ShizukuTokens.MOTION_REDUCED_MS
-                                    } else {
-                                        ShizukuTokens.MOTION_MENU_MS
-                                    }
                                     dragY.animateTo(
                                         targetValue = 0f,
-                                        animationSpec = tween(duration, easing = ShizukuTokens.ContinuityEasing),
+                                        animationSpec = tween(
+                                            ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion),
+                                            easing = ShizukuTokens.ContinuityEasing,
+                                        ),
                                     )
                                 }
                             }
@@ -185,66 +198,30 @@ fun MediaViewerScreen(
                     )
                 }
 
-                // Floating top chrome: solid #FFFFFF back pill (top-left) + tabular counter pill (top-right)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = ShizukuTokens.ScreenHorizontalPadding,
-                            vertical = ShizukuTokens.Space12,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                // Looking closely: the picture takes the whole stage and the words step aside.
+                // Qualified: the enclosing Column would otherwise claim this call.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !zoomed,
+                    enter = fadeIn(tween(ShizukuTokens.MOTION_REDUCED_MS)),
+                    exit = fadeOut(tween(ShizukuTokens.MOTION_REDUCED_MS)),
                 ) {
-                    Surface(
-                        shape = ShizukuTokens.ShapePill,
-                        color = ShizukuColors.SurfacePanel,
-                        border = BorderStroke(1.dp, ShizukuColors.Separator),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = ShizukuTokens.Space4, end = ShizukuTokens.Space20),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .clickable(role = Role.Button, onClick = onClose)
-                                .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space16),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
-                        ) {
-                            Icon(
-                                imageVector = ShizukuIcons.ArrowLeft,
-                                contentDescription = "返回",
-                                tint = ShizukuColors.TextPrimary,
-                                modifier = Modifier.size(ShizukuTokens.IconBoxSize),
-                            )
-                            Text(
-                                text = "返回",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ShizukuColors.TextPrimary,
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = ShizukuTokens.ShapePill,
-                        color = ShizukuColors.SurfacePanel,
-                        border = BorderStroke(1.dp, ShizukuColors.Separator),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .padding(horizontal = ShizukuTokens.Space16),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "${pagerState.currentPage + 1} / ${items.size}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ShizukuColors.TextSecondary,
-                            )
-                        }
+                        IconAction(icon = ShizukuIcons.ArrowLeft, label = "返回", onClick = onClose)
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${items.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ShizukuColors.InkTertiary,
+                        )
                     }
                 }
             }
 
-            // Solid #FFFFFF expandable bottom inspector & action sheet (never translucent)
             ViewerDetailPanel(
                 media = currentMedia,
                 collections = collections,
@@ -267,6 +244,12 @@ fun MediaViewerScreen(
     }
 }
 
+/**
+ * Beside the picture: one wall gap, then a strip of the neighbour. Pages keep the full screen width, so
+ * one swipe is always one picture; the neighbours are only drawn closer.
+ */
+private val PrintInset = 18.dp
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ZoomableViewerStagePage(
@@ -274,11 +257,14 @@ private fun ZoomableViewerStagePage(
     serverBaseUrl: String,
     previewBitmap: ImageBitmap?,
     isCurrentPage: Boolean,
+    distance: () -> Float,
+    peek: () -> Dp,
     stageTranslationY: Float,
     stageScale: Float,
     reducedMotion: Boolean,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
+    onZoomedChange: (Boolean) -> Unit,
     onPullDragDelta: (Float) -> Unit,
     onPullDragEnd: (Float) -> Unit,
 ) {
@@ -292,7 +278,26 @@ private fun ZoomableViewerStagePage(
     val resolvedDisplayUrl = remember(serverBaseUrl, media.displayUrl) {
         ShizukuApiClient.resolveUrl(serverBaseUrl, media.displayUrl)
     }
-    val boundsDurationMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_FULLSCREEN_MS
+    val boundsDurationMs = ShizukuTokens.motion(ShizukuTokens.MOTION_FULLSCREEN_MS, reducedMotion)
+    val zoomed = zoomScale > 1.01f
+    if (isCurrentPage) {
+        LaunchedEffect(zoomed) { onZoomedChange(zoomed) }
+    }
+    // Neighbours stay visible, so a picture left while zoomed has to step back into its place.
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage && zoomScale > 1f) {
+            val extraScale = zoomScale - 1f
+            val pan = panOffset
+            animate(
+                initialValue = 1f,
+                targetValue = 0f,
+                animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)),
+            ) { left, _ ->
+                zoomScale = 1f + extraScale * left
+                panOffset = pan * left
+            }
+        }
+    }
 
     val gestureModifier = Modifier.viewerZoomAndPullGestures(
         mediaId = media.id,
@@ -335,10 +340,16 @@ private fun ZoomableViewerStagePage(
 
     Box(
         modifier = Modifier
+            .zIndex(if (isCurrentPage) 1f else 0f)
             .fillMaxSize()
             .onSizeChanged { stageSize = it }
             .then(gestureModifier)
-            .padding(horizontal = ShizukuTokens.Space16, vertical = ShizukuTokens.Space12),
+            .padding(
+                start = PrintInset,
+                end = PrintInset,
+                top = ShizukuTokens.TouchTarget + ShizukuTokens.Space4,
+                bottom = ShizukuTokens.Space12,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val imageModifier = with(sharedTransitionScope) {
@@ -348,7 +359,7 @@ private fun ZoomableViewerStagePage(
                     val combinedScale = zoomScale * stageScale
                     scaleX = combinedScale
                     scaleY = combinedScale
-                    translationX = panOffset.x
+                    translationX = panOffset.x - distance() * 2f * peek().toPx()
                     translationY = panOffset.y + stageTranslationY
                 }
             if (isCurrentPage) {
@@ -364,46 +375,20 @@ private fun ZoomableViewerStagePage(
             }
         }
 
-        // Resting frame matches the web lightbox (12dp radius + 1dp hairline); once zoomed past 1x
-        // it settles to a square full-bleed edge so pans never show a clipped rounded corner.
-        val zoomed = zoomScale > 1.01f
-        val frameMotion = tween<Dp>(
-            durationMillis = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_PILL_MS,
-            easing = ShizukuTokens.ContinuityEasing,
+        val lift = animateFloatAsState(
+            targetValue = if (isCurrentPage && !zoomed) 1f else 0f,
+            animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS, reducedMotion)),
+            label = "printLift",
         )
-        val frameRadius by animateDpAsState(
-            targetValue = if (zoomed) 0.dp else ShizukuTokens.RadiusTile,
-            animationSpec = frameMotion,
-            label = "viewerFrameRadius",
-        )
-        val hairlineAlpha by animateFloatAsState(
-            targetValue = if (zoomed) 0f else 1f,
-            animationSpec = tween(
-                durationMillis = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_PILL_MS,
-                easing = ShizukuTokens.ContinuityEasing,
-            ),
-            label = "viewerFrameHairline",
-        )
-        val frameShape = RoundedCornerShape(frameRadius)
-        val mediaRatio = if (media.width > 0 && media.height > 0) {
-            media.width.toFloat() / media.height.toFloat()
-        } else {
-            1f
-        }
 
-        Box(
-            modifier = imageModifier,
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(modifier = imageModifier, contentAlignment = Alignment.Center) {
             Box(
                 modifier = Modifier
-                    .aspectRatio(mediaRatio)
-                    .clip(frameShape)
-                    .border(
-                        width = 1.dp,
-                        color = ShizukuColors.Separator.copy(alpha = ShizukuColors.Separator.alpha * hairlineAlpha),
-                        shape = frameShape,
-                    ),
+                    .aspectRatio(media.ratio)
+                    .printShadow { lift.value }
+                    .clip(ShizukuTokens.ShapePrint)
+                    .background(ShizukuColors.Ice)
+                    .cyanotype { 1f - abs(distance()) * 1.5f },
                 contentAlignment = Alignment.Center,
             ) {
                 if (previewBitmap != null) {

@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import app.shizuku.gallery.core.network.AdminMediaDto
+import app.shizuku.gallery.ui.gallery.isGif
 import app.shizuku.gallery.ui.share.formatByteSize
 import kotlin.math.abs
 
@@ -190,9 +191,7 @@ internal fun formatViewerTechMeta(media: AdminMediaDto): String {
         parts.add("${media.width} × ${media.height}")
     }
     val fmt = when {
-        media.mediaType.equals("gif", ignoreCase = true) ||
-            media.mimeType.equals("image/gif", ignoreCase = true) -> "GIF"
-
+        media.isGif -> "GIF"
         media.mimeType.equals("image/png", ignoreCase = true) -> "PNG"
         media.mimeType.equals("image/webp", ignoreCase = true) -> "WebP"
         else -> "JPEG"

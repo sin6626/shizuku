@@ -2,14 +2,13 @@ package app.shizuku.gallery.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,14 +33,21 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.share.SHARE_SHEET_DISMISS_THRESHOLD_DP
 import app.shizuku.gallery.ui.share.SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC
@@ -50,35 +55,47 @@ import app.shizuku.gallery.ui.share.clampSheetDragOffset
 import app.shizuku.gallery.ui.share.shouldDismissShareSheetOnRelease
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** The drag handle shared by sheets and the viewer's detail drawer. */
+@Composable
+fun GrabHandle() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = ShizukuTokens.Space8, bottom = ShizukuTokens.Space12),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 32.dp, height = 4.dp)
+                .clip(ShizukuTokens.ShapeRound)
+                .background(ShizukuColors.Edge),
+        )
+    }
+}
+
 /**
- * Unified light-only solid #FFFFFF 28dp rounded bottom sheet with:
- * - ContinuityEasing slide-in/slide-out (or 150ms fade when reducedMotion is enabled)
- * - 1:1 vertical drag-to-dismiss on the grab handle + header with threshold/velocity settle
- * - Linked backdrop scrim fade and deferred dismiss callback after exit settles
+ * Solid white sheet. It follows the finger 1:1; a scrolling body scrolls first and hands over at its top. [onDismiss] runs only after the exit has settled.
  */
 @Composable
 fun ShizukuBottomSheet(
-    reducedMotion: Boolean,
     onDismiss: () -> Unit,
-    headerContent: @Composable ColumnScope.() -> Unit,
-    bodyContent: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit,
+    header: @Composable ColumnScope.() -> Unit,
+    body: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit,
 ) {
-    val backdropInteraction = remember { MutableInteractionSource() }
-    val sheetInteraction = remember { MutableInteractionSource() }
+    val reducedMotion = rememberReducedMotion()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val dismissThresholdPx = remember(density) {
-        with(density) { SHARE_SHEET_DISMISS_THRESHOLD_DP.dp.toPx() }
-    }
-    val dismissVelocityThresholdPx = remember(density) {
-        with(density) { SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC.dp.toPx() }
-    }
+    val thresholdPx = with(density) { SHARE_SHEET_DISMISS_THRESHOLD_DP.dp.toPx() }
+    val velocityThresholdPx = with(density) { SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC.dp.toPx() }
 
-    val dragOffsetY = remember { Animatable(0f) }
+    var pulledPx by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var dragDismissing by remember { mutableStateOf(false) }
 
@@ -90,70 +107,84 @@ fun ShizukuBottomSheet(
 
     LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
         if (!dragDismissing && visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
-            onDismiss()
+            currentOnDismiss()
         }
     }
     BackHandler(enabled = visibleState.targetState && !dragDismissing) { requestDismiss() }
 
-    val durationMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_MENU_MS
-    val fadeSpec = tween<Float>(durationMillis = durationMs, easing = ShizukuTokens.ContinuityEasing)
+    val durationMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    val settleSpec = tween<Float>(durationMs, easing = ShizukuTokens.ContinuityEasing)
+    val slideSpec = tween<IntOffset>(durationMs, easing = ShizukuTokens.ContinuityEasing)
 
-    suspend fun settleDrag(velocityPxPerSec: Float) {
+    /** Moves with the finger, synchronously, and returns how much of [delta] it used. */
+    fun drag(delta: Float): Float {
+        if (dragDismissing) {
+            return 0f
+        }
+        settling?.cancel()
+        val before = pulledPx
+        pulledPx = clampSheetDragOffset(before, delta)
+        return pulledPx - before
+    }
+
+    fun settle(velocityPxPerSec: Float) {
         if (dragDismissing) {
             return
         }
-        val shouldDismiss = shouldDismissShareSheetOnRelease(
-            dragOffsetPx = dragOffsetY.value,
+        dragDismissing = shouldDismissShareSheetOnRelease(
+            dragOffsetPx = pulledPx,
             velocityPxPerSec = velocityPxPerSec,
-            dismissThresholdPx = dismissThresholdPx,
-            velocityThresholdPxPerSec = dismissVelocityThresholdPx,
+            dismissThresholdPx = thresholdPx,
+            velocityThresholdPxPerSec = velocityThresholdPx,
         )
-        if (shouldDismiss) {
-            dragDismissing = true
-            val exitTargetPx = maxOf(sheetHeightPx, dismissThresholdPx * 3f)
-            dragOffsetY.animateTo(
-                targetValue = exitTargetPx,
-                animationSpec = tween(durationMs, easing = ShizukuTokens.ContinuityEasing),
-            )
-            onDismiss()
-        } else {
-            dragOffsetY.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMs, easing = ShizukuTokens.ContinuityEasing),
-            )
-        }
-    }
-
-    val draggableState = rememberDraggableState { delta ->
-        if (!dragDismissing) {
-            scope.launch {
-                dragOffsetY.snapTo(clampSheetDragOffset(dragOffsetY.value, delta))
+        val target = if (dragDismissing) maxOf(sheetHeightPx, thresholdPx * 3f) else 0f
+        settling = scope.launch {
+            animate(initialValue = pulledPx, targetValue = target, animationSpec = settleSpec) { value, _ ->
+                pulledPx = value
+            }
+            if (dragDismissing) {
+                currentOnDismiss()
             }
         }
     }
 
-    val dragProgress = if (sheetHeightPx > 0f) {
-        (dragOffsetY.value / sheetHeightPx).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val scrimColor = Color(0x33181818).copy(alpha = 0.2f * (1f - dragProgress))
+    val bodyScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (available.y < 0f && pulledPx > 0f) Offset(0f, drag(available.y)) else Offset.Zero
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (available.y > 0f && source == NestedScrollSource.UserInput) {
+                    Offset(0f, drag(available.y))
+                } else {
+                    Offset.Zero
+                }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulledPx <= 0f || dragDismissing) {
+                    return Velocity.Zero
+                }
+                settle(available.y)
+                return available
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = fadeIn(fadeSpec),
-            exit = fadeOut(fadeSpec),
+            enter = fadeIn(settleSpec),
+            exit = fadeOut(settleSpec),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scrimColor)
+                    .drawBehind {
+                        val pulled = if (sheetHeightPx > 0f) (pulledPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
+                        drawRect(ShizukuColors.Scrim, alpha = 1f - pulled)
+                    }
                     .clickable(
-                        interactionSource = backdropInteraction,
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = requestDismiss,
                     ),
@@ -162,81 +193,32 @@ fun ShizukuBottomSheet(
 
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (reducedMotion) {
-                fadeIn(fadeSpec)
-            } else {
-                slideInVertically(
-                    animationSpec = tween(durationMs, easing = ShizukuTokens.ContinuityEasing),
-                    initialOffsetY = { it },
-                )
-            },
-            exit = if (reducedMotion) {
-                fadeOut(fadeSpec)
-            } else {
-                slideOutVertically(
-                    animationSpec = tween(durationMs, easing = ShizukuTokens.ContinuityEasing),
-                    targetOffsetY = { it },
-                )
-            },
+            enter = if (reducedMotion) fadeIn(settleSpec) else slideInVertically(slideSpec) { it },
+            exit = if (reducedMotion) fadeOut(settleSpec) else slideOutVertically(slideSpec) { it },
         ) {
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-                    .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
-                    .clickable(
-                        interactionSource = sheetInteraction,
-                        indication = null,
-                        onClick = {},
-                    ),
-                shape = ShizukuTokens.ShapeSheetTop,
-                color = ShizukuColors.SurfacePanel,
-                border = BorderStroke(1.dp, ShizukuColors.Separator),
+                    // Outside the offset: the node that reads the finger must not move with the sheet.
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = rememberDraggableState { drag(it) },
+                        onDragStopped = { velocity -> settle(velocity) },
+                    )
+                    .offset { IntOffset(0, pulledPx.roundToInt()) }
+                    .clip(ShizukuTokens.ShapeSheet)
+                    .background(ShizukuColors.Wall)
+                    // Keeps touches off the scrim without turning the whole sheet into one button.
+                    .pointerInput(Unit) {}
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .nestedScroll(bodyScroll),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .imePadding()
-                        .navigationBarsPadding(),
-                ) {
-                    // Dedicated 1:1 vertical drag zone (grab handle + sheet header)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .draggable(
-                                orientation = Orientation.Vertical,
-                                state = draggableState,
-                                onDragStopped = { velocity ->
-                                    scope.launch { settleDrag(velocity) }
-                                },
-                            )
-                            .padding(horizontal = ShizukuTokens.Space24),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = ShizukuTokens.Space12, bottom = ShizukuTokens.Space16),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 36.dp, height = 4.dp)
-                                    .clip(ShizukuTokens.ShapePill)
-                                    .background(Color(0x24181818)),
-                            )
-                        }
-                        headerContent()
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = ShizukuTokens.Space24),
-                    ) {
-                        bodyContent(requestDismiss)
-                    }
-                }
+                GrabHandle()
+                header()
+                body(requestDismiss)
             }
         }
     }

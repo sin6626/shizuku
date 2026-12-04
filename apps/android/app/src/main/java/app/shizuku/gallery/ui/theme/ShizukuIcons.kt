@@ -5,450 +5,116 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.unit.dp
 
-/**
- * Custom 1.5dp linear stroke icons inside a 24dp transparent box (18dp optical glyph bounds).
- * Keeps APK size lean without pulling in material-icons-extended.
- */
+/** Lucide (ISC) outlines, the set the web uses: an 18dp glyph with a 1.5dp stroke in a 24dp box. */
 object ShizukuIcons {
-    private fun linearIcon(
-        name: String,
-        block: ImageVector.Builder.() -> Unit,
-    ): ImageVector =
+    val Search = line(
+        "M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0",
+        "m21 21-4.3-4.3",
+    )
+    val Plus = line(
+        "M5 12h14",
+        "M12 5v14",
+    )
+    val Settings = line(
+        "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z",
+        "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    )
+    val ArrowLeft = line(
+        "m12 19-7-7 7-7",
+        "M19 12H5",
+    )
+    val Close = line(
+        "M18 6 6 18",
+        "m6 6 12 12",
+    )
+    val Link = line(
+        "M9 17H7A5 5 0 0 1 7 7h2",
+        "M15 7h2a5 5 0 1 1 0 10h-2",
+        "M8 12L16 12",
+    )
+    val Info = line(
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M12 16v-4",
+        "M12 8h.01",
+    )
+    val Trash = line(
+        "M3 6h18",
+        "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6",
+        "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2",
+        "M10 11L10 17",
+        "M14 11L14 17",
+    )
+    val Retry = line(
+        "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
+        "M21 3v5h-5",
+    )
+    val FolderPlus = line(
+        "M12 10v6",
+        "M9 13h6",
+        "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
+    )
+    val Lock = line(
+        "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z",
+        "M7 11V7a5 5 0 0 1 10 0v4",
+    )
+    val Eye = line(
+        "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+        "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    )
+    val EyeOff = line(
+        "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+        "M14.084 14.158a3 3 0 0 1-4.242-4.242",
+        "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+        "m2 2 20 20",
+    )
+    val ScanText = line(
+        "M3 7V5a2 2 0 0 1 2-2h2",
+        "M17 3h2a2 2 0 0 1 2 2v2",
+        "M21 17v2a2 2 0 0 1-2 2h-2",
+        "M7 21H5a2 2 0 0 1-2-2v-2",
+        "M7 8h8",
+        "M7 12h10",
+        "M7 16h6",
+    )
+    val Check = line(
+        "M20 6 9 17l-5-5",
+    )
+
+    /** Means "on public display" and nothing else. */
+    val Drop = ImageVector.Builder(
+        name = "Drop",
+        defaultWidth = 8.dp,
+        defaultHeight = 10.dp,
+        viewportWidth = 8f,
+        viewportHeight = 10f,
+    ).addPath(
+        pathData = addPathNodes("M4 0C4 0 8 4 8 6.4A3.8 3.8 0 0 1 4 10 3.8 3.8 0 0 1 0 6.4C0 4 4 0 4 0Z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+
+    private fun line(vararg paths: String): ImageVector =
         ImageVector.Builder(
-            name = name,
             defaultWidth = ShizukuTokens.IconBoxSize,
             defaultHeight = ShizukuTokens.IconBoxSize,
             viewportWidth = 24f,
             viewportHeight = 24f,
-        ).apply(block).build()
-
-    private fun ImageVector.Builder.strokePath(block: PathBuilder.() -> Unit) {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = ShizukuTokens.ICON_STROKE_WIDTH,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-            pathBuilder = block,
-        )
-    }
-
-    val Search: ImageVector by lazy {
-        linearIcon("ShizukuSearch") {
-            strokePath {
-                moveTo(17.5f, 11f)
-                arcTo(6.5f, 6.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 4.5f, 11f)
-                arcTo(6.5f, 6.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 17.5f, 11f)
-                close()
-                moveTo(20f, 20f)
-                lineTo(15.8f, 15.8f)
-            }
-        }
-    }
-
-    val Plus: ImageVector by lazy {
-        linearIcon("ShizukuPlus") {
-            strokePath {
-                moveTo(12f, 5f)
-                lineTo(12f, 19f)
-                moveTo(5f, 12f)
-                lineTo(19f, 12f)
-            }
-        }
-    }
-
-    val Gallery: ImageVector by lazy {
-        linearIcon("ShizukuGallery") {
-            strokePath {
-                moveTo(5.5f, 4f)
-                lineTo(18.5f, 4f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 20f, 5.5f)
-                lineTo(20f, 18.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 18.5f, 20f)
-                lineTo(5.5f, 20f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 4f, 18.5f)
-                lineTo(4f, 5.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 5.5f, 4f)
-                close()
-                moveTo(4.5f, 16.5f)
-                lineTo(9.2f, 11.8f)
-                lineTo(13.2f, 15.8f)
-                lineTo(16f, 13f)
-                lineTo(19.5f, 16.5f)
-                moveTo(9.2f, 8.6f)
-                arcTo(0.8f, 0.8f, 0f, true, true, 7.6f, 8.6f)
-                arcTo(0.8f, 0.8f, 0f, true, true, 9.2f, 8.6f)
-            }
-        }
-    }
-
-    val Collections: ImageVector by lazy {
-        linearIcon("ShizukuCollections") {
-            strokePath {
-                moveTo(4f, 7f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 5.5f, 5.5f)
-                lineTo(9.4f, 5.5f)
-                lineTo(11f, 7.5f)
-                lineTo(18.5f, 7.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 20f, 9f)
-                lineTo(20f, 17.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 18.5f, 19f)
-                lineTo(5.5f, 19f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 4f, 17.5f)
-                close()
-            }
-        }
-    }
-
-    val Lock: ImageVector by lazy {
-        linearIcon("ShizukuLock") {
-            strokePath {
-                moveTo(6.5f, 11f)
-                lineTo(17.5f, 11f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 19f, 12.5f)
-                lineTo(19f, 18.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 17.5f, 20f)
-                lineTo(6.5f, 20f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 5f, 18.5f)
-                lineTo(5f, 12.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 6.5f, 11f)
-                close()
-                moveTo(8.5f, 11f)
-                lineTo(8.5f, 8f)
-                arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f)
-                lineTo(15.5f, 11f)
-            }
-        }
-    }
-
-    val Upload: ImageVector by lazy {
-        linearIcon("ShizukuUpload") {
-            strokePath {
-                moveTo(12f, 15.5f)
-                lineTo(12f, 5f)
-                moveTo(8f, 9f)
-                lineTo(12f, 5f)
-                lineTo(16f, 9f)
-                moveTo(5f, 16.5f)
-                lineTo(5f, 18f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 6.5f, 19.5f)
-                lineTo(17.5f, 19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 19f, 18f)
-                lineTo(19f, 16.5f)
-            }
-        }
-    }
-
-    val Check: ImageVector by lazy {
-        linearIcon("ShizukuCheck") {
-            strokePath {
-                moveTo(5.5f, 12.5f)
-                lineTo(9.8f, 16.8f)
-                lineTo(18.5f, 8f)
-            }
-        }
-    }
-
-    val Globe: ImageVector by lazy {
-        linearIcon("ShizukuGlobe") {
-            strokePath {
-                moveTo(20f, 12f)
-                arcTo(8f, 8f, 0f, true, true, 4f, 12f)
-                arcTo(8f, 8f, 0f, true, true, 20f, 12f)
-                close()
-                moveTo(4.2f, 12f)
-                lineTo(19.8f, 12f)
-                moveTo(12f, 4f)
-                curveTo(14.5f, 6.4f, 15.6f, 9.2f, 15.6f, 12f)
-                curveTo(15.6f, 14.8f, 14.5f, 17.6f, 12f, 20f)
-                curveTo(9.5f, 17.6f, 8.4f, 14.8f, 8.4f, 12f)
-                curveTo(8.4f, 9.2f, 9.5f, 6.4f, 12f, 4f)
-            }
-        }
-    }
-
-    val Tag: ImageVector by lazy {
-        linearIcon("ShizukuTag") {
-            strokePath {
-                moveTo(9f, 5f)
-                lineTo(7f, 19f)
-                moveTo(17f, 5f)
-                lineTo(15f, 19f)
-                moveTo(5f, 9.5f)
-                lineTo(19f, 9.5f)
-                moveTo(4.5f, 14.5f)
-                lineTo(18.5f, 14.5f)
-            }
-        }
-    }
-
-    val Link: ImageVector by lazy {
-        linearIcon("ShizukuLink") {
-            strokePath {
-                moveTo(10.2f, 13.8f)
-                lineTo(13.8f, 10.2f)
-                moveTo(8.8f, 16.2f)
-                lineTo(7.4f, 17.6f)
-                arcTo(3.2f, 3.2f, 0f, false, true, 2.9f, 13.1f)
-                lineTo(5.6f, 10.4f)
-                arcTo(3.2f, 3.2f, 0f, false, true, 10.1f, 10.4f)
-                moveTo(15.2f, 7.8f)
-                lineTo(16.6f, 6.4f)
-                arcTo(3.2f, 3.2f, 0f, false, true, 21.1f, 10.9f)
-                lineTo(18.4f, 13.6f)
-                arcTo(3.2f, 3.2f, 0f, false, true, 13.9f, 13.6f)
-            }
-        }
-    }
-
-    val Note: ImageVector by lazy {
-        linearIcon("ShizukuNote") {
-            strokePath {
-                moveTo(6f, 4.5f)
-                lineTo(18f, 4.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 6f)
-                lineTo(19.5f, 18f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 18f, 19.5f)
-                lineTo(6f, 19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 18f)
-                lineTo(4.5f, 6f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 6f, 4.5f)
-                close()
-                moveTo(8f, 9f)
-                lineTo(16f, 9f)
-                moveTo(8f, 12.5f)
-                lineTo(16f, 12.5f)
-                moveTo(8f, 16f)
-                lineTo(13f, 16f)
-            }
-        }
-    }
-
-    val Settings: ImageVector by lazy {
-        linearIcon("ShizukuSettings") {
-            strokePath {
-                // Six-tooth gear: tooth tips on r=8.6 (18dp glyph incl. stroke), roots on r=6.4.
-                val teeth = 6
-                val tipR = 8.6f
-                val rootR = 6.4f
-                val tipHalf = 11f
-                val rootHalf = 20f
-                for (i in 0 until teeth) {
-                    val c = i * 360f / teeth - 90f
-                    val p1 = gearPoint(rootR, c - rootHalf)
-                    val p2 = gearPoint(tipR, c - tipHalf)
-                    val p3 = gearPoint(tipR, c + tipHalf)
-                    val p4 = gearPoint(rootR, c + rootHalf)
-                    if (i == 0) moveTo(p1.first, p1.second) else lineTo(p1.first, p1.second)
-                    lineTo(p2.first, p2.second)
-                    lineTo(p3.first, p3.second)
-                    lineTo(p4.first, p4.second)
+        ).apply {
+            group(scaleX = GLYPH_SCALE, scaleY = GLYPH_SCALE, pivotX = 12f, pivotY = 12f) {
+                paths.forEach { path ->
+                    addPath(
+                        pathData = addPathNodes(path),
+                        stroke = SolidColor(Color.Black),
+                        strokeLineWidth = ShizukuTokens.ICON_STROKE_WIDTH / GLYPH_SCALE,
+                        strokeLineCap = StrokeCap.Round,
+                        strokeLineJoin = StrokeJoin.Round,
+                    )
                 }
-                close()
-                moveTo(14.75f, 12f)
-                arcTo(2.75f, 2.75f, 0f, isMoreThanHalf = true, isPositiveArc = true, 9.25f, 12f)
-                arcTo(2.75f, 2.75f, 0f, isMoreThanHalf = true, isPositiveArc = true, 14.75f, 12f)
-                close()
             }
-        }
-    }
+        }.build()
 
-    private fun gearPoint(radius: Float, degrees: Float): Pair<Float, Float> {
-        val rad = Math.toRadians(degrees.toDouble())
-        return Pair(
-            12f + radius * kotlin.math.cos(rad).toFloat(),
-            12f + radius * kotlin.math.sin(rad).toFloat(),
-        )
-    }
-
-    val ArrowLeft: ImageVector by lazy {
-        linearIcon("ShizukuArrowLeft") {
-            strokePath {
-                moveTo(19f, 12f)
-                lineTo(5.5f, 12f)
-                moveTo(11f, 6.5f)
-                lineTo(5.5f, 12f)
-                lineTo(11f, 17.5f)
-            }
-        }
-    }
-
-    val Close: ImageVector by lazy {
-        linearIcon("ShizukuClose") {
-            strokePath {
-                moveTo(6.5f, 6.5f)
-                lineTo(17.5f, 17.5f)
-                moveTo(17.5f, 6.5f)
-                lineTo(6.5f, 17.5f)
-            }
-        }
-    }
-
-    val Share: ImageVector by lazy {
-        linearIcon("ShizukuShare") {
-            strokePath {
-                moveTo(12f, 15f)
-                lineTo(12f, 4.5f)
-                moveTo(8f, 8.5f)
-                lineTo(12f, 4.5f)
-                lineTo(16f, 8.5f)
-                moveTo(5.5f, 13.5f)
-                lineTo(5.5f, 18f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 7f, 19.5f)
-                lineTo(17f, 19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 18.5f, 18f)
-                lineTo(18.5f, 13.5f)
-            }
-        }
-    }
-
-    val Copy: ImageVector by lazy {
-        linearIcon("ShizukuCopy") {
-            strokePath {
-                moveTo(9.5f, 9f)
-                lineTo(18f, 9f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 10.5f)
-                lineTo(19.5f, 18f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 18f, 19.5f)
-                lineTo(9.5f, 19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 8f, 18f)
-                lineTo(8f, 10.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 9.5f, 9f)
-                close()
-                moveTo(16f, 9f)
-                lineTo(16f, 6f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 14.5f, 4.5f)
-                lineTo(6f, 4.5f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 4.5f, 6f)
-                lineTo(4.5f, 14.5f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 6f, 16f)
-                lineTo(8f, 16f)
-            }
-        }
-    }
-
-    val Trash: ImageVector by lazy {
-        linearIcon("ShizukuTrash") {
-            strokePath {
-                moveTo(5f, 7f)
-                lineTo(19f, 7f)
-                moveTo(9.5f, 4.5f)
-                lineTo(14.5f, 4.5f)
-                moveTo(7f, 7f)
-                lineTo(7.8f, 18.2f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 9.3f, 19.5f)
-                lineTo(14.7f, 19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, false, 16.2f, 18.2f)
-                lineTo(17f, 7f)
-                moveTo(10.5f, 10.5f)
-                lineTo(10.5f, 16f)
-                moveTo(13.5f, 10.5f)
-                lineTo(13.5f, 16f)
-            }
-        }
-    }
-
-    val Refresh: ImageVector by lazy {
-        linearIcon("ShizukuRefresh") {
-            strokePath {
-                moveTo(18.5f, 10f)
-                arcTo(7f, 7f, 0f, true, false, 17.6f, 16.2f)
-                moveTo(18.5f, 5.5f)
-                lineTo(18.5f, 10f)
-                lineTo(14f, 10f)
-            }
-        }
-    }
-
-    val Edit: ImageVector by lazy {
-        linearIcon("ShizukuEdit") {
-            strokePath {
-                moveTo(15.2f, 5.4f)
-                lineTo(18.6f, 8.8f)
-                lineTo(9.2f, 18.2f)
-                lineTo(5f, 19f)
-                lineTo(5.8f, 14.8f)
-                close()
-            }
-        }
-    }
-
-    val ChevronUp: ImageVector by lazy {
-        linearIcon("ShizukuChevronUp") {
-            strokePath {
-                moveTo(6.5f, 14.5f)
-                lineTo(12f, 9f)
-                lineTo(17.5f, 14.5f)
-            }
-        }
-    }
-
-    val ChevronDown: ImageVector by lazy {
-        linearIcon("ShizukuChevronDown") {
-            strokePath {
-                moveTo(6.5f, 9.5f)
-                lineTo(12f, 15f)
-                lineTo(17.5f, 9.5f)
-            }
-        }
-    }
-
-    val FolderPlus: ImageVector by lazy {
-        linearIcon("ShizukuFolderPlus") {
-            strokePath {
-                moveTo(4f, 7f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 5.5f, 5.5f)
-                lineTo(9.4f, 5.5f)
-                lineTo(11f, 7.5f)
-                lineTo(18.5f, 7.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 20f, 9f)
-                lineTo(20f, 17.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 18.5f, 19f)
-                lineTo(5.5f, 19f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 4f, 17.5f)
-                close()
-                moveTo(12f, 10.8f)
-                lineTo(12f, 16.2f)
-                moveTo(9.3f, 13.5f)
-                lineTo(14.7f, 13.5f)
-            }
-        }
-    }
-
-    val Eye: ImageVector by lazy {
-        linearIcon("ShizukuEye") {
-            strokePath {
-                moveTo(3.5f, 12f)
-                curveTo(5.5f, 8.2f, 8.5f, 6.5f, 12f, 6.5f)
-                curveTo(15.5f, 6.5f, 18.5f, 8.2f, 20.5f, 12f)
-                curveTo(18.5f, 15.8f, 15.5f, 17.5f, 12f, 17.5f)
-                curveTo(8.5f, 17.5f, 5.5f, 15.8f, 3.5f, 12f)
-                close()
-                moveTo(14.5f, 12f)
-                arcTo(2.5f, 2.5f, 0f, true, true, 9.5f, 12f)
-                arcTo(2.5f, 2.5f, 0f, true, true, 14.5f, 12f)
-                close()
-            }
-        }
-    }
-
-    val EyeOff: ImageVector by lazy {
-        linearIcon("ShizukuEyeOff") {
-            strokePath {
-                moveTo(4.5f, 4.5f)
-                lineTo(19.5f, 19.5f)
-                moveTo(10.2f, 6.7f)
-                curveTo(10.8f, 6.6f, 11.4f, 6.5f, 12f, 6.5f)
-                curveTo(15.5f, 6.5f, 18.5f, 8.2f, 20.5f, 12f)
-                curveTo(19.7f, 13.5f, 18.6f, 14.8f, 17.4f, 15.7f)
-                moveTo(14.2f, 17.1f)
-                curveTo(13.5f, 17.4f, 12.8f, 17.5f, 12f, 17.5f)
-                curveTo(8.5f, 17.5f, 5.5f, 15.8f, 3.5f, 12f)
-                curveTo(4.4f, 10.3f, 5.6f, 9f, 7f, 8f)
-            }
-        }
-    }
+    private const val GLYPH_SCALE = 18f / 24f
 }

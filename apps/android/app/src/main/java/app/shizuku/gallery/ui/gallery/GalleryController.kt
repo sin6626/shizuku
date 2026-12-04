@@ -102,22 +102,9 @@ class GalleryController(
         }
     }
 
-    fun selectTab(tab: GalleryTab) {
-        _state.update {
-            it.copy(
-                activeTab = tab,
-                selectedMediaIds = emptySet(),
-            )
-        }
-        if (tab == GalleryTab.COLLECTIONS && _state.value.config.isConfigured && _state.value.collections.isEmpty()) {
-            loadCollections()
-        }
-    }
-
     fun openCollection(collection: AdminCollectionDto) {
         _state.update {
             it.copy(
-                activeTab = GalleryTab.GALLERY,
                 selectedCollection = collection,
                 selectedMediaIds = emptySet(),
             )
@@ -136,7 +123,6 @@ class GalleryController(
     fun openSearch() {
         _state.update {
             it.copy(
-                activeTab = GalleryTab.GALLERY,
                 searchActive = true,
                 selectedMediaIds = emptySet(),
             )

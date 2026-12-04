@@ -3,12 +3,12 @@ package app.shizuku.gallery.ui.gallery
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -17,14 +17,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,11 +47,13 @@ import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ShizukuContainer
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.ui.components.rememberReducedMotion
 import app.shizuku.gallery.ui.settings.BatchCollectionPickerSheet
 import app.shizuku.gallery.ui.settings.ShizukuSettingsScreen
 import app.shizuku.gallery.ui.settings.UploadQueueSheet
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.floatShadow
 import app.shizuku.gallery.ui.viewer.MediaViewerScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -86,7 +89,6 @@ fun ShizukuMainShell(
 
     ShizukuMainContent(
         state = state,
-        onSelectTab = controller::selectTab,
         onOpenSearch = controller::openSearch,
         onCloseSearch = controller::closeSearch,
         onSearchQueryChange = controller::updateSearchQuery,
@@ -161,7 +163,6 @@ fun ShizukuMainShell(
 fun ShizukuMainContent(
     state: GalleryUiState,
     initialViewerDetailsExpanded: Boolean = false,
-    onSelectTab: (GalleryTab) -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
@@ -205,7 +206,7 @@ fun ShizukuMainContent(
     ) -> Unit = { _, _, _, _, _, _ -> },
     onTrashMedia: (AdminMediaDto) -> Unit = {},
 ) {
-    val reducedMotion = rememberGalleryReducedMotion()
+    val reducedMotion = rememberReducedMotion()
     val gridState = rememberLazyStaggeredGridState()
     val uiScope = rememberCoroutineScope()
 
@@ -222,12 +223,9 @@ fun ShizukuMainContent(
     }
 
     val ensureMediaVisibleInGrid: (String) -> Unit = { mediaId ->
-        val index = state.mediaItems.indexOfFirst { it.id == mediaId }
-        if (index >= 0) {
-            val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == index }
-            if (!isVisible) {
-                uiScope.launch { gridState.scrollToItem(index) }
-            }
+        val index = state.wallIndexOf(mediaId)
+        if (index >= 0 && gridState.layoutInfo.visibleItemsInfo.none { it.key == mediaId }) {
+            uiScope.launch { gridState.scrollToItem(index) }
         }
     }
 
@@ -310,7 +308,6 @@ fun ShizukuMainContent(
                         sharedTransitionScope = this@SharedTransitionLayout,
                         isViewerOpen = isViewerOpen,
                         reducedMotion = reducedMotion,
-                        onSelectTab = onSelectTab,
                         onOpenSearch = onOpenSearch,
                         onCloseSearch = onCloseSearch,
                         onSearchQueryChange = onSearchQueryChange,
@@ -407,7 +404,7 @@ fun ShizukuMainContent(
         if (state.showQueueSheet) {
             UploadQueueSheet(
                 items = state.actionableQueueItems,
-                reducedMotion = reducedMotion,
+                previewBitmaps = state.previewBitmaps,
                 onDismiss = onCloseQueueSheet,
                 onRetryItem = onRetryUpload,
                 onRetryAllFailed = onRetryAllFailed,
@@ -421,33 +418,32 @@ fun ShizukuMainContent(
                 selectedMediaCount = state.selectedMediaIds.size,
                 collectionsError = state.collectionsError,
                 isLoading = state.collectionsLoading,
-                reducedMotion = reducedMotion,
                 onRetryCollections = onRetryCollections,
                 onDismiss = onCloseBatchCollection,
                 onConfirm = onConfirmBatchCollections,
             )
         }
 
-        // Subtle solid #FFFFFF feedback pill near top bar
-        val feedback = state.feedback
-        if (feedback != null) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, start = ShizukuTokens.Space24, end = ShizukuTokens.Space24),
-                shape = ShizukuTokens.ShapePill,
-                color = ShizukuColors.SurfacePanel,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (feedback.isError) ShizukuColors.Danger.copy(alpha = 0.35f) else ShizukuColors.Separator,
-                ),
-            ) {
+        AnimatedContent(
+            targetState = state.feedback,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = ShizukuTokens.Space24, vertical = ShizukuTokens.Space8),
+            transitionSpec = { fadeIn(tween(settingsTransitionMs)) togetherWith fadeOut(tween(settingsTransitionMs)) },
+            label = "feedback",
+        ) { feedback ->
+            if (feedback != null) {
                 Text(
                     text = feedback.message,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (feedback.isError) ShizukuColors.Danger else ShizukuColors.TextPrimary,
-                    modifier = Modifier.padding(horizontal = ShizukuTokens.Space16, vertical = ShizukuTokens.Space8),
+                    color = if (feedback.isError) ShizukuColors.Danger else ShizukuColors.Ink,
+                    modifier = Modifier
+                        .padding(ShizukuTokens.Space16)
+                        .floatShadow(12.dp)
+                        .background(ShizukuColors.Wall, ShizukuTokens.ShapeMenu)
+                        .border(1.dp, ShizukuColors.Separator, ShizukuTokens.ShapeMenu)
+                        .padding(horizontal = ShizukuTokens.Space16, vertical = ShizukuTokens.Space12),
                 )
             }
         }
@@ -471,17 +467,5 @@ private fun copyPublicMediaLink(
         controller.showMessage("已复制公开链接")
     } catch (err: Exception) {
         controller.showMessage(err.message ?: "复制公开链接失败", isError = true)
-    }
-}
-
-@Composable
-private fun rememberGalleryReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
     }
 }

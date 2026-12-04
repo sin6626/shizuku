@@ -5,9 +5,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
-/**
- * 4dp spacing grid, 8dp-28dp radii ladder, icon frame sizing, and Continuity easing.
- */
 object ShizukuTokens {
     val Space4 = 4.dp
     val Space8 = 8.dp
@@ -16,31 +13,33 @@ object ShizukuTokens {
     val Space20 = 20.dp
     val Space24 = 24.dp
     val Space32 = 32.dp
-    val Space48 = 48.dp
 
-    val GalleryGap = 12.dp
-    val ScreenHorizontalPadding = 16.dp
+    /** Between pictures, and between the wall and the screen edge. */
+    val WallGap = 6.dp
 
-    val RadiusControl = 8.dp
-    val RadiusTile = 12.dp
-    val RadiusPanel = 16.dp
-    val RadiusDialog = 24.dp
-    val RadiusSheet = 28.dp
+    /** Smallest side of anything that can be tapped. */
+    val TouchTarget = 48.dp
 
-    val ShapeControl = RoundedCornerShape(RadiusControl)
-    val ShapeTile = RoundedCornerShape(RadiusTile)
-    val ShapePanel = RoundedCornerShape(RadiusPanel)
-    val ShapeDialog = RoundedCornerShape(RadiusDialog)
-    val ShapeSheetTop = RoundedCornerShape(topStart = RadiusSheet, topEnd = RadiusSheet)
-    val ShapePill = CircleShape
+    /** A picture is photo paper, not a card. */
+    val RadiusPrint = 3.dp
+
+    val ShapePrint = RoundedCornerShape(RadiusPrint)
+    val ShapeControl = RoundedCornerShape(8.dp)
+    val ShapeMenu = RoundedCornerShape(12.dp)
+    val ShapeDock = RoundedCornerShape(16.dp)
+    val ShapeSheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val ShapeRound = CircleShape
 
     val IconBoxSize = 24.dp
-    val IconGlyphSize = 18.dp
     const val ICON_STROKE_WIDTH = 1.5f
 
     val ContinuityEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
     const val MOTION_FULLSCREEN_MS = 480
     const val MOTION_MENU_MS = 380
     const val MOTION_PILL_MS = 420
+    const val MOTION_DEVELOP_MS = 900
     const val MOTION_REDUCED_MS = 150
+
+    fun motion(durationMs: Int, reducedMotion: Boolean): Int =
+        if (reducedMotion) MOTION_REDUCED_MS else durationMs
 }

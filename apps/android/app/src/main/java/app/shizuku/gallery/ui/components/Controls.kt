@@ -1,0 +1,299 @@
+package app.shizuku.gallery.ui.components
+
+import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTokens
+
+/** True when system animations are off: motion falls back to a 150ms fade. */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = ShizukuColors.InkSecondary,
+) {
+    Box(
+        modifier = modifier
+            .size(ShizukuTokens.TouchTarget)
+            .clip(ShizukuTokens.ShapeControl)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint)
+    }
+}
+
+/** Plain words that act. */
+@Composable
+fun TextAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = ShizukuColors.Accent,
+) {
+    Box(
+        modifier = modifier
+            .height(ShizukuTokens.TouchTarget)
+            .clip(ShizukuTokens.ShapeControl)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = ShizukuTokens.Space12),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+fun ActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(durationMillis = 120, easing = ShizukuTokens.ContinuityEasing),
+        label = "press",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .alpha(if (enabled) 1f else 0.45f)
+            .height(52.dp)
+            .clip(ShizukuTokens.ShapeControl)
+            .background(if (primary) ShizukuColors.Accent else ShizukuColors.Fill)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = ShizukuTokens.Space16),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (primary) ShizukuColors.OnAccent else ShizukuColors.Ink,
+            maxLines = 1,
+        )
+    }
+}
+
+/** One switch for public or private, the drop appears only when the picture is on display. */
+@Composable
+fun VisibilityToggle(
+    isPublic: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS / 2, rememberReducedMotion())
+    val track by animateColorAsState(
+        targetValue = if (isPublic) ShizukuColors.Accent else ShizukuColors.Edge,
+        animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing),
+        label = "track",
+    )
+    val thumb by animateDpAsState(
+        targetValue = if (isPublic) 20.dp else 2.dp,
+        animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing),
+        label = "thumb",
+    )
+    Row(
+        modifier = modifier
+            .height(ShizukuTokens.TouchTarget)
+            .clip(ShizukuTokens.ShapeControl)
+            .toggleable(value = isPublic, enabled = enabled, role = Role.Switch, onValueChange = { onToggle() })
+            .padding(start = ShizukuTokens.Space8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+    ) {
+        if (isPublic) {
+            Icon(imageVector = ShizukuIcons.Drop, contentDescription = null, tint = ShizukuColors.Accent)
+        }
+        Text(
+            text = if (isPublic) "公开" else "私密",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isPublic) ShizukuColors.Ink else ShizukuColors.InkSecondary,
+        )
+        Box(
+            modifier = Modifier
+                .size(width = 42.dp, height = 24.dp)
+                .clip(ShizukuTokens.ShapeRound)
+                .background(track),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(thumb.roundToPx(), 0) }
+                    .size(20.dp)
+                    .clip(ShizukuTokens.ShapeRound)
+                    .background(ShizukuColors.Wall),
+            )
+        }
+    }
+}
+
+/** A line to write on: no box, one hairline that turns blue while writing. */
+@Composable
+fun LineField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    secret: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val line = if (focused) ShizukuColors.Accent else ShizukuColors.Separator
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else 3,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        interactionSource = interaction,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        cursorBrush = SolidColor(ShizukuColors.Accent),
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val y = size.height - 0.5.dp.toPx()
+                drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+            },
+        decorationBox = { field ->
+            Row(
+                modifier = Modifier.heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = ShizukuColors.InkTertiary,
+                    modifier = Modifier.width(52.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = ShizukuTokens.Space12),
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = ShizukuColors.InkTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    field()
+                }
+                trailing?.invoke(this)
+            }
+        },
+    )
+}
+
+/** A collection name that can be picked; picked ones read in blue with a tick. */
+@Composable
+fun NameChip(
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(ShizukuTokens.ShapeControl)
+            .background(if (selected) ShizukuColors.Ice else ShizukuColors.Mist)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+            .padding(start = if (selected) ShizukuTokens.Space8 else ShizukuTokens.Space16, end = ShizukuTokens.Space16),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = ShizukuIcons.Check,
+                contentDescription = null,
+                tint = ShizukuColors.Accent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) ShizukuColors.Accent else ShizukuColors.InkSecondary,
+            maxLines = 1,
+        )
+    }
+}
