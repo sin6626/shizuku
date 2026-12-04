@@ -6,7 +6,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'empty']);
+const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'feeds', 'empty']);
 
 function parseArgs(argv) {
   const opts = {
@@ -48,6 +48,7 @@ const cfg = globalThis.__SHIZUKU_VERIFY_CONFIG;
 const { runPublicWallSuite } = await import(cfg.publicWallModuleUrl);
 const { runPrivateAdminSuite } = await import(cfg.privateAdminModuleUrl);
 const { runOverlaysSuite } = await import(cfg.overlaysModuleUrl);
+const { runFeedsSuite } = await import(cfg.feedsModuleUrl);
 const { runEmptyStatesSuite } = await import(cfg.emptyStatesModuleUrl);
 
 const checks = [];
@@ -92,12 +93,15 @@ try {
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'overlays') {
     await runOverlaysSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'feeds') {
+    await runFeedsSuite({ page, cfg, checks });
   } else if (cfg.suite === 'empty') {
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'all') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
     await runOverlaysSuite({ page, cfg, checks, screenshots });
+    await runFeedsSuite({ page, cfg, checks });
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
   } else {
     throw new Error('Unknown suite: ' + cfg.suite);
@@ -177,6 +181,7 @@ async function main() {
     publicWallModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-public-wall.mjs')).href,
     privateAdminModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-private-admin.mjs')).href,
     overlaysModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-overlays.mjs')).href,
+    feedsModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-feeds.mjs')).href,
     emptyStatesModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-empty-states.mjs')).href,
     seed: {
       adminPassword: seedData.adminPassword,
