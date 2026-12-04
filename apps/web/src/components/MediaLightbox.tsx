@@ -314,7 +314,7 @@ export function MediaLightbox({
   }, [media.displayUrl]);
 
   // Hide the picture on the page behind (prevents a ghost double image) and lock that page's scroll.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isModal) {
       return;
     }

@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { useLightboxVisibility } from '../lib/lightbox-context';
@@ -7,6 +7,9 @@ import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
 import { MediaPrint } from './MediaPrint';
 import type { GalleryViewProps } from './SpreadView';
+
+/** On touch, the row passing this height of the screen is the one on show. */
+const READING_LINE = 0.57;
 
 function dayLabel(epochMs: number): string {
   const date = new Date(epochMs);
@@ -54,6 +57,7 @@ export interface IndexViewProps extends Omit<GalleryViewProps, 'onActionError'> 
 /** C · Blue-ink index: read titles, see the picture beside them. */
 export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail }: IndexViewProps) {
   const listRef = useRef<HTMLElement>(null);
+  const plateRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState(items[0]?.id ?? '');
   const { hiddenMediaId } = useLightboxVisibility();
   const active = items.find((item) => item.id === activeId) ?? items[0];
@@ -61,14 +65,27 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
   const viewerOpenRef = useRef(false);
   viewerOpenRef.current = hiddenMediaId !== null;
 
-  // Follow the viewer, so the picture it closes on is already the one on show here.
-  useEffect(() => {
-    if (hiddenMediaId) {
-      setActiveId(hiddenMediaId);
+  // Follow the viewer while it covers this page: its picture is the one on show here, and the list waits at its row.
+  useLayoutEffect(() => {
+    if (!hiddenMediaId) {
+      return;
     }
-  }, [hiddenMediaId]);
+    setActiveId(hiddenMediaId);
+    const row = listRef.current?.querySelector(`[data-index-id="${CSS.escape(hiddenMediaId)}"]`);
+    if (!row || !plateRef.current) {
+      return;
+    }
+    const { left, top, bottom } = row.getBoundingClientRect();
+    const plate = plateRef.current.getBoundingClientRect();
+    // On phones the picture lies over the top of the list.
+    const visibleFrom = plate.left <= left ? plate.bottom : 0;
+    if (bottom <= visibleFrom || top >= window.innerHeight) {
+      const toLine = (top + bottom) / 2 - window.innerHeight * READING_LINE;
+      window.scrollBy({ top: toLine, behavior: 'instant' });
+    }
+  }, [hiddenMediaId, items]);
 
-  // Touch has no hover, so the row passing the middle of the list is the one on show.
+  // Touch has no hover, so the row passing the reading line is the one on show.
   useEffect(() => {
     const list = listRef.current;
     if (!list || !window.matchMedia('(hover: none), (max-width: 699px)').matches) {
@@ -110,7 +127,7 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
         })}
         {tail}
       </nav>
-      <div className="sz-plate">
+      <div ref={plateRef} className="sz-plate">
         {active && (
           <div
             key={active.id}
