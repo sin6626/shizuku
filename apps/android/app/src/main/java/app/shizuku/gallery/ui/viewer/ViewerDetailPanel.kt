@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,9 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +45,29 @@ import app.shizuku.gallery.ui.components.GrabHandle
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.LineField
 import app.shizuku.gallery.ui.components.NameChip
+import app.shizuku.gallery.ui.components.NewCollectionChip
+import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.components.VisibilityToggle
+import app.shizuku.gallery.ui.components.bottomSafePadding
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import java.io.Serializable
+
+/** What the user is writing about one picture. Serializable so that it survives a rotation. */
+internal data class MediaDraft(
+    val title: String,
+    val tags: String,
+    val note: String,
+    val collectionIds: List<String>,
+) : Serializable {
+    constructor(media: AdminMediaDto) : this(
+        title = media.title.orEmpty(),
+        tags = media.tags.joinToString(" "),
+        note = media.note.orEmpty(),
+        collectionIds = media.collectionIds,
+    )
+}
 
 /**
  * The words under the picture, written straight on the wall. Drag or tap to open the rest.
@@ -59,34 +76,36 @@ import app.shizuku.gallery.ui.theme.ShizukuTokens
 @Composable
 internal fun ViewerDetailPanel(
     media: AdminMediaDto,
+    draft: MediaDraft,
+    isDirty: Boolean,
     collections: List<AdminCollectionDto>,
     expanded: Boolean,
     isMutating: Boolean,
     isForwarding: Boolean,
+    isRecognizing: Boolean,
     reducedMotion: Boolean,
+    onDraftChange: (MediaDraft) -> Unit,
     onSetExpanded: (Boolean) -> Unit,
     onForwardShare: () -> Unit,
     onCopyPublicLink: () -> Unit,
     onToggleVisibility: () -> Unit,
-    onSaveMetadata: (title: String, tagsDraft: String, note: String, collectionIds: List<String>) -> Unit,
+    onRecognizeText: () -> Unit,
+    onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
+    onSave: () -> Unit,
     onTrash: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var title by rememberSaveable(media.id, media.title) { mutableStateOf(media.title.orEmpty()) }
-    var tags by rememberSaveable(media.id, media.tags) { mutableStateOf(media.tags.joinToString(" ")) }
-    var note by rememberSaveable(media.id, media.note) { mutableStateOf(media.note.orEmpty()) }
-    var collectionIds by rememberSaveable(media.id, media.collectionIds) { mutableStateOf(media.collectionIds) }
-
     val toggleThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(ShizukuColors.Wall)
             .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing))
+            .bottomSafePadding()
             .imePadding()
-            .navigationBarsPadding()
             .padding(horizontal = ShizukuTokens.Space20)
             .padding(bottom = ShizukuTokens.Space12),
     ) {
@@ -119,7 +138,7 @@ internal fun ViewerDetailPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (expanded) {
-                        TitleField(title = title, onTitleChange = { title = it })
+                        TitleField(title = draft.title, onTitleChange = { onDraftChange(draft.copy(title = it)) })
                     } else {
                         Text(
                             text = media.title?.takeIf { it.isNotBlank() } ?: "未命名",
@@ -147,13 +166,12 @@ internal fun ViewerDetailPanel(
         if (expanded) {
             ViewerDetails(
                 media = media,
+                draft = draft,
                 collections = collections,
-                tags = tags,
-                note = note,
-                collectionIds = collectionIds,
-                onTagsChange = { tags = it },
-                onNoteChange = { note = it },
-                onCollectionIdsChange = { collectionIds = it },
+                isRecognizing = isRecognizing,
+                onDraftChange = onDraftChange,
+                onRecognizeText = onRecognizeText,
+                onCreateCollection = onCreateCollection,
             )
         }
 
@@ -167,8 +185,9 @@ internal fun ViewerDetailPanel(
             if (expanded) {
                 ActionButton(
                     label = if (isMutating) "保存中…" else "保存修改",
-                    enabled = !isMutating,
-                    onClick = { onSaveMetadata(title, tags, note, collectionIds) },
+                    primary = isDirty,
+                    enabled = isDirty && !isMutating,
+                    onClick = onSave,
                     modifier = Modifier.weight(1f),
                 )
                 IconAction(
@@ -208,14 +227,14 @@ internal fun ViewerDetailPanel(
 @Composable
 private fun ColumnScope.ViewerDetails(
     media: AdminMediaDto,
+    draft: MediaDraft,
     collections: List<AdminCollectionDto>,
-    tags: String,
-    note: String,
-    collectionIds: List<String>,
-    onTagsChange: (String) -> Unit,
-    onNoteChange: (String) -> Unit,
-    onCollectionIdsChange: (List<String>) -> Unit,
+    isRecognizing: Boolean,
+    onDraftChange: (MediaDraft) -> Unit,
+    onRecognizeText: () -> Unit,
+    onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
 ) {
+    val latestDraft by rememberUpdatedState(draft)
     Column(
         modifier = Modifier
             .weight(1f, fill = false)
@@ -223,45 +242,64 @@ private fun ColumnScope.ViewerDetails(
             .verticalScroll(rememberScrollState())
             .padding(top = ShizukuTokens.Space8),
     ) {
-        LineField(label = "标签", value = tags, onValueChange = onTagsChange, placeholder = "用空格分开")
+        LineField(
+            label = "标签",
+            value = draft.tags,
+            onValueChange = { onDraftChange(draft.copy(tags = it)) },
+            placeholder = "用空格分开",
+        )
         LineField(
             label = "备注",
-            value = note,
-            onValueChange = onNoteChange,
+            value = draft.note,
+            onValueChange = { onDraftChange(draft.copy(note = it)) },
             placeholder = "只有自己看得见",
             singleLine = false,
         )
 
-        if (collections.isNotEmpty()) {
-            DetailLabel("合集")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
-                verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
-            ) {
-                collections.forEach { collection ->
-                    val selected = collection.id in collectionIds
-                    NameChip(
-                        name = collection.name,
-                        selected = selected,
-                        onClick = {
-                            onCollectionIdsChange(
-                                if (selected) collectionIds - collection.id else collectionIds + collection.id,
-                            )
-                        },
-                    )
-                }
+        DetailLabel("合集")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+            verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+        ) {
+            collections.forEach { collection ->
+                val selected = collection.id in draft.collectionIds
+                NameChip(
+                    name = collection.name,
+                    selected = selected,
+                    onClick = {
+                        val picked = if (selected) draft.collectionIds - collection.id else draft.collectionIds + collection.id
+                        onDraftChange(draft.copy(collectionIds = picked))
+                    },
+                )
             }
+            NewCollectionChip(
+                onCreate = { name ->
+                    onCreateCollection(name) { created ->
+                        val picked = (latestDraft.collectionIds + created.id).distinct()
+                        onDraftChange(latestDraft.copy(collectionIds = picked))
+                    }
+                },
+            )
         }
 
         val ocrText = media.ocrText.trim()
-        if (ocrText.isNotEmpty() || media.ocrStatus == "pending") {
+        if (ocrText.isNotEmpty() || media.ocrStatus != "done") {
             DetailLabel("图里的字")
-            SelectionContainer {
-                Text(
-                    text = ocrText.ifEmpty { "还没识别" },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (ocrText.isEmpty()) ShizukuColors.InkTertiary else ShizukuColors.InkSecondary,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = ocrText.ifEmpty { "还没识别" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (ocrText.isEmpty()) ShizukuColors.InkTertiary else ShizukuColors.InkSecondary,
+                    )
+                }
+                if (media.ocrStatus != "done") {
+                    TextAction(
+                        label = if (isRecognizing) "识别中…" else "识别",
+                        enabled = !isRecognizing,
+                        onClick = onRecognizeText,
+                    )
+                }
             }
         }
     }

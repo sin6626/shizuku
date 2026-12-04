@@ -37,7 +37,7 @@ object ShizukuTokens {
     const val MOTION_FULLSCREEN_MS = 480
     const val MOTION_MENU_MS = 380
     const val MOTION_PILL_MS = 420
-    const val MOTION_DEVELOP_MS = 900
+    const val MOTION_DEVELOP_MS = 400
     const val MOTION_REDUCED_MS = 150
 
     fun motion(durationMs: Int, reducedMotion: Boolean): Int =

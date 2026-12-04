@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
+import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
@@ -86,11 +87,12 @@ internal fun GalleryDock(
     onOpenCollection: (AdminCollectionDto) -> Unit,
     onRetryCollections: () -> Unit,
     onQuickAddClick: () -> Unit,
-    onSelectAll: () -> Unit,
+    onToggleSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onBatchCollect: () -> Unit,
     onBatchSetVisibility: (MediaVisibility) -> Unit,
     onBatchTrash: () -> Unit,
+    onCreateCollection: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val mode = when {
@@ -127,6 +129,7 @@ internal fun GalleryDock(
                     onShowAll = onShowAll,
                     onOpenCollection = onOpenCollection,
                     onRetryCollections = onRetryCollections,
+                    onCreateCollection = onCreateCollection,
                 )
                 IconAction(
                     icon = ShizukuIcons.Search,
@@ -167,14 +170,18 @@ internal fun GalleryDock(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextAction(label = "全选", color = ShizukuColors.InkSecondary, onClick = onSelectAll)
+                    TextAction(
+                        label = if (state.allSelected) "取消全选" else "全选",
+                        color = ShizukuColors.InkSecondary,
+                        onClick = onToggleSelectAll,
+                    )
                     TextAction(label = "完成", onClick = onClearSelection)
                 }
                 Row {
-                    val enabled = !state.isMutating
+                    val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
                     BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
                     BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
-                    BatchAction("私密", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
+                    BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
                     BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuColors.Danger)
                 }
             }
@@ -189,6 +196,7 @@ private fun RowScope.CollectionNames(
     onShowAll: () -> Unit,
     onOpenCollection: (AdminCollectionDto) -> Unit,
     onRetryCollections: () -> Unit,
+    onCreateCollection: (String) -> Unit,
 ) {
     val current = state.selectedCollection
     val position = state.collections.indexOfFirst { it.id == current?.id }
@@ -224,10 +232,12 @@ private fun RowScope.CollectionNames(
                     onClick = { onOpenCollection(collection) },
                 )
             }
-            if (state.collectionsError != null && state.collections.isEmpty()) {
+            if (state.collections.isEmpty() && state.collectionsError != null) {
                 item(key = "__retry__") {
                     TextAction(label = "合集没加载出来，重试", onClick = onRetryCollections)
                 }
+            } else if (state.collections.isEmpty() && !state.collectionsLoading) {
+                item(key = "__new__") { NewCollectionChip(onCreate = onCreateCollection) }
             }
         }
     }
@@ -390,17 +400,17 @@ private fun RowScope.BatchAction(
     onClick: () -> Unit,
     color: Color = ShizukuColors.Ink,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .weight(1f)
             .height(ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeMenu)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4, Alignment.CenterHorizontally),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = color)
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color)
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }

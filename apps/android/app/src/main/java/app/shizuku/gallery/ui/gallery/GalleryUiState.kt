@@ -32,6 +32,13 @@ sealed interface WallNotice {
 data class UiFeedback(
     val message: String,
     val isError: Boolean = false,
+    val canUndo: Boolean = false,
+)
+
+data class TrashUiState(
+    val items: List<AdminMediaDto> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
 )
 
 data class GalleryUiState(
@@ -51,21 +58,34 @@ data class GalleryUiState(
     val collectionsLoading: Boolean = false,
     val collectionsError: String? = null,
     val selectedMediaIds: Set<String> = emptySet(),
+    /** Still selecting, with everything just taken off the selection. */
+    val selectingNone: Boolean = false,
     val pendingUploads: List<PendingUploadEntity> = emptyList(),
     val viewerMediaId: String? = null,
     val viewerDetailLoading: Boolean = false,
     val showSettings: Boolean = false,
     val showQueueSheet: Boolean = false,
     val showBatchCollectionSheet: Boolean = false,
+    val showTrash: Boolean = false,
+    val trash: TrashUiState = TrashUiState(),
+    val forwardCacheBytes: Long = 0L,
     val isMutating: Boolean = false,
     val isForwarding: Boolean = false,
+    val isRecognizing: Boolean = false,
     val connectionTest: ConnectionTestState = ConnectionTestState.Idle,
     val feedback: UiFeedback? = null,
     /** Optional in-memory bitmaps used exclusively by offline Roborazzi visual tests. */
     val previewBitmaps: Map<String, ImageBitmap> = emptyMap(),
 ) {
     val isSelectionMode: Boolean
-        get() = selectedMediaIds.isNotEmpty()
+        get() = selectingNone || selectedMediaIds.isNotEmpty()
+
+    val allSelected: Boolean
+        get() = mediaItems.isNotEmpty() && selectedMediaIds.size == mediaItems.size
+
+    /** Only the rarer kind is marked on the wall, so that a mark still says something. */
+    val markedVisibility: String
+        get() = if (mediaItems.count { it.visibility == "public" } * 2 > mediaItems.size) "private" else "public"
 
     val activeUploadCount: Int
         get() = pendingUploads.count { it.status in UploadQueueStatus.ACTIVE_STATUSES }
@@ -113,6 +133,16 @@ data class GalleryUiState(
             loaded.query.isNotEmpty() || searchQuery.isNotBlank() -> null
             selectedCollection != null -> WallNotice.EmptyCollection
             else -> WallNotice.EmptyGallery
+        }
+
+    /** Keeps the last answer while the next one is on its way. */
+    val searchSummary: String
+        get() = when {
+            loaded == null || loaded.query.isEmpty() -> "搜索中…"
+            // The wall itself says that there is nothing.
+            mediaItems.isEmpty() -> ""
+            nextCursor != null -> "搜到 ${mediaItems.size}+ 张"
+            else -> "搜到 ${mediaItems.size} 张"
         }
 
     /** Grid position of a picture: one opening item and the uploads come first. */

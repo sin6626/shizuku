@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.gallery
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,49 +30,70 @@ import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
-/** First item of the wall: the house name, or the name of the collection on show. */
+internal val WallBarHeight = 56.dp
+
+/** First item of the wall: room under the bar, and the name of the collection on show. */
 @Composable
-internal fun WallOpening(
+internal fun WallOpening(state: GalleryUiState) {
+    Column {
+        Spacer(modifier = Modifier.height(WallBarHeight))
+        if (state.selectedCollection != null && state.searchQuery.isBlank()) {
+            CollectionOpening(state.selectedCollection)
+        }
+    }
+}
+
+/** Always as tall, whatever it says, so the wall below never jumps. */
+@Composable
+internal fun WallBar(
     state: GalleryUiState,
     onOpenSettings: () -> Unit,
     onOpenQueueSheet: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    when {
-        state.searchQuery.isNotBlank() -> Spacer(modifier = Modifier.height(0.dp))
-        state.selectedCollection != null -> CollectionOpening(state.selectedCollection)
-        else -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = ShizukuTokens.Space8),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(WallBarHeight)
+            .background(ShizukuColors.Wall)
+            // Same edges as the pictures, and the words start with the collection names.
+            .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.WallGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val searching = state.searchQuery.isNotBlank()
+        if (!searching) {
             Image(
                 painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
                 contentDescription = null,
                 modifier = Modifier.size(28.dp),
             )
-            Text(
-                text = "Shizuku",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = ShizukuTokens.Space8),
-            )
-            when {
-                state.failedUploadCount > 0 -> TextAction(
-                    label = "${state.failedUploadCount} 张上传失败",
-                    color = ShizukuColors.Danger,
-                    onClick = onOpenQueueSheet,
-                )
-
-                state.activeUploadCount > 0 -> TextAction(
-                    label = "${state.activeUploadCount} 张待同步",
-                    onClick = onOpenQueueSheet,
-                )
-            }
-            IconAction(icon = ShizukuIcons.Settings, label = "设置", onClick = onOpenSettings)
         }
+        Text(
+            text = when {
+                searching -> state.searchSummary
+                state.selectedCollection != null -> ""
+                else -> "Shizuku"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = ShizukuTokens.Space8),
+        )
+        when {
+            state.failedUploadCount > 0 -> TextAction(
+                label = "${state.failedUploadCount} 张上传失败",
+                color = ShizukuColors.Danger,
+                onClick = onOpenQueueSheet,
+            )
+
+            state.activeUploadCount > 0 -> TextAction(
+                label = "${state.activeUploadCount} 张待同步",
+                onClick = onOpenQueueSheet,
+            )
+        }
+        IconAction(icon = ShizukuIcons.Settings, label = "设置", onClick = onOpenSettings)
     }
 }
 
@@ -81,7 +103,7 @@ private fun CollectionOpening(collection: AdminCollectionDto) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space8, top = 40.dp, bottom = 20.dp),
+            .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space8, top = ShizukuTokens.Space8, bottom = ShizukuTokens.Space20),
     ) {
         BoxWithConstraints {
             // A Chinese character is one em wide, a Latin letter a little over half.

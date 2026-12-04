@@ -14,20 +14,18 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,11 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -58,32 +59,38 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.media.ThumbHashDecoder
 import app.shizuku.gallery.core.network.AdminMediaDto
-import app.shizuku.gallery.core.network.ShizukuApiClient
 import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.ui.components.RisingPicture
+import app.shizuku.gallery.ui.components.bottomSafeInsets
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
+import kotlin.math.roundToInt
 
-/** Two columns, original proportions, nothing but pictures. The opening scrolls away with them. */
+/** Fine columns: they are what lets two pictures share a row by their own proportions. */
+private const val GRID_COLUMNS = 360
+
+internal const val WALL_TEST_TAG = "shizuku_wall"
+
+/** Two pictures to a row in reading order, whole and equally tall. Nothing but pictures. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun GalleryWall(
     state: GalleryUiState,
-    gridState: LazyStaggeredGridState,
+    gridState: LazyGridState,
     sharedTransitionScope: SharedTransitionScope,
     isViewerOpen: Boolean,
     reducedMotion: Boolean,
-    onOpenSettings: () -> Unit,
     onOpenQueueSheet: () -> Unit,
     notice: @Composable () -> Unit,
     onLoadMore: () -> Unit,
     onMediaClick: (AdminMediaDto) -> Unit,
     onMediaLongPress: (AdminMediaDto) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val shouldLoadMore by remember(state.mediaItems.size, state.nextCursor) {
         derivedStateOf {
@@ -103,62 +110,96 @@ internal fun GalleryWall(
         easing = ShizukuTokens.ContinuityEasing,
     )
 
-    LazyVerticalStaggeredGrid(
-        state = gridState,
-        columns = StaggeredGridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = ShizukuTokens.WallGap,
-            end = ShizukuTokens.WallGap,
-            bottom = dockClearance(),
-        ),
-        horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.WallGap),
-        verticalItemSpacing = ShizukuTokens.WallGap,
-    ) {
-        // Always exactly one item, so GalleryUiState.wallIndexOf can count on it.
-        item(key = "__opening__", span = StaggeredGridItemSpan.FullLine) {
-            WallOpening(state = state, onOpenSettings = onOpenSettings, onOpenQueueSheet = onOpenQueueSheet)
-        }
-
-        items(items = state.wallUploads, key = { "upload_${it.id}" }) { upload ->
-            UploadPrint(
-                upload = upload,
-                previewBitmap = state.previewBitmaps[upload.id],
-                onClick = onOpenQueueSheet,
-                modifier = Modifier.animateItem(placementSpec = placementSpec),
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val gap = ShizukuTokens.WallGap
+        val width = maxWidth - gap * 2
+        val uploads = state.wallUploads
+        // Pictures on their way in are shown square: their proportions are only known once they have arrived.
+        val places = remember(uploads.size, state.mediaItems, width) {
+            hangPictures(
+                ratios = List(uploads.size) { 1f } + state.mediaItems.map { it.ratio },
+                wall = width.value,
+                gap = gap.value,
             )
         }
-
-        items(items = state.mediaItems, key = { it.id }) { media ->
-            WallPrint(
-                media = media,
-                serverBaseUrl = state.config.serverBaseUrl,
-                previewBitmap = state.previewBitmaps[media.id],
-                selectionMode = state.isSelectionMode,
-                selected = media.id in state.selectedMediaIds,
-                sharedTransitionScope = sharedTransitionScope,
-                isViewerOpen = isViewerOpen,
-                reducedMotion = reducedMotion,
-                onClick = { onMediaClick(media) },
-                onLongClick = { onMediaLongPress(media) },
-                modifier = Modifier.animateItem(placementSpec = placementSpec),
-            )
+        val markedVisibility = remember(state.mediaItems) { state.markedVisibility }
+        val span: (Int) -> GridItemSpan = { place ->
+            val left = places[place - place % 2].width + gap.value / 2
+            val columns = (left / width.value * GRID_COLUMNS).roundToInt().coerceIn(1, GRID_COLUMNS - 1)
+            GridItemSpan(if (place % 2 == 0) columns else GRID_COLUMNS - columns)
+        }
+        val hung: (Int) -> Modifier = { place ->
+            val beside = gap / 2
+            Modifier
+                .padding(start = if (place % 2 == 0) 0.dp else beside, end = if (place % 2 == 0) beside else 0.dp)
+                .height(places[place].height.dp)
         }
 
-        if (state.isLoadingMore) {
-            item(key = "__loading_more__", span = StaggeredGridItemSpan.FullLine) {
-                Text(
-                    text = "加载中…",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ShizukuColors.InkTertiary,
-                    modifier = Modifier.padding(ShizukuTokens.Space12),
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Fixed(GRID_COLUMNS),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(WALL_TEST_TAG),
+            contentPadding = PaddingValues(start = gap, end = gap, bottom = dockClearance()),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            // Always exactly one item, so GalleryUiState.wallIndexOf can count on it.
+            item(key = "__opening__", span = { GridItemSpan(maxLineSpan) }) { WallOpening(state) }
+
+            itemsIndexed(
+                items = uploads,
+                key = { _, upload -> "upload_${upload.id}" },
+                span = { index, _ -> span(index) },
+            ) { index, upload ->
+                UploadPrint(
+                    upload = upload,
+                    previewBitmap = state.previewBitmaps[upload.id],
+                    onClick = onOpenQueueSheet,
+                    modifier = Modifier
+                        .animateItem(placementSpec = placementSpec)
+                        .then(hung(index)),
                 )
             }
-        }
 
-        // Only reached with uploads on the wall: a load that failed still has to say so.
-        if (state.wallNotice != null) {
-            item(key = "__notice__", span = StaggeredGridItemSpan.FullLine) { notice() }
+            itemsIndexed(
+                items = state.mediaItems,
+                key = { _, media -> media.id },
+                span = { index, _ -> span(uploads.size + index) },
+            ) { index, media ->
+                WallPrint(
+                    media = media,
+                    serverBaseUrl = state.config.serverBaseUrl,
+                    previewBitmap = state.previewBitmaps[media.id],
+                    marked = media.visibility == markedVisibility,
+                    selectionMode = state.isSelectionMode,
+                    selected = media.id in state.selectedMediaIds,
+                    sharedTransitionScope = sharedTransitionScope,
+                    isViewerOpen = isViewerOpen,
+                    reducedMotion = reducedMotion,
+                    onClick = { onMediaClick(media) },
+                    onLongClick = { onMediaLongPress(media) },
+                    modifier = Modifier
+                        .animateItem(placementSpec = placementSpec)
+                        .then(hung(uploads.size + index)),
+                )
+            }
+
+            if (state.isLoadingMore) {
+                item(key = "__loading_more__", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "加载中…",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ShizukuColors.InkTertiary,
+                        modifier = Modifier.padding(ShizukuTokens.Space12),
+                    )
+                }
+            }
+
+            // Only reached with uploads on the wall: a load that failed still has to say so.
+            if (state.wallNotice != null) {
+                item(key = "__notice__", span = { GridItemSpan(maxLineSpan) }) { notice() }
+            }
         }
     }
 }
@@ -169,6 +210,7 @@ private fun WallPrint(
     media: AdminMediaDto,
     serverBaseUrl: String,
     previewBitmap: ImageBitmap?,
+    marked: Boolean,
     selectionMode: Boolean,
     selected: Boolean,
     sharedTransitionScope: SharedTransitionScope,
@@ -179,9 +221,8 @@ private fun WallPrint(
     modifier: Modifier = Modifier,
 ) {
     val thumbHash = remember(media.thumbhash) { ThumbHashDecoder.decodeBase64ToImageBitmap(media.thumbhash) }
-    val thumbUrl = remember(serverBaseUrl, media.thumbUrl) {
-        ShizukuApiClient.resolveUrl(serverBaseUrl, media.thumbUrl)
-    }
+    val context = LocalContext.current
+    val thumb = remember(context, serverBaseUrl, media.id, media.thumbUrl) { thumbRequest(context, serverBaseUrl, media) }
     // Saved with the grid item: a picture that has developed once stays in colour when scrolled back to.
     var inHand by rememberSaveable(media.id) { mutableStateOf(previewBitmap != null) }
     var fromCache by remember(media.id) { mutableStateOf(false) }
@@ -204,10 +245,11 @@ private fun WallPrint(
     )
 
     with(sharedTransitionScope) {
+        val shared = rememberSharedContentState(key = sharedMediaElementKey(media.id))
         Box(
             modifier = modifier
                 .sharedElementWithCallerManagedVisibility(
-                    sharedContentState = rememberSharedContentState(key = sharedMediaElementKey(media.id)),
+                    sharedContentState = shared,
                     visible = !isViewerOpen,
                     boundsTransform = { _, _ ->
                         tween(
@@ -216,8 +258,13 @@ private fun WallPrint(
                         )
                     },
                 )
-                .fillMaxWidth()
-                .aspectRatio(media.ratio)
+                // Off the wall while it stands in the viewer. Otherwise this copy would be drawn on top of it.
+                .drawWithContent {
+                    if (!isViewerOpen || isTransitionActive || !shared.isMatchFound) {
+                        drawContent()
+                    }
+                }
+                .fillMaxSize()
                 .clip(ShizukuTokens.ShapePrint)
                 .background(ShizukuColors.Ice)
                 .combinedClickable(
@@ -251,15 +298,16 @@ private fun WallPrint(
                             bitmap = thumbHash,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            alpha = THUMB_HASH_ALPHA,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                     AsyncImage(
-                        model = thumbUrl,
+                        model = thumb,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         onSuccess = { success ->
-                            fromCache = success.result.dataSource == DataSource.MEMORY_CACHE
+                            fromCache = success.result.dataSource != DataSource.NETWORK
                             inHand = true
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -268,13 +316,16 @@ private fun WallPrint(
             }
 
             PrintEdge()
-            if (media.visibility == "public" && !(selectionMode && selected)) {
+            if (marked && !(selectionMode && selected)) {
+                val isPublic = media.visibility == "public"
                 WallNotch {
                     Icon(
-                        imageVector = ShizukuIcons.Drop,
-                        contentDescription = "已公开",
+                        imageVector = if (isPublic) ShizukuIcons.Drop else ShizukuIcons.Lock,
+                        contentDescription = if (isPublic) "已公开" else "仅自己可见",
                         tint = ShizukuColors.Accent,
-                        modifier = Modifier.padding(start = 3.dp, top = 5.dp, end = 5.dp, bottom = 2.dp),
+                        modifier = Modifier
+                            .padding(start = 3.dp, top = 5.dp, end = 5.dp, bottom = 2.dp)
+                            .then(if (isPublic) Modifier else Modifier.size(16.dp)),
                     )
                 }
             }
@@ -312,8 +363,7 @@ private fun UploadPrint(
 ) {
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 96.dp)
+            .fillMaxSize()
             .clip(ShizukuTokens.ShapePrint)
             .background(ShizukuColors.Ice)
             .clickable(role = Role.Button, onClick = onClick),
@@ -322,8 +372,8 @@ private fun UploadPrint(
             model = upload.localUri,
             previewBitmap = previewBitmap,
             level = upload.uploadLevel,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth(),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
         PrintEdge()
         WallNotch {
@@ -376,9 +426,12 @@ internal fun BoxScope.WallNotch(content: @Composable BoxScope.() -> Unit) {
 
 private val NotchRadius = 7.dp
 
+/** Dark pictures would otherwise start as solid blue bricks on the white wall. */
+private const val THUMB_HASH_ALPHA = 0.45f
+
 internal fun sharedMediaElementKey(mediaId: String): String = "shizuku_media_$mediaId"
 
-/** Room for the last row to scroll clear of the tallest dock (batch actions) and the navigation bar. */
+/** Room for the last row to scroll clear of the tallest dock (batch actions) and the gesture bar. */
 @Composable
 private fun dockClearance(): Dp =
-    124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    124.dp + bottomSafeInsets.asPaddingValues().calculateBottomPadding()

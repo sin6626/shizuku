@@ -198,14 +198,6 @@ data class MediaBatchResponse(
     val affectedCount: Int,
 )
 
-@Serializable
-data class DeleteMediaResponse(
-    val id: String,
-    val deleted: Boolean,
-    val permanent: Boolean = false,
-    val deletedAt: Long? = null,
-)
-
 /**
  * Explicit partial-update descriptor for PATCH /api/v1/media/:id so callers can distinguish
  * "leave field untouched" from "explicitly clear nullable field to null".

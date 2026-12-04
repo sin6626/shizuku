@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.components.ActionButton
 import app.shizuku.gallery.ui.components.BlankPrint
+import app.shizuku.gallery.ui.components.bottomSafePadding
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -36,7 +36,7 @@ internal fun EmptyWall(opening: @Composable () -> Unit, notice: @Composable () -
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding()
+            .bottomSafePadding()
             .imePadding(),
     ) {
         Column(
@@ -104,7 +104,7 @@ internal fun WallNoticeContent(
 }
 
 @Composable
-private fun NoticeLayout(
+internal fun NoticeLayout(
     icon: ImageVector,
     title: String,
     action: String,

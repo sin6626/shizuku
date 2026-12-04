@@ -2,10 +2,12 @@ package app.shizuku.gallery.ui.gallery
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.shizuku.gallery.ShizukuContainer
+import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.ingest.IngestRequest
@@ -15,6 +17,10 @@ import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.MediaPatchInput
 import app.shizuku.gallery.core.network.ShizukuApiClient
 import app.shizuku.gallery.core.network.ShizukuApiException
+import app.shizuku.gallery.core.network.keepingAddressesOf
+import app.shizuku.gallery.core.ocr.OcrResult
+import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
+import app.shizuku.gallery.core.ocr.ocrReasonText
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.core.share.ForwardShareManager
@@ -23,13 +29,20 @@ import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * Lifecycle-aware ViewModel holding unidirectional state for the T15 gallery, collections,
@@ -42,12 +55,23 @@ class GalleryController(
     private val uploadQueueRepository: UploadQueueRepository,
     private val stagedStorage: StagedIngestStorage,
     private val forwardShareManager: ForwardShareManager,
+    private val wallCache: WallCache,
+    private val ocrEngine: OnDeviceOcrEngine,
     scopeOverride: CoroutineScope? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
     private val _state = MutableStateFlow(GalleryUiState())
     val state: StateFlow<GalleryUiState> = _state.asStateFlow()
+
+    val trash = TrashActions(
+        apiClient = apiClient,
+        state = _state,
+        scope = scope,
+        change = ::change,
+        onWallChanged = { refreshAll(isPullRefresh = false) },
+        onCountsChanged = ::loadCollections,
+    )
 
     private var started = false
     private var fetchJob: Job? = null
@@ -66,11 +90,13 @@ class GalleryController(
             configStore.configFlow.collect { config ->
                 val configChanged = config != lastLoadedConfig
                 lastLoadedConfig = config
-                _state.update {
-                    it.copy(config = config, configLoaded = true, loaded = if (configChanged) null else it.loaded)
+                if (configChanged) {
+                    _state.update { it.copy(mediaItems = emptyList(), nextCursor = null, loaded = null) }
                 }
+                _state.update { it.copy(config = config, configLoaded = true) }
                 if (config.isConfigured && configChanged) {
                     refreshAll(isPullRefresh = false)
+                    showLastWall(config.serverBaseUrl)
                 } else if (!config.isConfigured) {
                     _state.update {
                         it.copy(
@@ -84,6 +110,14 @@ class GalleryController(
                     }
                 }
             }
+        }
+
+        scope.launch {
+            _state
+                .filter { it.loaded == HOME_WALL }
+                .map { it.config.serverBaseUrl to it.mediaItems }
+                .distinctUntilChanged()
+                .collectLatest { (server, items) -> wallCache.write(server, items) }
         }
 
         scope.launch {
@@ -102,6 +136,12 @@ class GalleryController(
                 }
             }
         }
+    }
+
+    /** Pictures first, news later: whatever the server answers meanwhile wins. */
+    private suspend fun showLastWall(server: String) {
+        val items = wallCache.read(server)
+        _state.update { if (it.loaded == null && it.mediaItems.isEmpty()) it.copy(mediaItems = items) else it }
     }
 
     fun openCollection(collection: AdminCollectionDto) {
@@ -202,7 +242,7 @@ class GalleryController(
     }
 
     fun enterSelection(mediaId: String) {
-        _state.update { it.copy(selectedMediaIds = it.selectedMediaIds + mediaId) }
+        _state.update { it.copy(selectedMediaIds = it.selectedMediaIds + mediaId, selectingNone = false) }
     }
 
     fun toggleSelection(mediaId: String) {
@@ -211,18 +251,25 @@ class GalleryController(
             if (!next.add(mediaId)) {
                 next.remove(mediaId)
             }
-            state.copy(selectedMediaIds = next)
+            state.copy(selectedMediaIds = next, selectingNone = false)
         }
     }
 
-    fun selectAllVisible() {
+    /** Everything, or nothing if everything is selected already. Either way the selecting goes on. */
+    fun toggleSelectAll() {
         _state.update { state ->
-            state.copy(selectedMediaIds = state.mediaItems.mapTo(LinkedHashSet()) { it.id })
+            if (state.allSelected) {
+                state.copy(selectedMediaIds = emptySet(), selectingNone = true)
+            } else {
+                state.copy(selectedMediaIds = state.mediaItems.mapTo(LinkedHashSet()) { it.id }, selectingNone = false)
+            }
         }
     }
 
     fun clearSelection() {
-        _state.update { it.copy(selectedMediaIds = emptySet(), showBatchCollectionSheet = false) }
+        _state.update {
+            it.copy(selectedMediaIds = emptySet(), selectingNone = false, showBatchCollectionSheet = false)
+        }
     }
 
     fun openBatchCollectionPicker() {
@@ -236,106 +283,79 @@ class GalleryController(
         _state.update { it.copy(showBatchCollectionSheet = false) }
     }
 
-    fun batchSetVisibility(visibility: MediaVisibility) {
-        val ids = _state.value.selectedMediaIds.toList()
-        if (ids.isEmpty() || _state.value.isMutating) {
-            return
-        }
+    /** Runs one change on the server. A failure is always said out loud. */
+    private fun change(failed: String, block: suspend () -> Unit) {
         scope.launch {
             _state.update { it.copy(isMutating = true) }
             try {
-                apiClient.batchSetVisibility(ids, visibility.wireValue)
-                val targetLabel = if (visibility == MediaVisibility.PUBLIC) "公开" else "私密"
-                _state.update { state ->
-                    state.copy(
-                        isMutating = false,
-                        selectedMediaIds = emptySet(),
-                        mediaItems = state.mediaItems.map { item ->
-                            if (item.id in ids) item.copy(visibility = visibility.wireValue) else item
-                        },
-                        feedback = UiFeedback("已将 ${ids.size} 张图片设为$targetLabel"),
-                    )
-                }
-                loadCollections()
+                block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "批量修改可见性失败", isError = true),
-                    )
-                }
+                _state.update { it.copy(feedback = UiFeedback(err.message ?: failed, isError = true)) }
+            } finally {
+                _state.update { it.copy(isMutating = false) }
             }
+        }
+    }
+
+    fun batchSetVisibility(visibility: MediaVisibility) {
+        val ids = _state.value.selectedMediaIds
+        if (ids.isEmpty() || _state.value.isMutating) {
+            return
+        }
+        change("批量修改可见性失败") {
+            apiClient.batchSetVisibility(ids.toList(), visibility.wireValue)
+            val label = if (visibility == MediaVisibility.PUBLIC) "已公开 ${ids.size} 张图片" else "${ids.size} 张图片仅自己可见"
+            _state.update { state ->
+                state.copy(
+                    selectedMediaIds = emptySet(),
+                    mediaItems = state.mediaItems.map { item ->
+                        if (item.id in ids) item.copy(visibility = visibility.wireValue) else item
+                    },
+                    feedback = UiFeedback(label),
+                )
+            }
+            loadCollections()
         }
     }
 
     fun batchAddCollections(collectionIds: List<String>) {
-        val ids = _state.value.selectedMediaIds.toList()
+        val ids = _state.value.selectedMediaIds
         if (ids.isEmpty() || collectionIds.isEmpty() || _state.value.isMutating) {
             return
         }
-        scope.launch {
-            _state.update { it.copy(isMutating = true, showBatchCollectionSheet = false) }
-            try {
-                apiClient.batchAddCollections(ids, collectionIds)
-                _state.update { state ->
-                    state.copy(
-                        isMutating = false,
-                        selectedMediaIds = emptySet(),
-                        mediaItems = state.mediaItems.map { item ->
-                            if (item.id in ids) {
-                                item.copy(collectionIds = (item.collectionIds + collectionIds).distinct())
-                            } else {
-                                item
-                            }
-                        },
-                        feedback = UiFeedback("已将 ${ids.size} 张图片归入合集"),
-                    )
-                }
-                loadCollections()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "批量归集合集失败", isError = true),
-                    )
-                }
+        _state.update { it.copy(showBatchCollectionSheet = false) }
+        change("批量归集合集失败") {
+            apiClient.batchAddCollections(ids.toList(), collectionIds)
+            _state.update { state ->
+                state.copy(
+                    selectedMediaIds = emptySet(),
+                    mediaItems = state.mediaItems.map { item ->
+                        if (item.id in ids) {
+                            item.copy(collectionIds = (item.collectionIds + collectionIds).distinct())
+                        } else {
+                            item
+                        }
+                    },
+                    feedback = UiFeedback("已将 ${ids.size} 张图片归入合集"),
+                )
             }
+            loadCollections()
         }
     }
 
-    fun batchTrash() {
-        val ids = _state.value.selectedMediaIds.toList()
-        if (ids.isEmpty() || _state.value.isMutating) {
+    /** Hands over the collection of that name, which is made if there is none yet. */
+    fun createCollection(name: String, onCreated: (AdminCollectionDto) -> Unit) {
+        val existing = _state.value.collections.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        if (existing != null) {
+            onCreated(existing)
             return
         }
-        scope.launch {
-            _state.update { it.copy(isMutating = true) }
-            try {
-                apiClient.batchTrash(ids)
-                val idSet = ids.toSet()
-                _state.update { state ->
-                    state.copy(
-                        isMutating = false,
-                        selectedMediaIds = emptySet(),
-                        mediaItems = state.mediaItems.filterNot { it.id in idSet },
-                        feedback = UiFeedback("已将 ${ids.size} 张图片移入回收站"),
-                    )
-                }
-                loadCollections()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "批量移入回收站失败", isError = true),
-                    )
-                }
-            }
+        change("新建合集失败") {
+            val created = apiClient.createCollection(name)
+            _state.update { it.copy(collections = it.collections + created) }
+            onCreated(created)
         }
     }
 
@@ -361,24 +381,10 @@ class GalleryController(
 
     fun toggleVisibility(media: AdminMediaDto) {
         val next = if (media.visibility == "public") "private" else "public"
-        scope.launch {
-            _state.update { it.copy(isMutating = true) }
-            try {
-                val res = apiClient.updateMedia(media.id, MediaPatchInput(visibility = next))
-                replaceMediaItem(res.media)
-                val label = if (next == "public") "已公开展出" else "已设为私密"
-                _state.update { it.copy(isMutating = false, feedback = UiFeedback(label)) }
-                loadCollections()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "切换公开状态失败", isError = true),
-                    )
-                }
-            }
+        change("切换公开状态失败") {
+            replaceMediaItem(apiClient.updateMedia(media.id, MediaPatchInput(visibility = next)).media)
+            _state.update { it.copy(feedback = UiFeedback(if (next == "public") "已公开展出" else "现在仅自己可见")) }
+            loadCollections()
         }
     }
 
@@ -390,67 +396,57 @@ class GalleryController(
         collectionIds: List<String>,
         onSaved: () -> Unit = {},
     ) {
-        scope.launch {
-            _state.update { it.copy(isMutating = true) }
-            try {
-                val res = apiClient.updateMedia(
-                    mediaId = mediaId,
-                    patch = MediaPatchInput(
-                        updateTitle = true,
-                        title = title,
-                        updateNote = true,
-                        note = note,
-                        tags = ShareIntentParser.parseTagDraft(tagsDraft),
-                        collectionIds = collectionIds,
-                    ),
-                )
-                replaceMediaItem(res.media)
-                _state.update { it.copy(isMutating = false, feedback = UiFeedback("已保存修改")) }
-                loadCollections()
-                onSaved()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "保存修改失败", isError = true),
-                    )
-                }
-            }
+        change("保存修改失败") {
+            val res = apiClient.updateMedia(
+                mediaId = mediaId,
+                patch = MediaPatchInput(
+                    updateTitle = true,
+                    title = title,
+                    updateNote = true,
+                    note = note,
+                    tags = ShareIntentParser.parseTagDraft(tagsDraft),
+                    collectionIds = collectionIds,
+                ),
+            )
+            replaceMediaItem(res.media)
+            _state.update { it.copy(feedback = UiFeedback("已保存修改")) }
+            loadCollections()
+            onSaved()
         }
     }
 
-    fun trashMedia(mediaId: String) {
+    /** Reads the text in a picture that came in without it, such as one added on the web. */
+    fun recognizeText(media: AdminMediaDto) {
+        if (_state.value.isRecognizing) {
+            return
+        }
         scope.launch {
-            _state.update { it.copy(isMutating = true) }
+            _state.update { it.copy(isRecognizing = true) }
+            val file = withContext(Dispatchers.IO) { File.createTempFile("ocr_", null) }
             try {
-                apiClient.deleteMedia(mediaId, permanent = false)
-                _state.update { state ->
-                    val idx = state.mediaItems.indexOfFirst { it.id == mediaId }
-                    val remaining = state.mediaItems.filterNot { it.id == mediaId }
-                    val nextViewerId = if (state.viewerMediaId == mediaId) {
-                        remaining.getOrNull(idx.coerceAtMost(remaining.lastIndex))?.id
-                    } else {
-                        state.viewerMediaId
+                val displayUrl = apiClient.getMediaDetail(media.id).media.displayUrl
+                apiClient.downloadMediaToFile(displayUrl, file)
+                val message = when (val ocr = ocrEngine.recognize(file, if (media.isGif) "image/gif" else "image/webp")) {
+                    is OcrResult.Completed -> {
+                        replaceMediaItem(apiClient.updateMediaOcr(media.id, ocr.text))
+                        UiFeedback(if (ocr.charCount > 0) "识别到 ${ocr.charCount} 字" else "图里没有字")
                     }
-                    state.copy(
-                        isMutating = false,
-                        mediaItems = remaining,
-                        viewerMediaId = nextViewerId,
-                        feedback = UiFeedback("已移入回收站"),
-                    )
+
+                    is OcrResult.Pending -> {
+                        Log.w("ShizukuOcr", "pending: ${ocr.reason}")
+                        UiFeedback(ocrReasonText(ocr.reason), isError = true)
+                    }
+
+                    OcrResult.Skipped -> UiFeedback("这种图片识别不了", isError = true)
                 }
-                loadCollections()
+                _state.update { it.copy(feedback = message) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isMutating = false,
-                        feedback = UiFeedback(err.message ?: "移入回收站失败", isError = true),
-                    )
-                }
+                _state.update { it.copy(feedback = UiFeedback(err.message ?: "识别失败", isError = true)) }
+            } finally {
+                file.delete()
+                _state.update { it.copy(isRecognizing = false) }
             }
         }
     }
@@ -465,7 +461,8 @@ class GalleryController(
         scope.launch {
             _state.update { it.copy(isForwarding = true) }
             try {
-                val prepared = forwardShareManager.prepareForwardFile(media, apiClient)
+                // Looked at for a while, a picture outlives the address of its original: always ask for a new one.
+                val prepared = forwardShareManager.prepareForwardFile(media.copy(originalUrl = null), apiClient)
                 _state.update { it.copy(isForwarding = false) }
                 onPrepared(prepared)
             } catch (cancelled: CancellationException) {
@@ -557,7 +554,11 @@ class GalleryController(
 
     fun openSettings() {
         _state.update {
-            it.copy(showSettings = true, connectionTest = ConnectionTestState.Idle)
+            it.copy(
+                showSettings = true,
+                connectionTest = ConnectionTestState.Idle,
+                forwardCacheBytes = forwardShareManager.cacheBytes(),
+            )
         }
     }
 
@@ -573,7 +574,7 @@ class GalleryController(
             try {
                 apiClient.testConnection(serverBaseUrl, apiToken)
                 _state.update {
-                    it.copy(connectionTest = ConnectionTestState.Success("连接成功，服务端与 API Token 校验通过"))
+                    it.copy(connectionTest = ConnectionTestState.Success("连接成功"))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -617,7 +618,10 @@ class GalleryController(
     fun clearForwardCache() {
         val removed = forwardShareManager.clearAll()
         _state.update {
-            it.copy(feedback = UiFeedback(if (removed > 0) "已清理 $removed 个转发临时文件" else "暂无可清理的转发缓存"))
+            it.copy(
+                forwardCacheBytes = forwardShareManager.cacheBytes(),
+                feedback = UiFeedback(if (removed > 0) "已清理 $removed 个转发临时文件" else "暂无可清理的转发缓存"),
+            )
         }
     }
 
@@ -659,8 +663,9 @@ class GalleryController(
                     limit = PAGE_LIMIT,
                 )
                 _state.update {
+                    val known = it.mediaItems.associateBy(AdminMediaDto::id)
                     it.copy(
-                        mediaItems = page.items,
+                        mediaItems = page.items.map { item -> item.keepingAddressesOf(known[item.id]) },
                         loaded = LoadedWall(current.selectedCollection?.id, current.searchQuery.trim()),
                         nextCursor = page.nextCursor,
                         isLoading = false,
@@ -671,11 +676,14 @@ class GalleryController(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
+                val message = err.message ?: "加载图库失败，请检查网络或配置"
                 _state.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
-                        loadError = err.message ?: "加载图库失败，请检查网络或配置",
+                        loadError = message,
+                        // With the last wall still up there is no empty place to say it in.
+                        feedback = if (it.mediaItems.isEmpty()) it.feedback else UiFeedback(message, isError = true),
                     )
                 }
             }
@@ -738,7 +746,7 @@ class GalleryController(
         _state.update { state ->
             state.copy(
                 mediaItems = state.mediaItems.map { item ->
-                    if (item.id == updated.id) updated else item
+                    if (item.id == updated.id) updated.keepingAddressesOf(item) else item
                 },
             )
         }
@@ -756,6 +764,8 @@ class GalleryController(
                     uploadQueueRepository = container.uploadQueueRepository,
                     stagedStorage = container.stagedStorage,
                     forwardShareManager = container.forwardShareManager,
+                    wallCache = WallCache(container.database.mediaCacheDao()),
+                    ocrEngine = container.ocrEngine,
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -763,6 +773,7 @@ class GalleryController(
     }
 
     companion object {
+        private val HOME_WALL = LoadedWall(collectionId = null, query = "")
         private const val PAGE_LIMIT = 40
         private const val DEFAULT_SEARCH_DEBOUNCE_MS = 260L
     }

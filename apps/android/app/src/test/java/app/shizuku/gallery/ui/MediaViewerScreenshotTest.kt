@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
@@ -58,6 +59,7 @@ class MediaViewerScreenshotTest {
     fun viewerDetails() {
         show("flowers", detailsExpanded = true)
         composeRule.onNodeWithText("保存修改").assertIsDisplayed()
+        composeRule.onNodeWithText("新建合集").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("移入回收站").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
@@ -86,6 +88,42 @@ class MediaViewerScreenshotTest {
         composeRule.onNodeWithText("1 / 9").assertDoesNotExist()
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick() }
         composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
+    }
+
+    /** Added on the web: the text in it was never read, and the phone can still do it. */
+    @Test
+    fun viewerDetailsNotRecognized() {
+        val state = SampleWall.state
+        composeRule.setContent {
+            ShizukuTheme {
+                ShizukuMainContent(
+                    state = state.copy(
+                        viewerMediaId = "venice",
+                        mediaItems = state.mediaItems.map { it.copy(ocrStatus = "pending", ocrText = "") },
+                    ),
+                    initialViewerDetailsExpanded = true,
+                )
+            }
+        }
+        composeRule.onNodeWithText("识别").performScrollTo().assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun viewerZoomedIn() {
+        show("flowers")
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(Offset(centerX, height * 0.3f)) }
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun viewerPulledDown() {
+        show("venice")
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, 40f)) }
+        }
+        composeRule.onRoot().captureRoboImage()
     }
 
     /** Half way between two pictures: the one leaving fades to blue and white, the next develops. */

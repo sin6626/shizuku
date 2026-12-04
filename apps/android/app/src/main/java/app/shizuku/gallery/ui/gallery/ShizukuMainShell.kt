@@ -21,13 +21,16 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,21 +38,27 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ShizukuContainer
+import app.shizuku.gallery.core.ingest.MediaVisibility
+import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.ui.components.ChoiceSheet
+import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.components.rememberReducedMotion
 import app.shizuku.gallery.ui.settings.BatchCollectionPickerSheet
 import app.shizuku.gallery.ui.settings.ShizukuSettingsScreen
+import app.shizuku.gallery.ui.settings.TrashScreen
 import app.shizuku.gallery.ui.settings.UploadQueueSheet
 import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -81,8 +90,8 @@ fun ShizukuMainShell(
     }
 
     LaunchedEffect(state.feedback) {
-        if (state.feedback != null) {
-            delay(2800L)
+        state.feedback?.let { feedback ->
+            delay(if (feedback.canUndo) UNDO_MS else FEEDBACK_MS)
             controller.dismissFeedback()
         }
     }
@@ -121,13 +130,20 @@ fun ShizukuMainShell(
                 controller.enterSelection(media.id)
             }
         },
-        onSelectAll = controller::selectAllVisible,
+        onToggleSelectAll = controller::toggleSelectAll,
         onClearSelection = controller::clearSelection,
         onOpenBatchCollection = controller::openBatchCollectionPicker,
         onCloseBatchCollection = controller::closeBatchCollectionPicker,
         onConfirmBatchCollections = controller::batchAddCollections,
         onBatchSetVisibility = controller::batchSetVisibility,
-        onBatchTrash = controller::batchTrash,
+        onBatchTrash = { controller.trash.throwAway(state.selectedMediaIds) },
+        onUndoTrash = controller.trash::undo,
+        onOpenTrash = controller.trash::open,
+        onCloseTrash = controller.trash::close,
+        onReloadTrash = controller.trash::load,
+        onRestoreFromTrash = controller.trash::restore,
+        onPurge = controller.trash::purge,
+        onCreateCollection = controller::createCollection,
         onQuickAddClick = {
             photoPickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -149,8 +165,9 @@ fun ShizukuMainShell(
             copyPublicMediaLink(context, state.config.serverBaseUrl, media, controller)
         },
         onToggleVisibility = controller::toggleVisibility,
+        onRecognizeText = controller::recognizeText,
         onSaveMetadata = controller::saveMediaMetadata,
-        onTrashMedia = { media -> controller.trashMedia(media.id) },
+        onTrashMedia = { media -> controller.trash.throwAway(setOf(media.id)) },
     )
 }
 
@@ -177,25 +194,33 @@ fun ShizukuMainContent(
     onRetryAllFailed: () -> Unit = {},
     onRemoveUpload: (String) -> Unit = {},
     onClearCollectionFilter: () -> Unit = {},
-    onOpenCollection: (app.shizuku.gallery.core.network.AdminCollectionDto) -> Unit = {},
+    onOpenCollection: (AdminCollectionDto) -> Unit = {},
     onRetryCollections: () -> Unit = {},
     onRefresh: () -> Unit = {},
     onLoadMore: () -> Unit = {},
     onMediaClick: (AdminMediaDto) -> Unit = {},
     onMediaLongPress: (AdminMediaDto) -> Unit = {},
-    onSelectAll: () -> Unit = {},
+    onToggleSelectAll: () -> Unit = {},
     onClearSelection: () -> Unit = {},
     onOpenBatchCollection: () -> Unit = {},
     onCloseBatchCollection: () -> Unit = {},
     onConfirmBatchCollections: (List<String>) -> Unit = {},
-    onBatchSetVisibility: (app.shizuku.gallery.core.ingest.MediaVisibility) -> Unit = {},
+    onBatchSetVisibility: (MediaVisibility) -> Unit = {},
     onBatchTrash: () -> Unit = {},
+    onUndoTrash: () -> Unit = {},
+    onOpenTrash: () -> Unit = {},
+    onCloseTrash: () -> Unit = {},
+    onReloadTrash: () -> Unit = {},
+    onRestoreFromTrash: (Set<String>) -> Unit = {},
+    onPurge: (Set<String>) -> Unit = {},
+    onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit = { _, _ -> },
     onQuickAddClick: () -> Unit = {},
     onViewerPageChanged: (String) -> Unit = {},
     onCloseViewer: () -> Unit = {},
     onForwardShare: (AdminMediaDto) -> Unit = {},
     onCopyPublicLink: (AdminMediaDto) -> Unit = {},
     onToggleVisibility: (AdminMediaDto) -> Unit = {},
+    onRecognizeText: (AdminMediaDto) -> Unit = {},
     onSaveMetadata: (
         mediaId: String,
         title: String,
@@ -207,30 +232,25 @@ fun ShizukuMainContent(
     onTrashMedia: (AdminMediaDto) -> Unit = {},
 ) {
     val reducedMotion = rememberReducedMotion()
-    val gridState = rememberLazyStaggeredGridState()
+    val gridState = rememberLazyGridState()
     val uiScope = rememberCoroutineScope()
 
     var viewerBackProgress by remember { mutableFloatStateOf(0f) }
     var settingsBackProgress by remember { mutableFloatStateOf(0f) }
 
-    // Retain the active viewer media ID across AnimatedVisibility exit so the shared element
-    // stays mounted and settles cleanly back into its underlying masonry slot.
-    var retainedViewerMediaId by rememberSaveable { mutableStateOf(state.viewerMediaId) }
-    LaunchedEffect(state.viewerMediaId) {
-        if (state.viewerMediaId != null) {
-            retainedViewerMediaId = state.viewerMediaId
-        }
-    }
+    // More than a handful is worth a question; fewer can simply be undone.
+    var askBeforeTrash by remember { mutableStateOf(false) }
 
+    val barHeightPx = with(LocalDensity.current) { WallBarHeight.roundToPx() }
     val ensureMediaVisibleInGrid: (String) -> Unit = { mediaId ->
         val index = state.wallIndexOf(mediaId)
         if (index >= 0 && gridState.layoutInfo.visibleItemsInfo.none { it.key == mediaId }) {
-            uiScope.launch { gridState.scrollToItem(index) }
+            uiScope.launch { gridState.scrollToItem(index, scrollOffset = -barHeightPx) }
         }
     }
 
     val closeViewerWithGridSync: () -> Unit = {
-        (state.viewerMediaId ?: retainedViewerMediaId)?.let(ensureMediaVisibleInGrid)
+        state.viewerMediaId?.let(ensureMediaVisibleInGrid)
         onCloseViewer()
     }
 
@@ -240,7 +260,7 @@ fun ShizukuMainContent(
             progressFlow.collect { backEvent ->
                 viewerBackProgress = backEvent.progress
             }
-            viewerBackProgress = 0f
+            // Left where it is: the picture flies back from here, and the next opening starts at 0.
             closeViewerWithGridSync()
         } catch (_: CancellationException) {
             viewerBackProgress = 0f
@@ -284,9 +304,14 @@ fun ShizukuMainContent(
     }
 
     val isViewerOpen = state.viewerMediaId != null
+    LaunchedEffect(isViewerOpen) {
+        if (isViewerOpen) {
+            viewerBackProgress = 0f
+        }
+    }
     val isCoveredByFullscreen = isViewerOpen || state.showSettings
     val viewerTransitionMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_FULLSCREEN_MS
-    val settingsTransitionMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_MENU_MS
+    val feedbackMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
 
     Box(modifier = Modifier.fillMaxSize()) {
         SharedTransitionLayout {
@@ -320,12 +345,19 @@ fun ShizukuMainContent(
                         onLoadMore = onLoadMore,
                         onMediaClick = onMediaClick,
                         onMediaLongPress = onMediaLongPress,
-                        onSelectAll = onSelectAll,
+                        onToggleSelectAll = onToggleSelectAll,
                         onClearSelection = onClearSelection,
                         onBatchCollect = onOpenBatchCollection,
                         onBatchSetVisibility = onBatchSetVisibility,
-                        onBatchTrash = onBatchTrash,
+                        onBatchTrash = {
+                            if (state.selectedMediaIds.size > ASK_ABOVE) {
+                                askBeforeTrash = true
+                            } else {
+                                onBatchTrash()
+                            }
+                        },
                         onQuickAddClick = onQuickAddClick,
+                        onCreateCollection = { name -> onCreateCollection(name, onOpenCollection) },
                     )
                 }
 
@@ -335,22 +367,22 @@ fun ShizukuMainContent(
                     exit = fadeOut(tween(viewerTransitionMs, easing = ShizukuTokens.ContinuityEasing)),
                     label = "viewerOverlayVisibility",
                 ) {
-                    val activeMediaId = retainedViewerMediaId ?: state.mediaItems.firstOrNull()?.id.orEmpty()
+                    DisposableEffect(Unit) { onDispose { viewerBackProgress = 0f } }
                     MediaViewerScreen(
                         items = state.mediaItems,
-                        initialMediaId = activeMediaId,
+                        initialMediaId = state.viewerMediaId.orEmpty(),
                         collections = state.collections,
                         serverBaseUrl = state.config.serverBaseUrl,
                         previewBitmaps = state.previewBitmaps,
                         isMutating = state.isMutating,
                         isForwarding = state.isForwarding,
-                        predictiveBackProgress = viewerBackProgress,
+                        isRecognizing = state.isRecognizing,
+                        predictiveBackProgress = { viewerBackProgress },
                         reducedMotion = reducedMotion,
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this@AnimatedVisibility,
                         initialDetailsExpanded = initialViewerDetailsExpanded,
                         onPageChanged = { newMediaId ->
-                            retainedViewerMediaId = newMediaId
                             ensureMediaVisibleInGrid(newMediaId)
                             onViewerPageChanged(newMediaId)
                         },
@@ -358,6 +390,8 @@ fun ShizukuMainContent(
                         onForwardShare = onForwardShare,
                         onCopyPublicLink = onCopyPublicLink,
                         onToggleVisibility = onToggleVisibility,
+                        onRecognizeText = onRecognizeText,
+                        onCreateCollection = onCreateCollection,
                         onSaveMetadata = onSaveMetadata,
                         onTrash = onTrashMedia,
                     )
@@ -365,39 +399,37 @@ fun ShizukuMainContent(
             }
         }
 
-        // Settings transitions horizontally on ContinuityEasing (or 150ms fade when reducedMotion)
-        AnimatedVisibility(
-            visible = state.showSettings,
-            enter = if (reducedMotion) {
-                fadeIn(tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing))
-            } else {
-                slideInHorizontally(
-                    animationSpec = tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing),
-                    initialOffsetX = { it },
-                ) + fadeIn(tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing))
-            },
-            exit = if (reducedMotion) {
-                fadeOut(tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing))
-            } else {
-                slideOutHorizontally(
-                    animationSpec = tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing),
-                    targetOffsetX = { it },
-                ) + fadeOut(tween(settingsTransitionMs, easing = ShizukuTokens.ContinuityEasing))
-            },
-            label = "settingsSlideVisibility",
-        ) {
+        SidePage(visible = state.showSettings, reducedMotion = reducedMotion) {
             ShizukuSettingsScreen(
                 config = state.config,
                 connectionTest = state.connectionTest,
+                queueSize = state.actionableQueueItems.size,
+                forwardCacheBytes = state.forwardCacheBytes,
                 onBack = onCloseSettings,
                 onTestConnection = onTestConnection,
                 onSave = onSaveSettings,
                 onClearForwardCache = onClearForwardCache,
+                onOpenQueueSheet = onOpenQueueSheet,
+                onOpenTrash = onOpenTrash,
                 modifier = Modifier.graphicsLayer {
                     if (!reducedMotion && settingsBackProgress > 0f) {
                         translationX = size.width * settingsBackProgress * 0.28f
                     }
                 },
+            )
+        }
+
+        BackHandler(enabled = state.showTrash) { onCloseTrash() }
+        SidePage(visible = state.showTrash, reducedMotion = reducedMotion) {
+            TrashScreen(
+                trash = state.trash,
+                serverBaseUrl = state.config.serverBaseUrl,
+                previewBitmaps = state.previewBitmaps,
+                isMutating = state.isMutating,
+                onBack = onCloseTrash,
+                onReload = onReloadTrash,
+                onRestore = onRestoreFromTrash,
+                onPurge = onPurge,
             )
         }
 
@@ -421,6 +453,17 @@ fun ShizukuMainContent(
                 onRetryCollections = onRetryCollections,
                 onDismiss = onCloseBatchCollection,
                 onConfirm = onConfirmBatchCollections,
+                onCreateCollection = onCreateCollection,
+            )
+        }
+
+        if (askBeforeTrash) {
+            ChoiceSheet(
+                title = "把 ${state.selectedMediaIds.size} 张图片移入回收站？",
+                primary = "移入回收站",
+                danger = true,
+                onPrimary = onBatchTrash,
+                onClosed = { askBeforeTrash = false },
             )
         }
 
@@ -429,26 +472,58 @@ fun ShizukuMainContent(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = ShizukuTokens.Space24, vertical = ShizukuTokens.Space8),
-            transitionSpec = { fadeIn(tween(settingsTransitionMs)) togetherWith fadeOut(tween(settingsTransitionMs)) },
+                // Below the top bar, so it never covers half a word.
+                .padding(top = WallBarHeight, start = ShizukuTokens.Space24, end = ShizukuTokens.Space24),
+            transitionSpec = { fadeIn(tween(feedbackMs)) togetherWith fadeOut(tween(feedbackMs)) },
             label = "feedback",
         ) { feedback ->
             if (feedback != null) {
-                Text(
-                    text = feedback.message,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (feedback.isError) ShizukuColors.Danger else ShizukuColors.Ink,
+                Row(
                     modifier = Modifier
                         .padding(ShizukuTokens.Space16)
                         .floatShadow(12.dp)
                         .background(ShizukuColors.Wall, ShizukuTokens.ShapeMenu)
                         .border(1.dp, ShizukuColors.Separator, ShizukuTokens.ShapeMenu)
-                        .padding(horizontal = ShizukuTokens.Space16, vertical = ShizukuTokens.Space12),
-                )
+                        .heightIn(min = 44.dp)
+                        .padding(start = ShizukuTokens.Space16, end = if (feedback.canUndo) 0.dp else ShizukuTokens.Space16),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = feedback.message,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (feedback.isError) ShizukuColors.Danger else ShizukuColors.Ink,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(vertical = ShizukuTokens.Space12),
+                    )
+                    if (feedback.canUndo) {
+                        TextAction(label = "撤销", onClick = onUndoTrash)
+                    }
+                }
             }
         }
     }
 }
+
+/** A full page that comes in from the right. */
+@Composable
+private fun SidePage(visible: Boolean, reducedMotion: Boolean, content: @Composable () -> Unit) {
+    val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    val fade = tween<Float>(motion, easing = ShizukuTokens.ContinuityEasing)
+    val slide = tween<IntOffset>(motion, easing = ShizukuTokens.ContinuityEasing)
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reducedMotion) fadeIn(fade) else slideInHorizontally(slide) { it } + fadeIn(fade),
+        exit = if (reducedMotion) fadeOut(fade) else slideOutHorizontally(slide) { it } + fadeOut(fade),
+        label = "sidePage",
+    ) {
+        content()
+    }
+}
+
+private const val FEEDBACK_MS = 2800L
+private const val UNDO_MS = 5000L
+private const val ASK_ABOVE = 10
 
 private fun copyPublicMediaLink(
     context: Context,

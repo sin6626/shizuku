@@ -27,6 +27,7 @@ object ShizukuIcons {
         "m12 19-7-7 7-7",
         "M19 12H5",
     )
+    val Right = line("m9 18 6-6-6-6")
     val Close = line(
         "M18 6 6 18",
         "m6 6 12 12",

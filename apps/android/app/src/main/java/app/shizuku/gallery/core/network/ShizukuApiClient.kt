@@ -232,17 +232,6 @@ class ShizukuApiClient(
         return executeAuthorized(request, MediaDetailResponse.serializer())
     }
 
-    suspend fun deleteMedia(mediaId: String, permanent: Boolean = false): DeleteMediaResponse {
-        val config = requireConfigured()
-        val encodedId = encodePathSegment(mediaId)
-        val suffix = if (permanent) "?permanent=true" else ""
-        val url = "${ServerUrlNormalizer.normalize(config.serverBaseUrl)}/api/v1/media/$encodedId$suffix"
-        val request = authorizedRequestBuilder(url, config.apiToken)
-            .delete()
-            .build()
-        return executeAuthorized(request, DeleteMediaResponse.serializer())
-    }
-
     suspend fun batchAddCollections(mediaIds: List<String>, collectionIds: List<String>) =
         batch(
             "add_collections",

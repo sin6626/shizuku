@@ -8,9 +8,14 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.ingest.MediaVisibility
+import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.core.network.ShizukuJson
+import app.shizuku.gallery.core.ocr.OcrResult
+import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.queue.ShizukuDatabase
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.share.ForwardShareManager
@@ -98,6 +103,10 @@ class GalleryControllerTest {
             uploadQueueRepository = queueRepo,
             stagedStorage = stagedStorage,
             forwardShareManager = forwardShareManager,
+            wallCache = WallCache(database.mediaCacheDao()),
+            ocrEngine = object : OnDeviceOcrEngine {
+                override suspend fun recognize(file: File, mimeType: String) = OcrResult.Completed("蓝晒笔记")
+            },
             scopeOverride = controllerScope,
             searchDebounceMs = 0L,
         )
@@ -261,6 +270,120 @@ class GalleryControllerTest {
         controller.openViewer("m1")
         waitUntil { controller.state.value.feedback?.isError == true }
         assertEquals("详情接口暂时不可用", controller.state.value.feedback?.message)
+    }
+
+    private fun serve(answer: (RecordedRequest) -> String?) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                answer(request)?.let { MockResponse().setBody(it) } ?: MockResponse().setResponseCode(404)
+        }
+    }
+
+    private suspend fun connect() = controller.saveSettings(server.url("").toString().trimEnd('/'), "shz_ok")
+
+    /** What the phone has on the wall when the app starts without any answer from the server. */
+    @Test
+    fun theLastWallIsUpBeforeTheServerAnswers() = runBlocking {
+        val baseUrl = server.url("").toString().trimEnd('/')
+        val known = ShizukuJson.decodeFromString(AdminMediaDto.serializer(), mediaJson("m1", "private"))
+        WallCache(database.mediaCacheDao()).write(baseUrl, listOf(known))
+        serve { null }
+        connect()
+        waitUntil { controller.state.value.mediaItems.map { it.id } == listOf("m1") }
+        waitUntil { controller.state.value.feedback?.isError == true }
+        assertEquals(listOf("m1"), controller.state.value.mediaItems.map { it.id })
+    }
+
+    @Test
+    fun openingAPictureKeepsTheAddressesItIsShownFrom() = runBlocking {
+        fun signed(media: String, minute: String) = media
+            .replace("/_mock-s3/private/", "https://x.r2.cloudflarestorage.com/")
+            .replace(".webp\"", ".webp?X-Amz-Date=20261204T12${minute}00Z&X-Amz-Expires=900\"")
+        serve { request ->
+            val path = request.path.orEmpty()
+            when {
+                path.startsWith("/api/v1/collections") -> """{"items":[]}"""
+                path == "/api/v1/media/m1" ->
+                    """{"media":${signed(mediaJson("m1", "private", title = "新标题"), "05")},"collections":[]}"""
+                else -> """{"items":[${signed(mediaJson("m1", "private"), "00")}],"nextCursor":null}"""
+            }
+        }
+        connect()
+        waitUntil { controller.state.value.mediaItems.size == 1 }
+        val before = controller.state.value.mediaItems.single()
+        controller.openViewer("m1")
+        waitUntil { controller.state.value.mediaItems.single().title == "新标题" }
+        val after = controller.state.value.mediaItems.single()
+        assertTrue(before.thumbUrl.contains("X-Amz-Date=20261204T120000Z"))
+        assertEquals(before.thumbUrl, after.thumbUrl)
+        assertEquals(before.displayUrl, after.displayUrl)
+    }
+
+    @Test
+    fun picturesThrownAwayComeBackToTheirPlaces() = runBlocking {
+        val batches = CopyOnWriteArrayList<String>()
+        serve { request ->
+            val path = request.path.orEmpty()
+            when {
+                path == "/api/v1/media/batch" -> {
+                    batches.add(request.body.readUtf8())
+                    """{"affectedCount":2}"""
+                }
+
+                path.startsWith("/api/v1/collections") -> """{"items":[]}"""
+                else -> """{"items":[${(1..4).joinToString { mediaJson("m$it", "private") }}],"nextCursor":null}"""
+            }
+        }
+        connect()
+        waitUntil { controller.state.value.mediaItems.size == 4 }
+        controller.toggleSelectAll()
+        assertTrue(controller.state.value.allSelected)
+        controller.toggleSelectAll()
+        assertEquals(emptySet<String>(), controller.state.value.selectedMediaIds)
+        assertTrue("Taking everything off does not end the selecting", controller.state.value.isSelectionMode)
+        controller.clearSelection()
+        assertFalse(controller.state.value.isSelectionMode)
+
+        controller.trash.throwAway(setOf("m1", "m3"))
+        waitUntil { controller.state.value.mediaItems.map { it.id } == listOf("m2", "m4") }
+        waitUntil { !controller.state.value.isMutating }
+        assertTrue(controller.state.value.feedback?.canUndo == true)
+        controller.trash.undo()
+        waitUntil { controller.state.value.mediaItems.map { it.id } == listOf("m1", "m2", "m3", "m4") }
+        assertTrue(batches[0].contains("trash") && batches[1].contains("restore") && batches[1].contains("m3"))
+    }
+
+    @Test
+    fun aCollectionIsMadeOnThePhoneAndATextReadAfterwards() = runBlocking {
+        val bodies = CopyOnWriteArrayList<String>()
+        serve { request ->
+            val path = request.path.orEmpty()
+            val body = request.body.readUtf8()
+            bodies.add("${request.method} $path $body")
+            when {
+                path == "/api/v1/collections" && request.method == "POST" ->
+                    """{"collection":${collectionJson("c9", "col-9", "海边")}}"""
+
+                path == "/api/v1/collections" -> """{"items":[]}"""
+                path == "/api/v1/media/m1/ocr" ->
+                    """{"media":${mediaJson("m1", "private").replace("蓝白画册 2026", "蓝晒笔记")}}"""
+
+                path == "/api/v1/media/m1" -> """{"media":${mediaJson("m1", "private")},"collections":[]}"""
+                path.startsWith("/_mock-s3/") -> "picture"
+                else -> """{"items":[${mediaJson("m1", "private")}],"nextCursor":null}"""
+            }
+        }
+        connect()
+        waitUntil { controller.state.value.mediaItems.size == 1 && !controller.state.value.collectionsLoading }
+        var made: String? = null
+        controller.createCollection("海边") { made = it.id }
+        waitUntil { made == "c9" }
+        assertTrue(bodies.any { it == """POST /api/v1/collections {"name":"海边"}""" })
+
+        controller.recognizeText(controller.state.value.mediaItems.single())
+        waitUntil { controller.state.value.mediaItems.single().ocrText == "蓝晒笔记" }
+        assertTrue(bodies.any { it.startsWith("PATCH /api/v1/media/m1/ocr") && it.contains("蓝晒笔记") })
+        assertEquals("识别到 4 字", controller.state.value.feedback?.message)
     }
 
     private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {

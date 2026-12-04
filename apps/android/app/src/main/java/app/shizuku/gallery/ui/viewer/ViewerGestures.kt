@@ -2,6 +2,7 @@ package app.shizuku.gallery.ui.viewer
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,7 +17,7 @@ import kotlin.math.abs
 
 /**
  * Custom pager-friendly gesture modifier for the full-screen viewer stage:
- * - Double-tap toggles 1x / 2.25x zoom
+ * - Double-tap toggles 1x / 2.25x zoom around the tapped spot
  * - Multi-touch (>= 2 pointers) always handles pinch zoom + pan
  * - Single-finger at 1x NEVER consumes horizontal swipes (yields cleanly to HorizontalPager),
  *   and locks onto 1:1 vertical pull-to-dismiss only on clear downward drag past touchSlop
@@ -27,13 +28,13 @@ internal fun Modifier.viewerZoomAndPullGestures(
     mediaId: String,
     currentScale: () -> Float,
     canPanHorizontally: (deltaX: Float) -> Boolean,
-    onDoubleTap: () -> Unit,
-    onTransform: (zoomChange: Float, panChange: Offset) -> Unit,
+    onDoubleTap: (spot: Offset) -> Unit,
+    onTransform: (about: Offset, zoomChange: Float, panChange: Offset) -> Unit,
     onPullDragDelta: (deltaY: Float) -> Unit,
     onPullDragEnd: (velocityY: Float) -> Unit,
 ): Modifier = this
     .pointerInput(mediaId) {
-        detectTapGestures(onDoubleTap = { onDoubleTap() })
+        detectTapGestures(onDoubleTap = onDoubleTap)
     }
     .pointerInput(mediaId) {
         val touchSlop = viewConfiguration.touchSlop
@@ -65,7 +66,7 @@ internal fun Modifier.viewerZoomAndPullGestures(
                     val zoomChange = event.calculateZoom()
                     val panChange = event.calculatePan()
                     if (zoomChange != 1f || panChange != Offset.Zero) {
-                        onTransform(zoomChange, panChange)
+                        onTransform(event.calculateCentroid(useCurrent = false), zoomChange, panChange)
                         event.changes.forEach { change ->
                             if (change.positionChanged()) {
                                 change.consume()
@@ -101,7 +102,7 @@ internal fun Modifier.viewerZoomAndPullGestures(
                                 continue
                             }
                             panLocked = true
-                            onTransform(1f, Offset(totalDx, totalDy))
+                            onTransform(Offset.Zero, 1f, Offset(totalDx, totalDy))
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
                         }
                     } else {
@@ -112,7 +113,7 @@ internal fun Modifier.viewerZoomAndPullGestures(
                             panLocked = false
                             continue
                         }
-                        onTransform(1f, panChange)
+                        onTransform(Offset.Zero, 1f, panChange)
                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
                 } else {
@@ -167,6 +168,11 @@ internal fun computeViewerPullScale(progress: Float): Float {
     val clamped = progress.coerceIn(0f, 1f)
     return 1f - clamped * (1f - VIEWER_MIN_PULL_SCALE)
 }
+
+/** The viewer's own words are gone before the wall behind them shows, so two top bars never overlap. */
+internal fun computeViewerChromeAlpha(progress: Float): Float = (1f - progress * 3f).coerceIn(0f, 1f)
+
+internal fun computeViewerBackdropAlpha(progress: Float): Float = (1.4f - progress * 1.2f).coerceIn(0f, 1f)
 
 internal fun shouldDismissViewerPull(
     dragOffsetPx: Float,

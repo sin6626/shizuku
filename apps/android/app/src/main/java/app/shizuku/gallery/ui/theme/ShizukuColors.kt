@@ -21,7 +21,6 @@ object ShizukuColors {
     val Cyan = Color(0xFF0B4F9E)
 
     val Danger = Color(0xFFB4233F)
-    val Success = Color(0xFF14724A)
 
     val Separator = Color(0x1A08305C)
     val PrintEdge = Color(0x1208305C)

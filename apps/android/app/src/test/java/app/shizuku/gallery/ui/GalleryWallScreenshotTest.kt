@@ -2,6 +2,8 @@ package app.shizuku.gallery.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -9,9 +11,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.queue.UploadQueueStatus
+import app.shizuku.gallery.ui.gallery.ConnectionTestState
 import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.LoadedWall
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
+import app.shizuku.gallery.ui.gallery.TrashUiState
+import app.shizuku.gallery.ui.gallery.UiFeedback
 import app.shizuku.gallery.ui.gallery.WallNotice
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -95,9 +100,12 @@ class GalleryWallScreenshotTest {
                 searchActive = true,
                 searchQuery = "花",
                 mediaItems = state.mediaItems.filter { "花" in it.title.orEmpty() },
+                loaded = LoadedWall(null, "花"),
             ),
         )
         composeRule.onNodeWithText("花").assertIsDisplayed()
+        composeRule.onNodeWithText("搜到 2 张").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -184,20 +192,94 @@ class GalleryWallScreenshotTest {
                 previewBitmaps = state.previewBitmaps +
                     mapOf("up_1" to SampleWall.print("bouquet"), "up_2" to SampleWall.print("gorge")),
                 pendingUploads = listOf(
-                    SampleWall.upload("up_1", UploadQueueStatus.UPLOADING),
+                    SampleWall.upload("up_1", UploadQueueStatus.UPLOADING)
+                        .copy(ocrReason = "Waiting for the text optional module to be downloaded. Please wait."),
                     SampleWall.upload("up_2", UploadQueueStatus.FAILED, error = "网络断开，稍后可以重试"),
                 ),
             ),
         )
         composeRule.onNodeWithText("还有 2 张在路上").assertIsDisplayed()
         composeRule.onNodeWithText("全部重试").assertIsDisplayed()
+        composeRule.onNodeWithText("识别组件还在下载，稍后再试").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun wallWithEverythingSelected() {
+        val state = SampleWall.state
+        show(state.copy(selectedMediaIds = state.mediaItems.map { it.id }.toSet()))
+        composeRule.onNodeWithText("取消全选").assertIsDisplayed()
+    }
+
+    /** Seven public pictures out of nine: the two private ones are the news. */
+    @Test
+    fun wallMostlyPublicWithoutCollections() {
+        val state = SampleWall.state
+        show(
+            state.copy(
+                collections = emptyList(),
+                mediaItems = state.mediaItems.mapIndexed { index, media ->
+                    media.copy(visibility = if (index in setOf(1, 4)) "private" else "public")
+                },
+            ),
+        )
+        composeRule.onNodeWithText("新建合集").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("已公开").assertDoesNotExist()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun wallAfterThrowingPicturesAway() {
+        show(SampleWall.state.copy(feedback = UiFeedback("已将 3 张图片移入回收站", canUndo = true)))
+        composeRule.onNodeWithText("撤销").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun collectWithoutAnyCollection() {
+        show(
+            SampleWall.state.copy(
+                collections = emptyList(),
+                selectedMediaIds = setOf("flowers"),
+                showBatchCollectionSheet = true,
+            ),
+        )
+        composeRule.onNodeWithText("新建合集").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun trash() {
+        show(SampleWall.state.copy(showTrash = true, trash = TrashUiState(SampleWall.media.take(7), loading = false)))
+        composeRule.onNode(isToggleable() and hasContentDescription("山下白雨")).performClick()
+        composeRule.onNodeWithText("恢复 1 张").assertIsDisplayed()
+        composeRule.onNodeWithText("彻底删除").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+        composeRule.onNodeWithText("彻底删除").performClick()
+        composeRule.onNodeWithText("彻底删除 1 张图片？删了找不回来").assertIsDisplayed()
+    }
+
+    @Test
+    fun trashEmpty() {
+        show(SampleWall.state.copy(showTrash = true, trash = TrashUiState(loading = false)))
+        composeRule.onNodeWithText("回收站是空的").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
     @Test
     fun settings() {
-        show(SampleWall.state.copy(showSettings = true))
+        show(
+            SampleWall.state.copy(
+                showSettings = true,
+                connectionTest = ConnectionTestState.Success("连接成功"),
+                forwardCacheBytes = 12_800_000L,
+                config = SampleWall.state.config.copy(apiToken = "shz_0123456789abcdef0123456789abcdef0123456789"),
+            ),
+        )
         composeRule.onNodeWithText("测试连接").assertIsDisplayed()
+        composeRule.onNodeWithText("上传队列").assertIsDisplayed()
+        composeRule.onNodeWithText("回收站").assertIsDisplayed()
+        composeRule.onNodeWithText("12.2 MB").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
