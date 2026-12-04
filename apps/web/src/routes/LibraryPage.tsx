@@ -15,33 +15,19 @@ import {
   ROW_HEIGHT_RANGE,
   type LibraryVisibilityFilter,
 } from '../components/LibraryShell';
+import { LoadMore } from '../components/LoadMore';
 import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { subscribeLibraryMutated } from '../lib/library-events';
-import { useLoadUntilShown } from '../lib/lightbox-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
+import { useMorePages } from '../lib/use-more-pages';
 import { useUploads } from '../lib/use-uploads';
 import { useStoredNumber } from '../lib/view-mode';
 import { useAdminGate } from './useAdminGate';
 
 const PAGE_LIMIT = FEED_PAGE_SIZE;
-
-function mergeUniqueAdminMedia(
-  previous: readonly AdminMediaDTO[],
-  incoming: readonly AdminMediaDTO[],
-): AdminMediaDTO[] {
-  const seen = new Set(previous.map((item) => item.id));
-  const merged = [...previous];
-  for (const item of incoming) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      merged.push(item);
-    }
-  }
-  return merged;
-}
 
 function projectToLightboxMedia(item: AdminMediaDTO): PublicMediaDTO {
   return {
@@ -83,11 +69,8 @@ export function LibraryPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [items, setItems] = useState<AdminMediaDTO[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [answered, setAnswered] = useState<LibraryAnswer | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
 
   const [metaReloadTick, setMetaReloadTick] = useState(0);
   const [mediaReloadTick, setMediaReloadTick] = useState(0);
@@ -100,8 +83,6 @@ export function LibraryPage() {
   const [purgeError, setPurgeError] = useState<string | null>(null);
 
   const selectionAnchorRef = useRef<string | null>(null);
-  const loadMoreAbortRef = useRef<AbortController | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const [rowHeight, setRowHeight] = useStoredNumber(
     'shizuku:row-height',
@@ -246,21 +227,9 @@ export function LibraryPage() {
     return () => controller.abort();
   }, [gate.status, navigate, metaReloadTick]);
 
-  // Load main private library masonry feed
-  useEffect(() => {
-    if (gate.status !== 'authenticated') {
-      return;
-    }
-    loadMoreAbortRef.current?.abort();
-    loadMoreAbortRef.current = null;
-    setLoadingMore(false);
-
-    const controller = new AbortController();
-    setMediaError(null);
-    setLoadMoreError(null);
-
-    apiClient.library
-      .media(
+  const fetchPage = useCallback(
+    (cursor: string | undefined, signal: AbortSignal) =>
+      apiClient.library.media(
         {
           q: debouncedQuery || undefined,
           collection: filter.collectionSlug,
@@ -269,15 +238,36 @@ export function LibraryPage() {
           unorganized: view === 'unorganized' ? true : undefined,
           visibility: resolvedVisibility,
           trash: isTrashView ? 'only' : 'exclude',
+          cursor,
           limit: PAGE_LIMIT,
         },
-        controller.signal,
-      )
+        signal,
+      ),
+    [
+      debouncedQuery,
+      filter.collectionSlug,
+      filter.mediaType,
+      filter.tag,
+      isTrashView,
+      resolvedVisibility,
+      view,
+    ],
+  );
+  const { startAfter, ...more } = useMorePages(items, setItems, fetchPage);
+
+  // Load main private library masonry feed
+  useEffect(() => {
+    if (gate.status !== 'authenticated') {
+      return;
+    }
+    const controller = new AbortController();
+    setMediaError(null);
+    fetchPage(undefined, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
           setAnswered({ view, query: debouncedQuery, filtered });
-          setNextCursor(res.nextCursor);
+          startAfter(res.nextCursor);
         }
       })
       .catch((err: unknown) => {
@@ -291,99 +281,17 @@ export function LibraryPage() {
         setMediaError(formatApiErrorMessage(err, '图库列表加载失败，请稍后重试'));
       });
 
-    return () => {
-      controller.abort();
-      loadMoreAbortRef.current?.abort();
-      loadMoreAbortRef.current = null;
-    };
+    return () => controller.abort();
   }, [
     gate.status,
     view,
-    isTrashView,
-    resolvedVisibility,
     filtered,
     debouncedQuery,
-    filter.collectionSlug,
-    filter.tag,
-    filter.mediaType,
+    fetchPage,
     navigate,
+    startAfter,
     mediaReloadTick,
   ]);
-
-  const handleLoadMore = useCallback(() => {
-    if (!nextCursor || loadingMore) {
-      return;
-    }
-    loadMoreAbortRef.current?.abort();
-    const controller = new AbortController();
-    loadMoreAbortRef.current = controller;
-    setLoadingMore(true);
-    setLoadMoreError(null);
-
-    apiClient.library
-      .media(
-        {
-          q: debouncedQuery || undefined,
-          collection: filter.collectionSlug,
-          tag: filter.tag,
-          mediaType: filter.mediaType,
-          unorganized: view === 'unorganized' ? true : undefined,
-          visibility: resolvedVisibility,
-          trash: isTrashView ? 'only' : 'exclude',
-          cursor: nextCursor,
-          limit: PAGE_LIMIT,
-        },
-        controller.signal,
-      )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setItems((prev) => mergeUniqueAdminMedia(prev, res.items));
-          setNextCursor(res.nextCursor);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setLoadMoreError(formatApiErrorMessage(err, '加载更多图片失败，请重试'));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoadingMore(false);
-        }
-      });
-  }, [
-    debouncedQuery,
-    filter.collectionSlug,
-    filter.mediaType,
-    filter.tag,
-    isTrashView,
-    loadingMore,
-    nextCursor,
-    view,
-    resolvedVisibility,
-  ]);
-
-  useEffect(() => {
-    if (!nextCursor || loadingMore || mediaError || loadMoreError) {
-      return;
-    }
-    const target = sentinelRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          handleLoadMore();
-        }
-      },
-      { rootMargin: '400px 0px' },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [handleLoadMore, loadMoreError, loadingMore, mediaError, nextCursor]);
-
-  useLoadUntilShown(items, nextCursor && !loadingMore && !loadMoreError ? handleLoadMore : null);
 
   const handleOpenLightbox = useCallback(
     (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {
@@ -568,7 +476,7 @@ export function LibraryPage() {
               arrangement={debouncedQuery ? 'search' : isTrashView ? 'flat' : 'days'}
               query={debouncedQuery}
               rowHeight={rowHeight}
-              hasMore={nextCursor !== null}
+              hasMore={more.hasMore}
               selectedIds={selectedSet}
               ariaLabel={isTrashView ? '回收站图片' : '私人图库'}
               testId="library-masonry"
@@ -586,24 +494,7 @@ export function LibraryPage() {
               }
             />
 
-            {loadMoreError && (
-              <div className="mt-8">
-                <ErrorState compact message={loadMoreError} onRetry={handleLoadMore} />
-              </div>
-            )}
-
-            {nextCursor !== null && !loadMoreError && (
-              <div ref={sentinelRef} className="mt-8 flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleLoadMore}
-                  disabled={loadingMore}
-                  className="sz-btn"
-                >
-                  {loadingMore ? '加载中…' : '加载更多'}
-                </button>
-              </div>
-            )}
+            <LoadMore pages={more} />
           </>
         ) : answered?.view === view && (isTrashView || uploads.entries.length === 0) ? (
           <LibraryNotice answer={answered} onReset={resetSearch} onFiles={uploads.add} />

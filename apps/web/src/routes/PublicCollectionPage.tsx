@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { BareWall, NoMatchNotice } from '../components/Notice';
@@ -8,26 +8,12 @@ import { PublicTopBar } from '../components/PublicTopBar';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { formatPublicSearchInput, type ParsedPublicSearch } from '../lib/search';
+import { useMorePages } from '../lib/use-more-pages';
 import { useSuggestedTags } from '../lib/use-suggested-tags';
 import { useViewMode } from '../lib/view-mode';
 import { NotFoundPage } from './NotFoundPage';
 
 const PAGE_LIMIT = FEED_PAGE_SIZE;
-
-function mergeUniqueMedia(
-  previous: readonly PublicMediaDTO[],
-  incoming: readonly PublicMediaDTO[],
-): PublicMediaDTO[] {
-  const seen = new Set(previous.map((item) => item.id));
-  const merged = [...previous];
-  for (const item of incoming) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      merged.push(item);
-    }
-  }
-  return merged;
-}
 
 export function PublicCollectionPage() {
   const { slug = '' } = useParams();
@@ -42,18 +28,28 @@ export function PublicCollectionPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [collection, setCollection] = useState<PublicCollectionDTO | null>(null);
   const [items, setItems] = useState<PublicMediaDTO[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   /** What `items` answers, so an empty result is never blamed on a request still on its way. */
   const [answered, setAnswered] = useState<(ParsedPublicSearch & { readonly slug: string }) | null>(
     null,
   );
-  const [loadingMore, setLoadingMore] = useState(false);
   const [collectionsReloadTick, setCollectionsReloadTick] = useState(0);
   const [detailReloadTick, setDetailReloadTick] = useState(0);
-  const loadMoreAbortRef = useRef<AbortController | null>(null);
+
+  const { startAfter, ...more } = useMorePages(
+    items,
+    setItems,
+    useCallback(
+      (cursor: string, signal: AbortSignal) =>
+        apiClient.public.collectionDetail(
+          slug,
+          { q: query || undefined, tag: tag || undefined, cursor, limit: PAGE_LIMIT },
+          signal,
+        ),
+      [query, slug, tag],
+    ),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,14 +70,9 @@ export function PublicCollectionPage() {
   }, [collectionsReloadTick]);
 
   useEffect(() => {
-    loadMoreAbortRef.current?.abort();
-    loadMoreAbortRef.current = null;
-    setLoadingMore(false);
-
     const controller = new AbortController();
     setNotFound(false);
     setDetailError(null);
-    setLoadMoreError(null);
     apiClient.public
       .collectionDetail(
         slug,
@@ -97,7 +88,7 @@ export function PublicCollectionPage() {
           setCollection(res.collection);
           setItems(res.items);
           setAnswered({ slug, q: query, tag });
-          setNextCursor(res.nextCursor);
+          startAfter(res.nextCursor);
         }
       })
       .catch((err: unknown) => {
@@ -110,12 +101,8 @@ export function PublicCollectionPage() {
         }
         setDetailError(formatApiErrorMessage(err, '公开合集加载失败，请稍后重试'));
       });
-    return () => {
-      controller.abort();
-      loadMoreAbortRef.current?.abort();
-      loadMoreAbortRef.current = null;
-    };
-  }, [slug, query, tag, detailReloadTick]);
+    return () => controller.abort();
+  }, [slug, query, tag, startAfter, detailReloadTick]);
 
   const updateFilters = useCallback(
     (next: ParsedPublicSearch) => {
@@ -130,44 +117,6 @@ export function PublicCollectionPage() {
     },
     [setSearchParams],
   );
-
-  const handleLoadMore = useCallback(() => {
-    if (!nextCursor || loadingMore) {
-      return;
-    }
-    loadMoreAbortRef.current?.abort();
-    const controller = new AbortController();
-    loadMoreAbortRef.current = controller;
-    setLoadingMore(true);
-    setLoadMoreError(null);
-    apiClient.public
-      .collectionDetail(
-        slug,
-        {
-          q: query || undefined,
-          tag: tag || undefined,
-          cursor: nextCursor,
-          limit: PAGE_LIMIT,
-        },
-        controller.signal,
-      )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setItems((prev) => mergeUniqueMedia(prev, res.items));
-          setNextCursor(res.nextCursor);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setLoadMoreError(formatApiErrorMessage(err, '加载更多合集图片失败，请重试'));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoadingMore(false);
-        }
-      });
-  }, [slug, nextCursor, loadingMore, query, tag]);
 
   const handleRetryDetail = useCallback(() => {
     setDetailReloadTick((prev) => prev + 1);
@@ -217,13 +166,10 @@ export function PublicCollectionPage() {
             />
           )
         }
-        loadingMore={loadingMore}
-        hasMore={nextCursor !== null}
+        more={more}
         loadError={detailError}
-        loadMoreError={loadMoreError}
         bannerError={collectionsError ?? actionError}
         onRetryMain={handleRetryDetail}
-        onLoadMore={handleLoadMore}
         onRetryBanner={
           collectionsError ? () => setCollectionsReloadTick((prev) => prev + 1) : undefined
         }

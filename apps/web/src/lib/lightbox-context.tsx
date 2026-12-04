@@ -88,21 +88,3 @@ export function LightboxVisibilityProvider({ children }: { readonly children: Re
 export function useLightboxVisibility(): LightboxVisibilityContextValue {
   return useContext(LightboxVisibilityContext);
 }
-
-/**
- * A reload starts the feed over. While the viewer shows a picture from further down, the page behind keeps loading
- * until it has that picture too. `loadMore` is null while there is nothing to load or a request is under way.
- */
-export function useLoadUntilShown(
-  items: readonly { readonly id: string }[],
-  loadMore: (() => void) | null,
-): void {
-  const { hiddenMediaId } = useLightboxVisibility();
-  const missing =
-    hiddenMediaId !== null && items.length > 0 && !items.some((item) => item.id === hiddenMediaId);
-  useEffect(() => {
-    if (missing) {
-      loadMore?.();
-    }
-  }, [loadMore, missing]);
-}

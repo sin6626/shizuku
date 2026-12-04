@@ -13,12 +13,15 @@ import { Drop } from '../components/Drop';
 import { LibraryGrid } from '../components/LibraryGrid';
 import { AddPicturesNotice } from '../components/LibraryNotice';
 import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
+import { LoadMore } from '../components/LoadMore';
 import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { subscribeLibraryMutated } from '../lib/library-events';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
+import { useMorePages } from '../lib/use-more-pages';
 import { useUploads } from '../lib/use-uploads';
 import { useStoredNumber } from '../lib/view-mode';
 import { useAdminGate } from './useAdminGate';
@@ -147,18 +150,28 @@ export function LibraryCollectionPage() {
     return () => controller.abort();
   }, [gate.status, navigate, collectionsReloadTick]);
 
+  const fetchPage = useCallback(
+    (cursor: string | undefined, signal: AbortSignal) =>
+      apiClient.library.media(
+        { collection: slug, trash: 'exclude', cursor, limit: FEED_PAGE_SIZE },
+        signal,
+      ),
+    [slug],
+  );
+  const { startAfter, ...more } = useMorePages(items, setItems, fetchPage);
+
   useEffect(() => {
     if (gate.status !== 'authenticated') {
       return;
     }
     const controller = new AbortController();
     setMediaError(null);
-    apiClient.library
-      .media({ collection: slug, trash: 'exclude' }, controller.signal)
+    fetchPage(undefined, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
           setAnsweredSlug(slug);
+          startAfter(res.nextCursor);
         }
       })
       .catch((err: unknown) => {
@@ -173,7 +186,7 @@ export function LibraryCollectionPage() {
       });
 
     return () => controller.abort();
-  }, [gate.status, slug, navigate, mediaReloadTick]);
+  }, [gate.status, slug, fetchPage, navigate, startAfter, mediaReloadTick]);
 
   const handleOpenLightbox = useCallback(
     (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {
@@ -379,17 +392,20 @@ export function LibraryCollectionPage() {
         {mediaError ? (
           <ErrorState message={mediaError} onRetry={handleRetryMedia} />
         ) : items.length > 0 ? (
-          <LibraryGrid
-            items={items}
-            arrangement="flat"
-            rowHeight={rowHeight}
-            selectedIds={selectedSet}
-            ariaLabel={current?.name ?? '合集图片'}
-            testId="library-collection-masonry"
-            onOpenLightbox={handleOpenLightbox}
-            onActionError={setActionError}
-            onToggleSelect={handleToggleSelect}
-          />
+          <>
+            <LibraryGrid
+              items={items}
+              arrangement="flat"
+              rowHeight={rowHeight}
+              selectedIds={selectedSet}
+              ariaLabel={current?.name ?? '合集图片'}
+              testId="library-collection-masonry"
+              onOpenLightbox={handleOpenLightbox}
+              onActionError={setActionError}
+              onToggleSelect={handleToggleSelect}
+            />
+            <LoadMore pages={more} />
+          </>
         ) : answeredSlug === slug && uploads.entries.length === 0 ? (
           <AddPicturesNotice title="这个合集还没有图" onFiles={uploads.add} />
         ) : null}

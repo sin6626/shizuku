@@ -1,12 +1,13 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { Suspense, lazy, useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { useLoadUntilShown } from '../lib/lightbox-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
+import type { MorePages } from '../lib/use-more-pages';
 import type { ViewMode } from '../lib/view-mode';
 import { CollectionLead, CollectionOpening } from './CollectionOpening';
 import { ErrorState } from './ErrorState';
+import { LoadMore } from './LoadMore';
 import { SpreadView } from './SpreadView';
 import { WallTile } from './WallTile';
 
@@ -20,13 +21,10 @@ export interface PublicGalleryContentProps {
   readonly collection?: PublicCollectionDTO | null;
   /** Shown when there are no pictures; null until the server has answered. */
   readonly emptyNotice: ReactNode;
-  readonly loadingMore: boolean;
-  readonly hasMore: boolean;
+  readonly more: MorePages;
   readonly loadError: string | null;
-  readonly loadMoreError: string | null;
   readonly bannerError: string | null;
   readonly onRetryMain: () => void;
-  readonly onLoadMore: () => void;
   readonly onDismissBanner?: () => void;
   readonly onRetryBanner?: () => void;
   readonly onTileActionError: (message: string) => void;
@@ -40,13 +38,10 @@ export function PublicGalleryContent({
   items,
   collection = null,
   emptyNotice,
-  loadingMore,
-  hasMore,
+  more,
   loadError,
-  loadMoreError,
   bannerError,
   onRetryMain,
-  onLoadMore,
   onDismissBanner,
   onRetryBanner,
   onTileActionError,
@@ -54,7 +49,6 @@ export function PublicGalleryContent({
   ariaLabel,
   testId,
 }: PublicGalleryContentProps) {
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -71,25 +65,6 @@ export function PublicGalleryContent({
     },
     [items, location, navigate],
   );
-
-  useEffect(() => {
-    const target = sentinelRef.current;
-    if (!hasMore || loadingMore || loadError || loadMoreError || !target) {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          onLoadMore();
-        }
-      },
-      { rootMargin: '600px' },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [hasMore, loadingMore, loadError, loadMoreError, onLoadMore, viewMode, items.length]);
-
-  useLoadUntilShown(items, hasMore && !loadingMore && !loadMoreError ? onLoadMore : null);
 
   if (loadError) {
     return <ErrorState message={loadError} onRetry={onRetryMain} />;
@@ -113,23 +88,7 @@ export function PublicGalleryContent({
     );
   }
 
-  const tail = (loadMoreError || hasMore) && (
-    <div ref={sentinelRef} className="flex shrink-0 justify-center px-4 py-8">
-      {loadMoreError ? (
-        <ErrorState compact message={loadMoreError} onRetry={onLoadMore} />
-      ) : (
-        <button
-          type="button"
-          onClick={onLoadMore}
-          disabled={loadingMore}
-          data-testid="load-more-button"
-          className="sz-btn"
-        >
-          {loadingMore ? '加载中…' : '加载更多'}
-        </button>
-      )}
-    </div>
-  );
+  const tail = <LoadMore pages={more} />;
   const shared = { ariaLabel, testId, onOpenLightbox: openLightbox };
   const introduced = hasFilters ? null : collection;
   const lead = introduced && (
