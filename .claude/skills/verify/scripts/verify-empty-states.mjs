@@ -33,7 +33,7 @@ const EMPTY_LIBRARY_STATES = [
   { name: 'public-collection', url: '/c/{collection}', title: '这个合集还没有图', leadsTo: '[data-testid="public-wall-page"]' },
   { name: 'library', url: '/library', title: '图库还是空的', picksFiles: true },
   { name: 'library-unorganized', url: '/library?view=unorganized', title: '没有未整理的图', picksFiles: true },
-  { name: 'library-public', url: '/library?view=public', title: '还没有公开的图', leadsTo: '[data-testid="library-page"][data-view="all"]' },
+  { name: 'library-public', url: '/library', onlyPublic: true, title: '还没有公开的图', leadsTo: '[data-testid="notice-action"][data-tone="primary"]' },
   { name: 'library-collection', url: '/library/collections/{collection}', title: '这个合集还没有图', picksFiles: true },
 ];
 
@@ -70,6 +70,8 @@ function measureNotice(page) {
       bodyHeight: body.height,
       insideScreen: body.top >= room.top && body.bottom <= window.innerHeight,
       uploadWidth: upload?.getBoundingClientRect().width ?? null,
+      // With no picture there is nothing to search or to hang another way
+      controls: document.querySelectorAll('[data-testid="public-search-trigger"], .sz-views').length,
       scrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
       action: rect
         ? {
@@ -107,6 +109,19 @@ async function checkState({ page, cfg, checks, screenshots, dir }, viewport, sta
   const open = async () => {
     await page.goto(`${cfg.webUrl}${state.url.replace('{collection}', cfg.seed.publicCollectionSlugs[0])}`);
     await page.waitForSelector('.sz-notice', { state: 'visible', timeout: 10_000 });
+    if (state.onlyPublic) {
+      if (viewport.mobile) {
+        await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter menu' });
+        await page.click('[data-testid="filter-visibility-public"]', { label: 'only public pictures' });
+      } else {
+        await page.click('[data-testid="library-visibility-pill-public"]', { label: 'only public pictures' });
+      }
+      await page.waitForFunction(
+        (title) => document.querySelector('.sz-notice h2')?.textContent === title,
+        state.title,
+        { timeout: 5_000 },
+      );
+    }
   };
   await page.evaluate((view) => {
     window.localStorage.setItem('shizuku:view', view);
@@ -130,6 +145,7 @@ async function checkState({ page, cfg, checks, screenshots, dir }, viewport, sta
       found.bodyHeight >= 180 &&
       found.insideScreen &&
       !found.scrolls &&
+      (!/^public-(wall|collection)/.test(state.name) || found.controls === 0) &&
       (found.uploadWidth === null || found.uploadWidth >= 44) &&
       (expectsAction
         ? found.action?.reachable && found.action.height >= 44 && found.action.width >= 44

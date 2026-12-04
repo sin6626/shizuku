@@ -28,7 +28,8 @@ export function useCopyImage(mediaId: string, imageUrl: string) {
       setNotice('图片已复制');
     } catch (err: unknown) {
       failed = true;
-      setNotice(err instanceof Error ? err.message : '复制图片失败，请稍后重试');
+      console.error('[copy image]', err);
+      setNotice('复制失败，可以右键另存');
     }
     setState(failed ? 'error' : 'copied');
     timer.current = window.setTimeout(

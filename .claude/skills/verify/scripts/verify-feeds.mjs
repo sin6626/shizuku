@@ -103,7 +103,7 @@ export async function runFeedsSuite({ page, cfg, checks }) {
       checks,
       'feed-index-goes-on-from-the-picture-last-looked-at',
       landed.preview === id &&
-        Math.abs(landed.rowHeight - 57) <= 3 &&
+        Math.abs(landed.rowHeight - 46) <= 3 &&
         landed.scrollY === scrollWhileCovered,
       { id, scrollWhileCovered, ...landed },
     );

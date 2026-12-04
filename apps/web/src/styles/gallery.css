@@ -7,7 +7,7 @@
   align-items: center;
   flex: none;
   height: 68px;
-  padding: 0 16px 0 20px;
+  padding: 0 calc(var(--edge) - 8px) 0 var(--edge);
   background: var(--color-bg);
 }
 
@@ -23,13 +23,26 @@
   height: 32px;
 }
 
+/* Without collections there is nothing to list, and the rest keeps to the right */
+.sz-brand:not(:has(+ .sz-names)) {
+  margin-right: auto;
+}
+
 .sz-names {
+  --fade-start: 0px;
+  --fade-end: 0px;
   display: flex;
-  flex: 1;
+  flex: 1 1 auto;
   gap: 26px;
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start) calc(100% - var(--fade-end)),
+    transparent
+  );
 }
 
 .sz-names a {
@@ -69,53 +82,82 @@
   color: var(--color-accent);
 }
 
+.sz-tags {
+  display: flex;
+  flex: 0 1000 auto;
+  gap: 16px;
+  min-width: 0;
+  margin: 0 16px;
+  overflow-x: auto;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.sz-tags button {
+  flex: none;
+  line-height: 36px;
+}
+
+.sz-tags button:hover {
+  color: var(--color-accent);
+}
+
+.sz-tags button[aria-pressed="true"] {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+/* Opens leftwards from where its icon was */
 .sz-find {
   display: flex;
-  flex: 1;
+  flex: none;
   align-items: center;
-  gap: 24px;
-  min-width: 0;
+  gap: 4px;
+  width: 320px;
+  height: 36px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+  color: var(--color-text-tertiary);
+  animation: sz-unfold 260ms var(--motion-curve);
+}
+
+@keyframes sz-unfold {
+  from {
+    clip-path: inset(0 0 0 calc(100% - 36px) round 8px);
+  }
+}
+
+.sz-find:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
 }
 
 .sz-find input {
   flex: 1;
-  min-width: 140px;
+  min-width: 0;
   background: none;
   color: var(--color-text);
   caret-color: var(--color-accent);
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 40px;
 }
 
 .sz-find input::placeholder {
   color: var(--color-text-tertiary);
 }
 
-.sz-tags {
-  display: flex;
-  gap: 18px;
-  overflow-x: auto;
-  color: var(--color-text-secondary);
-  font-size: 15px;
-}
-
-.sz-tags button {
+.sz-find output {
   flex: none;
-  line-height: 32px;
+  font-size: 13px;
 }
 
-.sz-tags button:hover,
-.sz-tags button[aria-pressed="true"] {
-  color: var(--color-accent);
+.sz-find .sz-icon-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .sz-acts {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  margin-left: 16px;
 }
 
 .sz-views {
@@ -145,7 +187,7 @@
 }
 
 .sz-wall {
-  padding: 0 var(--gap-wall) var(--gap-wall);
+  padding: 0 var(--edge) var(--edge);
 }
 
 /* ---- Collection opening ---- */
@@ -157,7 +199,12 @@
 
 .sz-opening-text {
   min-width: 0;
-  padding: 0 32px 4px 14px;
+  padding-bottom: 4px;
+}
+
+.sz-opening-prints {
+  display: flex;
+  gap: var(--gap-wall);
 }
 
 .sz-opening h1,
@@ -282,21 +329,9 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 /* ---- C · Blue-ink index ---- */
-.sz-page[data-view="index"] .sz-top {
-  width: 42%;
-}
-
-.sz-page[data-view="index"] .sz-names {
-  gap: 20px;
-}
-
-.sz-page[data-view="index"] .sz-find .sz-tags {
-  display: none;
-}
-
 .sz-index > nav {
   width: 42%;
-  padding: 12px 28px 96px 32px;
+  padding: 12px 32px 96px var(--edge);
   color: var(--color-accent);
 }
 
@@ -342,17 +377,17 @@ html:has(.sz-page[data-view="hall"]) {
 
 .sz-plate {
   position: fixed;
-  top: 0;
+  top: 68px;
   right: 0;
   display: grid;
   place-items: center;
   width: 58%;
-  height: 100svh;
+  height: calc(100svh - 68px);
   background: #e3edf8;
 }
 
 .sz-plate > div {
-  width: min(58vw, 100svh * var(--ratio));
+  width: min(58vw - 64px, (100svh - 68px - 64px) * var(--ratio));
   aspect-ratio: var(--ratio);
 }
 
@@ -369,14 +404,33 @@ html:has(.sz-page[data-view="hall"]) {
   font-size: 112px;
 }
 
-@media (max-width: 699px) {
-  :root {
-    --gap-wall: 4px;
+/* Too narrow for names, tags and the search in one line: the tags get a line of their own */
+@media (max-width: 1199px) {
+  .sz-top[data-searching="true"] {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 16px 8px;
   }
 
+  .sz-tags {
+    flex: 1 0 100%;
+    order: 1;
+    margin: 4px 0 0;
+  }
+
+  .sz-top[data-searching="true"] .sz-names {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 699px) {
   .sz-top {
     height: 60px;
-    padding: 0 6px 0 12px;
+    padding: 0 0 0 var(--edge);
+  }
+
+  .sz-top[data-searching="true"] {
+    padding-block: 8px;
   }
 
   .sz-brand {
@@ -396,18 +450,13 @@ html:has(.sz-page[data-view="hall"]) {
     font-size: 17px;
   }
 
-  .sz-acts {
-    gap: 0;
-    margin-left: 4px;
-  }
-
-  .sz-acts .sz-icon-btn {
+  .sz-top > .sz-icon-btn,
+  .sz-acts > .sz-icon-btn {
     width: 44px;
     height: 44px;
   }
 
-  .sz-views,
-  .sz-tags {
+  .sz-views {
     display: none;
   }
 
@@ -416,11 +465,26 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-find {
-    gap: 12px;
+    flex: 1 0 calc(100% - 8px);
+    order: 1;
+    height: 44px;
+    margin: 8px 8px 0 0;
+    animation: none;
   }
 
+  /* Anything smaller makes iOS zoom into the page */
   .sz-find input {
-    font-size: 17px;
+    font-size: 16px;
+  }
+
+  .sz-find .sz-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .sz-tags {
+    order: 2;
+    margin-right: 8px;
   }
 
   .sz-opening {
@@ -430,7 +494,7 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-opening-text {
-    padding: 24px 12px 28px;
+    padding: 24px 0 28px;
   }
 
   .sz-opening p,
@@ -445,17 +509,19 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-hall {
-    --wall: calc(100svh - 60px - 70px);
-    padding: 0 8vw 70px;
+    align-items: flex-start;
+    padding: 0 16px;
     scroll-snap-type: x proximity;
   }
 
-  /* Width-bound on phones so a landscape still fits the screen */
+  /* As large as the screen allows, with a sliver of the next work to the right */
   .sz-work {
-    width: min(84vw, calc(var(--wall) * var(--share) * var(--ratio)));
+    --wall: calc(100svh - 60px - 120px);
+    --width: min(100vw - 48px, var(--wall) * var(--ratio));
+    width: var(--width);
     height: auto;
     aspect-ratio: var(--ratio);
-    margin-right: 40px;
+    margin: calc((var(--wall) - var(--width) / var(--ratio)) * 0.3) 16px 0 0;
     scroll-snap-align: center;
   }
 
@@ -468,29 +534,25 @@ html:has(.sz-page[data-view="hall"]) {
     font-size: 88px;
   }
 
-  .sz-page[data-view="index"] .sz-top {
-    width: 100%;
-  }
-
   .sz-index > nav {
     width: 100%;
-    padding: calc(44svh + 8px) 12px 40svh;
+    padding: calc(32svh + 8px) var(--edge) calc(68svh - 136px);
   }
 
   .sz-index a {
-    font-size: 25px;
-    line-height: 40px;
+    font-size: 20px;
+    line-height: 36px;
   }
 
   .sz-plate {
     top: 60px;
     z-index: 10;
     width: 100%;
-    height: 44svh;
+    height: 32svh;
   }
 
   .sz-plate > div {
-    width: min(100vw, 44svh * var(--ratio));
+    width: min(100vw - 24px, (32svh - 24px) * var(--ratio));
   }
 
   .sz-index .sz-lead h1 {

@@ -1,6 +1,6 @@
 import type { AdminCollectionDTO, ApiTokenSummary } from '@shizuku/shared';
 import { Check, Copy, LogOut, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -44,21 +44,12 @@ export function LibrarySettingsPage() {
   const [createdBanner, setCreatedBanner] = useState<CreatedTokenBanner | null>(null);
   const [copiedPlainToken, setCopiedPlainToken] = useState(false);
   const [copyTokenError, setCopyTokenError] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   // Revoke confirmation dialog state
   const [revokeTarget, setRevokeTarget] = useState<ApiTokenSummary | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
-
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (gate.status !== 'authenticated') {
@@ -167,13 +158,9 @@ export function LibrarySettingsPage() {
       return;
     }
     setCopyTokenError(null);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
     try {
       await copyTextToClipboard(createdBanner.plainToken);
       setCopiedPlainToken(true);
-      copyTimerRef.current = window.setTimeout(() => setCopiedPlainToken(false), 1800);
     } catch (err: unknown) {
       setCopyTokenError(err instanceof Error ? err.message : '复制失败，请手动选中复制');
     }
@@ -237,7 +224,9 @@ export function LibrarySettingsPage() {
 
           {createdBanner && (
             <div role="status" data-testid="created-token-banner" className="sz-fresh">
-              <code data-testid="created-token-plain">{createdBanner.plainToken}</code>
+              <code data-testid="created-token-plain" onCopy={() => setCopiedPlainToken(true)}>
+                {createdBanner.plainToken}
+              </code>
               <p>
                 「{createdBanner.name}」只显示这一次
                 {copyTokenError && <span role="alert">，{copyTokenError}</span>}
@@ -254,7 +243,7 @@ export function LibrarySettingsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setCreatedBanner(null)}
+                onClick={() => (copiedPlainToken ? setCreatedBanner(null) : setDiscardOpen(true))}
                 aria-label="收起"
                 data-testid="created-token-dismiss"
                 className="sz-icon-btn"
@@ -375,6 +364,20 @@ export function LibrarySettingsPage() {
         open={createColOpen}
         onClose={() => setCreateColOpen(false)}
         onCreated={() => setCollectionsReloadTick((prev) => prev + 1)}
+      />
+
+      <ConfirmDialog
+        open={discardOpen}
+        title="还没复制，确定关掉吗？"
+        description="这串 Token 只显示这一次，关掉就找不回来了，只能吊销后重新建一个。"
+        confirmLabel="仍然关掉"
+        cancelLabel="回去复制"
+        tone="danger"
+        onConfirm={() => {
+          setDiscardOpen(false);
+          setCreatedBanner(null);
+        }}
+        onCancel={() => setDiscardOpen(false)}
       />
 
       <ConfirmDialog

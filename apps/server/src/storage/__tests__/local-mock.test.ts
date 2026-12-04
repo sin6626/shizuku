@@ -148,6 +148,19 @@ describe('LocalS3MockAdapter HTTP routes, HMAC signatures, 25MB abort, and CORS'
     expect(publicGetRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
     expect(Buffer.from(await publicGetRes.arrayBuffer())).toEqual(payload);
 
+    // A dev server on any other port of this machine may read too; a site elsewhere may not.
+    for (const [origin, allowed] of [
+      ['http://127.0.0.1:5999', true],
+      ['http://localhost:4193', true],
+      ['http://localhost.example.com:4193', false],
+      ['https://example.com', false],
+    ] as const) {
+      const res = await app.request('/_mock-s3/public/thumbs/2026/12/m1_640.webp', {
+        headers: { Origin: origin },
+      });
+      expect(res.headers.get('access-control-allow-origin') === origin, origin).toBe(allowed);
+    }
+
     // Path traversal is strictly rejected both in adapter API and HTTP route
     await expect(adapter.headObject('public', '../private/staging/up_01')).rejects.toThrow(
       StorageKeyError,

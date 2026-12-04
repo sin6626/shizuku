@@ -7,14 +7,10 @@ import { BatchSelectionBar } from '../components/BatchSelectionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
-import type { LibraryFilterState } from '../components/LibraryFilterMenu';
+import type { LibraryFilterState, LibraryVisibilityFilter } from '../components/LibraryFilterMenu';
 import { LibraryGrid } from '../components/LibraryGrid';
 import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
-import {
-  LibraryShell,
-  ROW_HEIGHT_RANGE,
-  type LibraryVisibilityFilter,
-} from '../components/LibraryShell';
+import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
 import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
@@ -98,14 +94,10 @@ export function LibraryPage() {
 
   // The trash has no visibility switch, so a choice made elsewhere must not hide anything in it.
   const resolvedVisibility =
-    view === 'public'
-      ? 'public'
-      : visibilityFilter === 'all' || isTrashView
-        ? undefined
-        : visibilityFilter;
+    visibilityFilter === 'all' || isTrashView ? undefined : visibilityFilter;
   const hasActiveFilterChips = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
-  const filtered =
-    hasActiveFilterChips || (view !== 'public' && resolvedVisibility !== undefined);
+  const filtered = hasActiveFilterChips || resolvedVisibility !== undefined;
+  const onlyPublic = resolvedVisibility === 'public' && !hasActiveFilterChips;
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
@@ -266,7 +258,7 @@ export function LibraryPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
-          setAnswered({ view, query: debouncedQuery, filtered });
+          setAnswered({ view, query: debouncedQuery, filtered, onlyPublic });
           startAfter(res.nextCursor);
         }
       })
@@ -286,6 +278,7 @@ export function LibraryPage() {
     gate.status,
     view,
     filtered,
+    onlyPublic,
     debouncedQuery,
     fetchPage,
     navigate,
@@ -299,6 +292,7 @@ export function LibraryPage() {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
+        hasMore: more.hasMore,
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
         originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
@@ -306,7 +300,7 @@ export function LibraryPage() {
       };
       navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
     },
-    [items, location, navigate],
+    [items, location, more.hasMore, navigate],
   );
 
   const handleToggleSelect = useCallback(
@@ -376,20 +370,7 @@ export function LibraryPage() {
     );
   }
 
-  const activeNav =
-    view === 'unorganized' || view === 'public' || view === 'trash' ? view : 'all';
-
-  const displayedVisibilityPill: LibraryVisibilityFilter =
-    view === 'public' ? 'public' : visibilityFilter;
-
-  const handleVisibilityPillChange = (next: LibraryVisibilityFilter) => {
-    setVisibilityFilter(next);
-    if (view === 'public' && next !== 'public') {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete('view');
-      setSearchParams(nextParams, { replace: true });
-    }
-  };
+  const activeNav = view === 'unorganized' || view === 'trash' ? view : 'all';
 
   const handleRetryMedia = () => {
     setMediaReloadTick((prev) => prev + 1);
@@ -434,7 +415,7 @@ export function LibraryPage() {
           },
           visibility: isTrashView
             ? undefined
-            : { value: displayedVisibilityPill, onChange: handleVisibilityPillChange },
+            : { value: visibilityFilter, onChange: setVisibilityFilter },
           filter: { value: filter, tags, onChange: setFilter },
         }}
       >

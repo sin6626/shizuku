@@ -14,9 +14,14 @@ import { useEffect, useRef, useState } from 'react';
 
 import { parseTagInput } from '../lib/admin-helpers';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
+import { dispatchLibraryMutated } from '../lib/library-events';
 import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
+import { ClickAway } from './ClickAway';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
+import { Toast } from './Toast';
+
+const UNDO_MS = 6000;
 
 export interface BatchSelectionBarProps {
   readonly selectedIds: readonly string[];
@@ -60,8 +65,9 @@ export function BatchSelectionBar({
   const [tagDraft, setTagDraft] = useState('');
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+  /** Pictures that just went to the trash and can still come straight back. */
+  const [trashed, setTrashed] = useState<readonly string[] | null>(null);
 
-  const barRef = useRef<HTMLDivElement>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
 
   const count = selectedIds.length;
@@ -80,6 +86,24 @@ export function BatchSelectionBar({
   }, [visible]);
 
   useEffect(() => {
+    if (!trashed) {
+      return;
+    }
+    const timer = window.setTimeout(() => setTrashed(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [trashed]);
+
+  const undoTrash = async (ids: readonly string[]) => {
+    setTrashed(null);
+    try {
+      await apiClient.library.batchMedia({ ids: [...ids], action: 'restore' });
+      dispatchLibraryMutated();
+    } catch (err: unknown) {
+      onError(formatApiErrorMessage(err, '没能撤销，图还在回收站里'));
+    }
+  };
+
+  useEffect(() => {
     if (activePopover === 'tag') {
       requestAnimationFrame(() => tagInputRef.current?.focus({ preventScroll: true }));
     }
@@ -89,15 +113,6 @@ export function BatchSelectionBar({
     if (!activePopover) {
       return;
     }
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        barRef.current &&
-        event.target instanceof Node &&
-        !barRef.current.contains(event.target)
-      ) {
-        setActivePopover(null);
-      }
-    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -105,12 +120,8 @@ export function BatchSelectionBar({
         setActivePopover(null);
       }
     };
-    document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [activePopover]);
 
   const executeBatch = async (input: BatchActionInput) => {
@@ -168,6 +179,7 @@ export function BatchSelectionBar({
           break;
       }
       await apiClient.library.batchMedia(request);
+      setTrashed(input.action === 'trash' ? request.ids : null);
       onBatchCompleted();
     } catch (err: unknown) {
       onError(formatApiErrorMessage(err, '批量操作失败，请稍后重试'));
@@ -208,10 +220,10 @@ export function BatchSelectionBar({
 
   return (
     <>
+      {activePopover && <ClickAway onClick={() => setActivePopover(null)} />}
       <AnimatePresence>
         {visible && (
           <motion.div
-            ref={barRef}
             role="toolbar"
             aria-label="批量图片操作"
             data-testid="batch-selection-bar"
@@ -445,6 +457,11 @@ export function BatchSelectionBar({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <Toast
+        message={trashed && `${trashed.length} 张已移入回收站`}
+        action={trashed && { label: '撤销', onClick: () => void undoTrash(trashed) }}
+      />
 
       <ConfirmDialog
         open={purgeConfirmOpen}

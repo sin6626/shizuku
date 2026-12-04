@@ -598,6 +598,7 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     search: window.location.search,
     tileCount: document.querySelectorAll('[data-testid^="media-tile-"]').length,
     chipText: document.querySelector('[data-testid="active-tag-chip"]')?.textContent?.trim() ?? '',
+    inputText: document.querySelector('[data-testid="public-search-input"]').value,
   }));
   const tagDiag = await collectDiagnostics(page);
   recordCheck(
@@ -605,10 +606,13 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     'desktop-1440-public-search-tag-filter',
     tagFilterState.search.includes(`tag=${seed.publicTag}`) &&
       tagFilterState.tileCount >= 2 &&
-      tagFilterState.chipText.includes(`#${seed.publicTag}`) &&
+      tagFilterState.chipText === seed.publicTag &&
+      tagFilterState.inputText === '' &&
       hasZeroErrors(tagDiag),
     { ...tagFilterState, ...tagDiag },
   );
+
+  await page.click('[data-testid="active-tag-chip"]', { label: 'take the tag off again' });
 
   // Privacy isolation on public wall: searching private note & OCR text MUST return 0 items
   for (const [label, secretKeyword] of [

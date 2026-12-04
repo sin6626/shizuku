@@ -57,14 +57,14 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
     expectSoundLayout(layout, width);
 
     // Every spread starts at the left edge, ends at the right edge and is a sensible height.
-    const { target } = spreadOptionsFor(width, viewportHeight);
+    const { tallest } = spreadOptionsFor(width, viewportHeight);
     const tops = layout.tiles.filter((tile) => tile.x === 0).map((tile) => tile.y);
     const rightEdges = layout.tiles.filter((tile) => tile.x + tile.w > width - 0.5);
     expect(tops[0]).toBe(0);
     const covered = rightEdges.reduce((total, tile) => total + tile.h, 0);
     const gaps = (rightEdges.length - 1) * spreadOptionsFor(width, viewportHeight).gap;
     expect(covered + gaps).toBeCloseTo(layout.height, 0);
-    expect(Math.max(...layout.tiles.map((tile) => tile.h))).toBeLessThan(target * 1.6);
+    expect(Math.max(...layout.tiles.map((tile) => tile.h))).toBeLessThanOrEqual(tallest! * 1.02);
   });
 
   it.each([3, 5, 9, 17, 23, 37])('aligns the right edge for a wall of %i pictures too', (count) => {
@@ -83,29 +83,48 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
     expect(twoPages.tiles.slice(0, FEED_PAGE_SIZE)).toEqual(firstPage.tiles);
     expect(all.tiles.slice(0, FEED_PAGE_SIZE * 2)).toEqual(twoPages.tiles);
 
+    // Library rows: only the last one was still open.
     const rowOptions = { gap: 4, rowHeight: 188 };
-    const rows = computeRows(feed.slice(0, FEED_PAGE_SIZE), 1168, rowOptions);
-    expect(computeRows(feed, 1168, rowOptions).tiles.slice(0, FEED_PAGE_SIZE)).toEqual(rows.tiles);
+    const rows = computeRows(feed.slice(0, FEED_PAGE_SIZE), 1168, rowOptions).tiles;
+    const closed = rows.filter((tile) => tile.y < rows.at(-1)!.y);
+    expect(closed.length).toBeGreaterThan(FEED_PAGE_SIZE - 8);
+    expect(computeRows(feed, 1168, rowOptions).tiles.slice(0, closed.length)).toEqual(closed);
   });
 
   it('keeps a single search result at a sane size instead of filling the wall with it', () => {
     const options = spreadOptionsFor(1440, 900);
     const { tiles } = computeSpreads(makeFeed(1), 1440, options);
-    expect(tiles[0]!.h).toBeLessThanOrEqual(options.target * 0.86 + 0.01);
+    expect(tiles[0]!.h).toBeLessThanOrEqual(options.tallest!);
   });
 
-  it('fills every library row and groups days by the calendar, not by 24 hours', () => {
-    const rows = computeRows(makeFeed(30), 1168, { gap: 4, rowHeight: 188 });
-    expectSoundLayout(rows, 1168);
+  it('lets no picture lead the wall that has too few pixels for it', () => {
+    const feed = makeFeed(24).map((item, i) =>
+      i % 5 === 1 ? { ...item, width: item.width / 4, height: 250 } : { ...item, width: item.width * 2, height: 2000 },
+    );
+    const { tiles } = computeSpreads(feed, 1408, spreadOptionsFor(1408, 900, 1));
+    const areas = tiles.map((tile) => tile.w * tile.h);
+    const largest = tiles.filter((_, i) => areas[i]! > Math.max(...areas) * 0.8);
+    expect(largest.every((tile) => tile.item.width >= tile.w)).toBe(true);
+  });
 
-    // No row stops just short of the right edge, whatever the number of pictures.
-    for (let count = 1; count <= 12; count += 1) {
-      const { tiles } = computeRows(makeFeed(count), 382, { gap: 4, rowHeight: 162 });
-      for (const y of new Set(tiles.map((tile) => tile.y))) {
-        const right = Math.max(...tiles.filter((t) => t.y === y).map((t) => t.x + t.w));
-        expect(right > 381.5 || right < 382 * 0.75, `${count} pictures end at ${right}`).toBe(true);
+  it('keeps library rows at the size that was asked for, however many pictures a day has', () => {
+    for (const rowHeight of [110, 188, 240, 340]) {
+      for (let count = 1; count <= 30; count += 1) {
+        const rows = computeRows(makeFeed(count), 1168, { gap: 4, rowHeight });
+        expectSoundLayout(rows, 1168);
+        for (const tile of rows.tiles) {
+          expect(Math.abs(tile.h / rowHeight - 1), `${count} at ${rowHeight}`).toBeLessThanOrEqual(0.1501);
+        }
+        // A row fills the width or is clearly short; stopping just before the edge looks like a mistake.
+        for (const y of new Set(rows.tiles.map((tile) => tile.y))) {
+          const right = Math.max(...rows.tiles.filter((t) => t.y === y).map((t) => t.x + t.w));
+          expect(right > 1167.5 || right < 1168 * 0.88, `${count} end at ${right}`).toBe(true);
+        }
       }
     }
+  });
+
+  it('groups days by the calendar, not by 24 hours', () => {
 
     const now = new Date(2026, 11, 3, 1, 0).getTime();
     expect(formatDayLabel(new Date(2026, 11, 3, 0, 5).getTime(), now)).toBe('今天');

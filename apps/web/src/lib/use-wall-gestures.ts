@@ -2,7 +2,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObje
 
 import { clampPan, clampZoom, LIGHTBOX_MIN_ZOOM, type RectBox } from './lightbox-math';
 
-/** A closer look at the picture in front: the whole wall grows and moves with it. */
+/** A closer look at the picture in front, or how far a drag has carried it. */
 export interface Lens {
   readonly zoom: number;
   readonly x: number;
@@ -11,9 +11,13 @@ export interface Lens {
 
 export const REST: Lens = { zoom: LIGHTBOX_MIN_ZOOM, x: 0, y: 0 };
 
-export type Direction = -1 | 0 | 1;
+/** The picture before this one, or the one after it. */
+export type Direction = -1 | 1;
 
+const DRAG_START_PX = 6;
 const SWIPE_PX = 56;
+const FLICK_PX = 16;
+const FLICK_PX_PER_MS = 0.5;
 
 export interface WallGestures {
   /** Comes closer (or backs off) while the point under the pointer stays where it is. */
@@ -33,9 +37,20 @@ export interface WallGestureOptions {
   readonly setLens: (next: Lens) => void;
   readonly isOpen: () => boolean;
   readonly onTap: (clientX: number, clientY: number) => void;
-  /** Walks to the next picture that way; false when nothing hangs there. */
-  readonly onStep: (dx: Direction, dy: Direction) => boolean;
+  /** Goes to the next picture that way; false when there is none. */
+  readonly onStep: (direction: Direction) => boolean;
+  /** The picture was pulled down and let go; false when there is nothing to go back to. */
+  readonly onPull: () => boolean;
   readonly onRest: () => void;
+}
+
+interface Drag {
+  readonly x: number;
+  readonly y: number;
+  readonly at: number;
+  readonly lens: Lens;
+  /** Set once the pointer has clearly moved. A drag keeps the direction it started in. */
+  axis: 'x' | 'y' | null;
 }
 
 function distanceBetween(points: Iterable<{ x: number; y: number }>): number {
@@ -43,7 +58,7 @@ function distanceBetween(points: Iterable<{ x: number; y: number }>): number {
   return a && b ? Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)) : 1;
 }
 
-/** Zoom and drag in front of a picture. Everything that moves away from it is the caller's. */
+/** Zoom, swipe and pull in front of a picture. Everything that moves away from it is the caller's. */
 export function useWallGestures(options: WallGestureOptions): WallGestures {
   const { rootRef, labelRef, frame, lens, setLens, isOpen } = options;
   const lensRef = useRef(lens);
@@ -85,7 +100,7 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
   }, [labelRef, rootRef]);
 
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
-  const dragRef = useRef<{ x: number; y: number; lens: Lens; moved: boolean } | null>(null);
+  const dragRef = useRef<Drag | null>(null);
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
@@ -100,7 +115,7 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
       pinchRef.current = { distance: distanceBetween(pointers.values()), zoom };
       dragRef.current = null;
     } else if (pointers.size === 1) {
-      dragRef.current = { ...point, lens: lensRef.current, moved: false };
+      dragRef.current = { ...point, at: event.timeStamp, lens: lensRef.current, axis: null };
     }
   };
 
@@ -123,17 +138,21 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
     }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    drag.moved ||= Math.hypot(dx, dy) > 6;
-    if (!drag.moved) {
+    if (!drag.axis && Math.hypot(dx, dy) > DRAG_START_PX) {
+      drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    }
+    if (!drag.axis) {
       return;
     }
     const { zoom, x, y } = drag.lens;
-    // Zoomed in, the drag moves over the picture; at rest it moves the wall, 1:1.
+    // Zoomed in, the drag moves over the picture. At rest it turns to the next one or pulls this one down, 1:1.
     setLens({
       zoom,
       ...(zoom > LIGHTBOX_MIN_ZOOM
         ? clampPan(x + dx, y + dy, frame.width, frame.height, zoom)
-        : { x: dx, y: dy }),
+        : drag.axis === 'x'
+          ? { x: dx, y: 0 }
+          : { x: 0, y: Math.max(0, dy) }),
     });
   };
 
@@ -143,7 +162,7 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
     pinchRef.current = null;
     dragRef.current = null;
     const cancelled = event.type === 'pointercancel';
-    if (!drag?.moved) {
+    if (!drag?.axis) {
       if (drag && !cancelled) {
         options.onTap(event.clientX, event.clientY);
       }
@@ -153,10 +172,13 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
     if (zoom > LIGHTBOX_MIN_ZOOM) {
       return;
     }
-    const sideways = Math.abs(x) > Math.abs(y);
-    const far = Math.max(Math.abs(x), Math.abs(y)) > SWIPE_PX;
-    const forwards = (sideways ? x : y) < 0 ? 1 : -1;
-    if (cancelled || !far || !options.onStep(sideways ? forwards : 0, sideways ? 0 : forwards)) {
+    const travel = Math.abs(x) + y;
+    const far =
+      travel > SWIPE_PX ||
+      (travel > FLICK_PX && travel / Math.max(1, event.timeStamp - drag.at) > FLICK_PX_PER_MS);
+    const left =
+      !cancelled && far && (drag.axis === 'x' ? options.onStep(x < 0 ? 1 : -1) : options.onPull());
+    if (!left) {
       options.onRest();
     }
   };

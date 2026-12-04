@@ -194,6 +194,7 @@ export function LibraryCollectionPage() {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
+        hasMore: more.hasMore,
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
         originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
@@ -201,7 +202,7 @@ export function LibraryCollectionPage() {
       };
       navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
     },
-    [items, location, navigate],
+    [items, location, more.hasMore, navigate],
   );
 
   const handleToggleSelect = useCallback(

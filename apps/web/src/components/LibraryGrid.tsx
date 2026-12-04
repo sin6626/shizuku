@@ -10,8 +10,9 @@ import { PositionedGrid, useContentWidth } from './PositionedGrid';
 const GAP = 4;
 const CAPTION_HEIGHT = 80;
 const SEARCH_ROW_HEIGHT = 230;
-/** Phones have no size slider; this keeps two or three pictures in a row. */
-const PHONE = { maxWidth: 700, rowHeight: 130 } as const;
+const PHONE_MAX_WIDTH = 700;
+/** Phones have no size slider. With two or three pictures in a row, full rows need more room to give. */
+const PHONE_ROWS = { gap: GAP, rowHeight: 130, stretch: 0.25 } as const;
 const NO_HEADINGS: readonly DayHeading[] = [];
 
 export interface LibraryGridProps extends LibraryTileActions {
@@ -30,7 +31,7 @@ export function LibraryGrid({
   items,
   arrangement,
   query = '',
-  rowHeight: preferredRowHeight,
+  rowHeight,
   hasMore = false,
   selectedIds,
   ariaLabel,
@@ -39,19 +40,25 @@ export function LibraryGrid({
 }: LibraryGridProps) {
   const [ref, width] = useContentWidth<HTMLDivElement>();
   const selectionMode = selectedIds.size > 0;
-  const rowHeight = width < PHONE.maxWidth ? PHONE.rowHeight : preferredRowHeight;
 
   const layout = useMemo(() => {
+    const rows = width < PHONE_MAX_WIDTH ? PHONE_ROWS : { gap: GAP, rowHeight };
     if (arrangement === 'days') {
-      return computeDayLayout(items, width, { gap: GAP, rowHeight, now: Date.now() });
+      return computeDayLayout(items, width, { ...rows, now: Date.now() });
     }
-    const rows =
-      arrangement === 'search'
-        ? { gap: GAP, rowHeight: Math.max(rowHeight, SEARCH_ROW_HEIGHT), caption: CAPTION_HEIGHT }
-        : { gap: GAP, rowHeight: rowHeight * 1.25 };
-    return { ...computeRows(items, width, rows), headings: NO_HEADINGS };
+    const found = {
+      ...rows,
+      rowHeight: Math.max(rows.rowHeight, SEARCH_ROW_HEIGHT),
+      caption: CAPTION_HEIGHT,
+    };
+    return {
+      ...computeRows(items, width, arrangement === 'search' ? found : rows),
+      headings: NO_HEADINGS,
+    };
   }, [arrangement, items, rowHeight, width]);
 
+  const publicCount = items.filter((item) => item.visibility === 'public').length;
+  const markedVisibility = publicCount * 2 > items.length ? 'private' : 'public';
   const lastHeading = layout.headings[layout.headings.length - 1];
 
   return (
@@ -78,6 +85,7 @@ export function LibraryGrid({
                   renderedWidth={tile.w}
                   selected={selectedIds.has(tile.item.id)}
                   selectionMode={selectionMode}
+                  marked={tile.item.visibility === markedVisibility}
                 />
                 {hit && (
                   <p className="sz-hit-text" data-testid={`library-hit-${tile.item.id}`}>

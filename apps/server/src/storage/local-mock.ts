@@ -40,6 +40,8 @@ export interface LocalS3MockConfig {
   readonly now?: () => number;
 }
 
+const LOOPBACK_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/;
+
 interface StoredObjectMeta {
   readonly contentType: string;
   readonly contentLength: number;
@@ -434,7 +436,12 @@ export class LocalS3MockAdapter implements StorageAdapter {
     const app = new Hono();
 
     app.use('/_mock-s3/*', async (c, next) => {
-      const corsHeaders = buildMockCorsHeaders(c.req.header('origin'), this.allowedOrigins);
+      const origin = c.req.header('origin');
+      // Development only: the site may run on any port of this machine, not just the two it usually has.
+      const corsHeaders = buildMockCorsHeaders(
+        origin,
+        origin && LOOPBACK_ORIGIN.test(origin) ? [origin] : this.allowedOrigins,
+      );
       for (const [headerName, headerValue] of Object.entries(corsHeaders)) {
         c.header(headerName, headerValue);
       }

@@ -170,11 +170,6 @@
   height: calc(var(--h) * 0.56);
 }
 
-/* With nothing to index, the index has no second half to leave room for */
-.sz-page[data-view="index"]:has(> .sz-notice) .sz-top {
-  width: 100%;
-}
-
 /* One blue button per screen: the one in the middle is the one to press */
 .sz-library:has(.sz-notice [data-tone="primary"]) .sz-upload-btn {
   background: var(--color-fill);

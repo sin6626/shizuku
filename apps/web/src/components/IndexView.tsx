@@ -8,8 +8,14 @@ import { useTileLink } from '../lib/use-tile-link';
 import { MediaPrint } from './MediaPrint';
 import type { GalleryViewProps } from './SpreadView';
 
-/** On touch, the row passing this height of the screen is the one on show. */
-const READING_LINE = 0.57;
+/**
+ * On touch, the row passing this height of the screen is the one on show. On phones the picture lies over the top
+ * of the list, and the line is where that leaves the first row (see `.sz-index > nav`).
+ */
+function readingLine(): number {
+  const { innerHeight, innerWidth } = window;
+  return innerWidth < 700 ? innerHeight * 0.32 + 120 : innerHeight * 0.57;
+}
 
 function dayLabel(epochMs: number): string {
   const date = new Date(epochMs);
@@ -80,7 +86,7 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
     // On phones the picture lies over the top of the list.
     const visibleFrom = plate.left <= left ? plate.bottom : 0;
     if (bottom <= visibleFrom || top >= window.innerHeight) {
-      const toLine = (top + bottom) / 2 - window.innerHeight * READING_LINE;
+      const toLine = (top + bottom) / 2 - readingLine();
       window.scrollBy({ top: toLine, behavior: 'instant' });
     }
   }, [hiddenMediaId, items]);
@@ -91,6 +97,7 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
     if (!list || !window.matchMedia('(hover: none), (max-width: 699px)').matches) {
       return;
     }
+    const line = readingLine();
     const observer = new IntersectionObserver(
       (entries) => {
         const row = entries.find((entry) => entry.isIntersecting)?.target as HTMLElement | undefined;
@@ -98,7 +105,7 @@ export function IndexView({ items, ariaLabel, testId, onOpenLightbox, lead, tail
           setActiveId(row.dataset.indexId);
         }
       },
-      { rootMargin: '-56% 0px -42% 0px' },
+      { rootMargin: `${8 - line}px 0px ${line + 8 - window.innerHeight}px 0px` },
     );
     list.querySelectorAll('[data-index-id]').forEach((row) => observer.observe(row));
     return () => observer.disconnect();

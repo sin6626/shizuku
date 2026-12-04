@@ -360,7 +360,6 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     ({ firstPublicId }) => {
       const sidebar = document.querySelector('[data-testid="library-sidebar"]');
       const topbar = document.querySelector('[data-testid="library-topbar"]');
-      const pubBadge = document.querySelector(`[data-testid="library-public-badge-${firstPublicId}"]`);
       const tileAction = document.querySelector(
         `[data-testid="library-tile-action-${firstPublicId}"]`,
       );
@@ -371,7 +370,10 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
         sidebarBg: sidebar ? getComputedStyle(sidebar).backgroundColor : '',
         topbarHeight: topbar ? Math.round(topbar.getBoundingClientRect().height) : 0,
         topbarBg: topbar ? getComputedStyle(topbar).backgroundColor : '',
-        hasPublicBadge: Boolean(pubBadge && pubBadge.textContent?.includes('已公开')),
+        // Most pictures here are public, so only the private ones say who can see them
+        marks: [...document.querySelectorAll('[data-testid^="library-visibility-mark-"]')].map(
+          (el) => `${el.dataset.testid.replace('library-visibility-mark-', '')}:${el.title}`,
+        ),
         actionOpacityAtRest: tileAction ? Number(getComputedStyle(tileAction).opacity) : -1,
         cardCount: cards.length,
       };
@@ -387,7 +389,8 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
       libDefaultInspect.sidebarBg === 'rgb(242, 247, 252)' &&
       libDefaultInspect.topbarHeight === 64 &&
       libDefaultInspect.topbarBg === 'rgb(255, 255, 255)' &&
-      libDefaultInspect.hasPublicBadge &&
+      libDefaultInspect.marks.length === 1 &&
+      libDefaultInspect.marks[0] === `${seed.privateMediaId}:只有自己` &&
       libDefaultInspect.actionOpacityAtRest === 0 &&
       libDefaultInspect.cardCount >= seed.publicMediaIds.length + 1 &&
       libDefaultDiag.scrollWidth <= libDefaultDiag.innerWidth &&

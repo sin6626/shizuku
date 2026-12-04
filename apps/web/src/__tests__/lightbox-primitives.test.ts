@@ -11,7 +11,9 @@ import {
   computeFlipDelta,
   formatFileSize,
   isRectWithinViewport,
+  LABEL_WIDTH,
   sanitizeExternalUrl,
+  standAt,
 } from '../lib/lightbox-math';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -45,6 +47,35 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     expect(mappedHeight).toBeCloseTo(origin.height, 5);
 
     expect(computeFlipDelta({ left: 0, top: 0, width: 0, height: 100 }, target)).toBeNull();
+  });
+
+  it.each([
+    ['desktop', { width: 1440, height: 900 }, 48, 48],
+    ['2K', { width: 2560, height: 1300 }, 48, 48],
+    ['phone', { width: 390, height: 844 }, 12, 60],
+  ])('stands every picture whole in the middle of a %s screen', (_, viewport, marginX, marginY) => {
+    for (const picture of [
+      { width: 1200, height: 1500 },
+      { width: 1500, height: 1000 },
+      { width: 440, height: 1024 },
+      { width: 3000, height: 600 },
+    ]) {
+      const rect = standAt(picture, viewport, false);
+      expect(rect.left + rect.width / 2).toBeCloseTo(viewport.width / 2, 5);
+      expect(rect.top + rect.height / 2).toBeCloseTo(viewport.height / 2, 5);
+      expect(rect.width / rect.height).toBeCloseTo(picture.width / picture.height, 5);
+      // As large as the margins allow: one of the two sides touches them.
+      expect(Math.min(rect.left - marginX, rect.top - marginY)).toBeCloseTo(0, 5);
+
+      const labelled = standAt(picture, viewport, true);
+      expect(labelled.top).toBeGreaterThanOrEqual(marginY - 0.01);
+      expect(labelled.left).toBeGreaterThanOrEqual(marginX - 0.01);
+      if (viewport.width > 860) {
+        expect(labelled.left + labelled.width + LABEL_WIDTH).toBeLessThanOrEqual(viewport.width - marginX + 0.01);
+      } else {
+        expect(labelled.top + labelled.height).toBeLessThanOrEqual(viewport.height * 0.65);
+      }
+    }
   });
 
   it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {

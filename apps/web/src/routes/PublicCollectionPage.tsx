@@ -126,6 +126,7 @@ export function PublicCollectionPage() {
   }, [collectionsError]);
 
   const suggestedTags = useSuggestedTags(items, hasFilters);
+  const searched = Boolean(answered?.q || answered?.tag);
 
   if (notFound) {
     return <NotFoundPage />;
@@ -138,7 +139,9 @@ export function PublicCollectionPage() {
         activeSlug={slug}
         searchQuery={query}
         searchTag={tag}
+        found={searched ? `${items.length}${more.hasMore ? '+' : ''} 张` : null}
         suggestedTags={suggestedTags}
+        bare={answered?.slug === slug && !searched && !hasFilters && items.length === 0}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onSearch={updateFilters}

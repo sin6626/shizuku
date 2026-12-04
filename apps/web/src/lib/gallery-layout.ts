@@ -19,8 +19,12 @@ export interface GalleryLayout<T> {
 
 export interface SpreadOptions {
   readonly gap: number;
-  /** Height one spread aims for, usually one screen. */
+  /** Height one spread aims for. */
   readonly target: number;
+  /** No picture should hang taller than this. */
+  readonly tallest?: number;
+  /** Device pixels per CSS pixel: how sharp a picture has to be to hang large. */
+  readonly density?: number;
   readonly minWidth: number;
   readonly maxItems: number;
   readonly maxColumns: number;
@@ -76,7 +80,7 @@ function bestSpread(
   options: SpreadOptions,
   previousShape: string,
 ): Spread | null {
-  const { gap, target, minWidth, maxColumns } = options;
+  const { gap, target, tallest = Infinity, density = 0, minWidth, maxColumns } = options;
   let best: Spread | null = null;
 
   for (let mask = 0; mask < 1 << (count - 1); mask += 1) {
@@ -91,15 +95,19 @@ function bestSpread(
       (width - (columns.length - 1) * gap + sum(inverse.map((v, i) => gaps[i]! / v))) /
       sum(inverse.map((v) => 1 / v));
     const widths = inverse.map((v, i) => (height - gaps[i]!) / v);
-    const largest = Math.max(
-      ...columns.flatMap((col, c) => col.map((i) => widths[c]! ** 2 / ratioOf(items[i]!))),
+    const hung = columns.flatMap((col, c) =>
+      col.map((i) => ({ item: items[i]!, w: widths[c]!, h: widths[c]! / ratioOf(items[i]!) })),
     );
+    const lead = hung.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
     const shape = columns.map((col) => col.length).join('');
 
     let cost = 3 * Math.abs(Math.log(height / target));
     cost += sum(widths.map((w) => Math.max(0, minWidth - w) / 40));
     // One picture leads each spread; the same shape twice in a row reads as a grid.
-    cost += Math.abs(largest / (width * height) - 0.38) * 1.6;
+    cost += Math.abs((lead.w * lead.h) / (width * height) - 0.38) * 1.6;
+    // A picture with too few pixels for that size would look blurred: let another one lead.
+    cost += Math.max(0, Math.log((lead.w * density) / lead.item.width)) * 2;
+    cost += sum(hung.map((tile) => Math.max(0, tile.h / tallest - 1))) * 8;
     cost += shape === previousShape ? 0.7 : 0;
     cost += count > 1 && columns.every((col) => col.length === 1) ? 0.35 : 0;
 
@@ -120,7 +128,7 @@ export function computeSpreads<T extends AspectItem>(
   options: SpreadOptions,
 ): GalleryLayout<T> {
   const tiles: PlacedTile<T>[] = [];
-  const { gap, target, maxItems, single = false } = options;
+  const { gap, target, tallest: alone = target * 0.86, maxItems, single = false } = options;
   let y = 0;
   let index = 0;
   let previousShape = '';
@@ -160,7 +168,7 @@ export function computeSpreads<T extends AspectItem>(
     }
 
     // One or two pictures alone cannot fill a wall at a sane size: they hang from the left edge instead.
-    const height = left <= 2 && index === 0 ? Math.min(best.height, target * 0.86) : best.height;
+    const height = left <= 2 && index === 0 ? Math.min(best.height, alone) : best.height;
     let x = 0;
     for (const [c, column] of best.columns.entries()) {
       const w = (height - best.gaps[c]!) / best.inverse[c]!;
@@ -181,85 +189,73 @@ export function computeSpreads<T extends AspectItem>(
   return { tiles, height: Math.max(0, y - gap) };
 }
 
-/** Public wall parameters for a container width; phones get two columns, everything else up to five. */
-export function spreadOptionsFor(width: number, viewportHeight: number): SpreadOptions {
+/** Public wall parameters for a container width; phones get two columns, everything else up to six. */
+export function spreadOptionsFor(
+  width: number,
+  viewportHeight: number,
+  density = 1,
+): SpreadOptions {
   if (width < 700) {
-    return { gap: 4, target: 560, minWidth: 150, maxItems: 5, maxColumns: 2 };
+    return { gap: 4, target: 560, tallest: 560, density, minWidth: 150, maxItems: 5, maxColumns: 2 };
   }
-  return {
-    gap: 6,
-    target: Math.max(520, Math.min(820, viewportHeight - 80)),
-    minWidth: 190,
-    maxItems: 8,
-    maxColumns: 5,
-  };
+  const tallest = Math.max(420, viewportHeight * 0.6);
+  return { gap: 6, target: tallest * 0.96, tallest, density, minWidth: 190, maxItems: 9, maxColumns: 6 };
 }
 
 export interface RowOptions {
   readonly gap: number;
-  /** Preferred row height; real rows stay as close to it as full rows allow. */
+  /** The size that was asked for. */
   readonly rowHeight: number;
+  /** How far a row may grow or shrink to fill the width, as a share of `rowHeight`. */
+  readonly stretch?: number;
   /** Room kept under every row for a caption. */
   readonly caption?: number;
-  /** How many items precede these in the whole feed, to keep page boundaries stable. */
-  readonly offset?: number;
 }
 
-const MAX_PER_ROW = 16;
-
-/** Reading-order rows that always fill the width. Breaks are chosen so row heights stay near `rowHeight`. */
+/**
+ * Reading-order rows of nearly one height. A row that could only fill the width by leaving that height ends early
+ * on the right instead. Each row depends on the pictures before and just after it, so a new page or a deleted
+ * picture changes nothing further up.
+ */
 export function computeRows<T extends AspectItem>(
   items: readonly T[],
   width: number,
   options: RowOptions,
 ): GalleryLayout<T> {
-  const { gap, rowHeight, caption = 0, offset = 0 } = options;
+  const { gap, rowHeight, stretch = 0.15, caption = 0 } = options;
   const tiles: PlacedTile<T>[] = [];
+  /** How tall items `[from, to)` get when they fill the width, as a share of `rowHeight`. */
+  const filled = (from: number, to: number) =>
+    (width - gap * (to - from - 1)) / (sum(items.slice(from, to).map(ratioOf)) * rowHeight);
+  const off = (from: number, to: number) => Math.abs(Math.log(filled(from, to)));
   let y = 0;
-
   let start = 0;
+
   while (start < items.length && width > 0) {
-    const end = Math.min(items.length, start + FEED_PAGE_SIZE - ((offset + start) % FEED_PAGE_SIZE));
-    const page = items.slice(start, end);
-    const prefix = [0];
-    for (const item of page) {
-      prefix.push(prefix[prefix.length - 1]! + ratioOf(item));
+    let end = start + 1;
+    while (
+      end < items.length &&
+      filled(start, end + 1) > 0 &&
+      (filled(start, end) > 1 + stretch || off(start, end + 1) < off(start, end))
+    ) {
+      end += 1;
     }
-    const fullHeight = (from: number, to: number) =>
-      (width - gap * (to - from - 1)) / (prefix[to]! - prefix[from]!);
-
-    const best = [0];
-    const cut = [0];
-    for (let to = 1; to <= page.length; to += 1) {
-      best[to] = Number.POSITIVE_INFINITY;
-      for (let from = Math.max(0, to - MAX_PER_ROW); from < to; from += 1) {
-        const height = fullHeight(from, to);
-        const cost =
-          height <= 0 ? 1e6 : best[from]! + Math.log(height / rowHeight) ** 2 + 0.02;
-        if (cost < best[to]!) {
-          best[to] = cost;
-          cut[to] = from;
-        }
-      }
+    if (filled(start, end) < 1 - stretch && end > start + 1) {
+      end -= 1;
     }
-
-    const rows: Array<readonly [number, number]> = [];
-    for (let to = page.length; to > 0; to = cut[to]!) {
-      rows.unshift([cut[to]!, to]);
+    // Rather a slightly smaller row than one picture left over on the next.
+    if (filled(start, items.length) >= 1 - stretch) {
+      end = items.length;
     }
-    for (const [from, to] of rows) {
-      // A row either fills the width or is clearly short; stopping just before the edge looks like a mistake.
-      const full = fullHeight(from, to);
-      const height = full <= rowHeight * 1.8 ? full : rowHeight * 1.25;
-      let x = 0;
-      for (let i = from; i < to; i += 1) {
-        const item = page[i]!;
-        const w = ratioOf(item) * height;
-        tiles.push({ item, x, y, w, h: height });
-        x += w + gap;
-      }
-      y += height + gap + caption;
+    const scale = filled(start, end);
+    const height = rowHeight * (scale > 1 + stretch ? 1 : scale);
+    let x = 0;
+    for (const item of items.slice(start, end)) {
+      const w = ratioOf(item) * height;
+      tiles.push({ item, x, y, w, h: height });
+      x += w + gap;
     }
+    y += height + gap + caption;
     start = end;
   }
 

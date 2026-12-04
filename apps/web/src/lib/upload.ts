@@ -22,6 +22,9 @@ export type UploadItemStage =
   | 'restored'
   | 'error';
 
+/** Nothing is wrong with the line: this file will never be taken, however often it is sent. */
+export class UnsuitableFileError extends Error {}
+
 export interface UploadResult {
   readonly status: 'uploaded' | 'deduplicated' | 'restored';
   readonly media: AdminMediaDTO;
@@ -225,7 +228,7 @@ export async function uploadImageFile(
 ): Promise<UploadResult> {
   const validation = await validateUploadFile(file);
   if (!validation.ok) {
-    throw new Error(validation.message);
+    throw new UnsuitableFileError(validation.message);
   }
 
   options.onStageChange?.('hashing');
@@ -271,13 +274,13 @@ export async function uploadImageFile(
       body: file,
       signal: options.signal,
     });
-  } catch {
-    throw new Error('对象存储直传失败，请检查网络连接或存储桶 CORS 配置');
+  } catch (err: unknown) {
+    throw new Error('对象存储直传失败，请检查网络连接或存储桶 CORS 配置', { cause: err });
   }
 
   if (!putResponse.ok) {
     if (putResponse.status === 413) {
-      throw new Error('文件大小超过 25 MB 上限，上传已被拒绝');
+      throw new UnsuitableFileError('文件大小超过 25 MB 上限，上传已被拒绝');
     }
     throw new Error(`对象存储直传失败（HTTP ${putResponse.status}）`);
   }

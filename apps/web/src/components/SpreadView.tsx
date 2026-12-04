@@ -21,7 +21,12 @@ export function SpreadView({
 }: GalleryViewProps) {
   const [ref, width] = useContentWidth<HTMLDivElement>();
   const layout = useMemo(
-    () => computeSpreads(items, width, spreadOptionsFor(width, window.innerHeight)),
+    () =>
+      computeSpreads(
+        items,
+        width,
+        spreadOptionsFor(width, window.innerHeight, window.devicePixelRatio),
+      ),
     [items, width],
   );
 

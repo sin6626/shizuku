@@ -3,11 +3,7 @@ import { Lock, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
-import {
-  formatPublicSearchInput,
-  parsePublicSearchInput,
-  type ParsedPublicSearch,
-} from '../lib/search';
+import { parsePublicSearchInput, type ParsedPublicSearch } from '../lib/search';
 import type { ViewMode } from '../lib/view-mode';
 import { Icon } from './Icon';
 import { ViewSwitch } from './ViewSwitch';
@@ -19,10 +15,63 @@ export interface PublicTopBarProps {
   readonly activeSlug: string | null;
   readonly searchQuery: string;
   readonly searchTag: string;
+  /** How many pictures the search found; null while nothing is being searched for. */
+  readonly found: string | null;
   readonly suggestedTags: readonly string[];
   readonly viewMode: ViewMode;
+  /** There is no picture here at all, so nothing to search or to hang another way. */
+  readonly bare: boolean;
   readonly onViewModeChange: (next: ViewMode) => void;
-  readonly onSearch: (parsed: ParsedPublicSearch) => void;
+  readonly onSearch: (next: ParsedPublicSearch) => void;
+}
+
+/** Collection names that do not fit scroll sideways. Whichever end has more to show fades out. */
+function CollectionNames({
+  collections,
+  activeSlug,
+}: Pick<PublicTopBarProps, 'collections' | 'activeSlug'>) {
+  const ref = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const nav = ref.current!;
+    const sync = () => {
+      const left = nav.scrollWidth - nav.clientWidth - nav.scrollLeft;
+      nav.style.setProperty('--fade-start', nav.scrollLeft > 1 ? '32px' : '0px');
+      nav.style.setProperty('--fade-end', left > 1 ? '32px' : '0px');
+    };
+    nav.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    sync();
+    nav.addEventListener('scroll', sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(nav);
+    return () => {
+      nav.removeEventListener('scroll', sync);
+      observer.disconnect();
+    };
+  }, [activeSlug, collections]);
+
+  return (
+    <nav ref={ref} aria-label="公开合集" className="sz-names no-scrollbar">
+      <Link
+        to="/"
+        data-testid="collection-pill-__all__"
+        aria-current={activeSlug === null ? 'page' : undefined}
+      >
+        全部
+      </Link>
+      {collections.map((col) => (
+        <Link
+          key={col.id}
+          to={`/c/${encodeURIComponent(col.slug)}`}
+          data-testid={`collection-pill-${col.id}`}
+          aria-current={activeSlug === col.slug ? 'page' : undefined}
+        >
+          {col.name}
+          <sup>{col.publicMediaCount}</sup>
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 /** Collection names are both the navigation and the only headline on the wall. */
@@ -31,46 +80,58 @@ export function PublicTopBar({
   activeSlug,
   searchQuery,
   searchTag,
+  found,
   suggestedTags,
   viewMode,
+  bare,
   onViewModeChange,
   onSearch,
 }: PublicTopBarProps) {
-  const fromUrl = formatPublicSearchInput({ q: searchQuery, tag: searchTag });
-  const [open, setOpen] = useState(fromUrl.length > 0);
-  const [draft, setDraft] = useState(fromUrl);
+  const searching = searchQuery.length > 0 || searchTag.length > 0;
+  const [open, setOpen] = useState(searching);
+  const [draft, setDraft] = useState(searchQuery);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const submittedRef = useRef(fromUrl);
+  const askedRef = useRef(searchQuery);
 
-  // Follow the URL (back button, tag links) without overwriting what is being typed.
+  // Follow the URL (back button, "clear search") without overwriting what is being typed.
   useEffect(() => {
-    if (fromUrl !== submittedRef.current) {
-      submittedRef.current = fromUrl;
-      setDraft(fromUrl);
+    if (searchQuery !== askedRef.current) {
+      askedRef.current = searchQuery;
+      setDraft(searchQuery);
     }
-    if (fromUrl) {
+  }, [searchQuery]);
+  useEffect(() => {
+    if (searching) {
       setOpen(true);
     }
-  }, [fromUrl]);
+  }, [searching]);
 
-  const submit = (text: string) => {
-    const parsed = parsePublicSearchInput(text);
-    const normalized = formatPublicSearchInput(parsed);
-    if (normalized !== submittedRef.current) {
-      submittedRef.current = normalized;
-      onSearch(parsed);
+  const ask = ({ q = '', tag = '' }: ParsedPublicSearch) => {
+    if (q !== searchQuery || tag !== searchTag) {
+      askedRef.current = q;
+      onSearch({ q, tag });
     }
   };
 
   useEffect(() => {
-    if (!open) {
+    // A #tag counts once it is finished, with Enter.
+    if (!open || draft.includes('#')) {
       return;
     }
-    const timer = window.setTimeout(() => submit(draft), LIVE_SEARCH_DELAY_MS);
+    const timer = window.setTimeout(
+      () => ask({ q: draft.trim(), tag: searchTag }),
+      LIVE_SEARCH_DELAY_MS,
+    );
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, open]);
+  }, [draft, open, searchTag]);
+
+  const submit = () => {
+    const { q = '', tag = searchTag } = parsePublicSearchInput(draft);
+    setDraft(q);
+    ask({ q, tag });
+  };
 
   const openSearch = () => {
     setOpen(true);
@@ -80,105 +141,85 @@ export function PublicTopBar({
   const closeSearch = () => {
     setDraft('');
     setOpen(false);
-    submit('');
+    ask({});
     requestAnimationFrame(() => triggerRef.current?.focus());
   };
 
-  const pickTag = (tag: string | undefined) => {
-    const text = formatPublicSearchInput({ q: parsePublicSearchInput(draft).q, tag });
-    setDraft(text);
-    submit(text);
-  };
-
-  const names = [
-    { key: '__all__', label: '全部', count: null, to: '/', active: activeSlug === null },
-    ...collections.map((col) => ({
-      key: col.id,
-      label: col.name,
-      count: col.publicMediaCount,
-      to: `/c/${encodeURIComponent(col.slug)}`,
-      active: activeSlug === col.slug,
-    })),
-  ];
+  const here = collections.find((col) => col.slug === activeSlug);
+  const tags =
+    !searchTag || suggestedTags.includes(searchTag) ? suggestedTags : [searchTag, ...suggestedTags];
 
   return (
-    <header data-testid="public-topbar" className="sz-top">
+    <header data-testid="public-topbar" data-searching={open && !bare} className="sz-top">
       <Link to="/" className="sz-brand" aria-label="Shizuku 首页">
         <img src="/icon-light.svg" alt="" width={32} height={32} />
       </Link>
 
-      {open ? (
-        <form
-          data-testid="public-search-form"
-          className="sz-find"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit(draft);
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="search"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                closeSearch();
-              }
-            }}
-            data-testid="public-search-input"
-            placeholder="标题，或 #标签"
-            aria-label="搜索公开图墙"
-          />
-          <div className="sz-tags no-scrollbar">
-            {searchTag && (
-              <button
-                type="button"
-                onClick={() => pickTag(undefined)}
-                data-testid="active-tag-chip"
-                aria-label={`清除标签筛选 ${searchTag}`}
-                aria-pressed="true"
-              >
-                #{searchTag}
-              </button>
-            )}
-            {suggestedTags
-              .filter((tag) => tag !== searchTag)
-              .map((tag) => (
-                <button key={tag} type="button" onClick={() => pickTag(tag)}>
-                  {tag}
-                </button>
-              ))}
-          </div>
-        </form>
-      ) : (
-        <nav aria-label="公开合集" className="sz-names no-scrollbar">
-          {names.map((name) => (
-            <Link
-              key={name.key}
-              to={name.to}
-              data-testid={`collection-pill-${name.key}`}
-              aria-current={name.active ? 'page' : undefined}
-            >
-              {name.label}
-              {name.count !== null && <sup>{name.count}</sup>}
-            </Link>
-          ))}
-        </nav>
+      {collections.length > 0 && (
+        <CollectionNames collections={collections} activeSlug={activeSlug} />
       )}
 
-      <div className="sz-acts">
-        {open ? (
-          <button
-            type="button"
-            onClick={closeSearch}
-            data-testid="public-search-clear"
-            aria-label="清除并关闭搜索"
-            className="sz-icon-btn"
+      {!bare && open && tags.length > 0 && (
+        <div role="group" aria-label="标签" className="sz-tags no-scrollbar">
+          {tags.map((tag) => {
+            const active = tag === searchTag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => ask({ q: draft.trim(), tag: active ? '' : tag })}
+                data-testid={active ? 'active-tag-chip' : undefined}
+                aria-pressed={active}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!bare &&
+        (open ? (
+          <form
+            data-testid="public-search-form"
+            className="sz-find"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
           >
-            <Icon icon={X} />
-          </button>
+            <Icon icon={Search} />
+            <input
+              ref={inputRef}
+              type="search"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  closeSearch();
+                }
+              }}
+              data-testid="public-search-input"
+              placeholder={here ? `在「${here.name}」里找` : '标题，或 #标签'}
+              aria-label={here ? `在「${here.name}」里搜索` : '搜索公开图墙'}
+            />
+            {found && (
+              <output data-testid="public-search-count" className="tabular-nums">
+                {found}
+              </output>
+            )}
+            <button
+              type="button"
+              onClick={closeSearch}
+              data-testid="public-search-clear"
+              aria-label="清除并关闭搜索"
+              title="关闭（Esc）"
+              className="sz-icon-btn"
+            >
+              <Icon icon={X} />
+            </button>
+          </form>
         ) : (
           <button
             ref={triggerRef}
@@ -191,8 +232,10 @@ export function PublicTopBar({
           >
             <Icon icon={Search} />
           </button>
-        )}
-        <ViewSwitch mode={viewMode} onChange={onViewModeChange} />
+        ))}
+
+      <div className="sz-acts">
+        {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} />}
         <Link
           to="/library"
           data-testid="enter-library-link"

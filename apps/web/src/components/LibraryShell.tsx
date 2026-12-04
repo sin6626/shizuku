@@ -18,15 +18,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
-import { Drop } from './Drop';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
-import { LibraryFilterMenu, type LibraryFilterState } from './LibraryFilterMenu';
+import {
+  LibraryFilterMenu,
+  VISIBILITY_OPTIONS,
+  type LibraryFilterState,
+  type LibraryVisibilityChoice,
+} from './LibraryFilterMenu';
 
 import '../styles/library.css';
 
-export type LibraryVisibilityFilter = 'all' | 'private' | 'public';
-export type LibraryNav = 'all' | 'unorganized' | 'public' | 'trash' | 'collection' | 'settings';
+export type LibraryNav = 'all' | 'unorganized' | 'trash' | 'collection' | 'settings';
 
 export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 188 } as const;
 
@@ -49,28 +52,13 @@ export interface LibraryToolbarProps {
     readonly onChange: (next: string) => void;
     readonly onSubmit: () => void;
   };
-  readonly visibility?: {
-    readonly value: LibraryVisibilityFilter;
-    readonly onChange: (next: LibraryVisibilityFilter) => void;
-  };
+  readonly visibility?: LibraryVisibilityChoice;
   readonly filter?: {
     readonly value: LibraryFilterState;
     readonly tags: readonly TagSummary[];
     readonly onChange: (next: LibraryFilterState) => void;
   };
 }
-
-const VISIBILITY_OPTIONS: ReadonlyArray<readonly [LibraryVisibilityFilter, ReactNode]> = [
-  ['all', '全部'],
-  ['private', '私密'],
-  [
-    'public',
-    <>
-      <Drop />
-      已公开
-    </>,
-  ],
-];
 
 function LibraryToolbar({
   collections,
@@ -174,6 +162,7 @@ function LibraryToolbar({
 
       {filter && (
         <LibraryFilterMenu
+          visibility={visibility}
           filter={filter.value}
           collections={collections}
           tags={filter.tags}
@@ -206,7 +195,6 @@ const NAV_ITEMS: ReadonlyArray<{
 }> = [
   { key: 'all', label: '全部', to: '/library', icon: Images },
   { key: 'unorganized', label: '未整理', to: '/library?view=unorganized', icon: Inbox },
-  { key: 'public', label: '已公开', to: '/library?view=public', icon: Globe },
   { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash2 },
 ];
 
@@ -265,13 +253,7 @@ export function LibraryShell({
             aria-current={activeNav === item.key ? 'page' : undefined}
             data-testid={`library-nav-${item.key}`}
           >
-            {item.key === 'public' ? (
-              <span className="sz-side-icon">
-                <Drop size={11} />
-              </span>
-            ) : (
-              <Icon icon={item.icon} className="sz-side-icon" />
-            )}
+            <Icon icon={item.icon} className="sz-side-icon" />
             <span>{item.label}</span>
           </Link>
         ))}
@@ -298,6 +280,7 @@ export function LibraryShell({
           <Link
             key={col.id}
             to={`/library/collections/${encodeURIComponent(col.slug)}`}
+            title={col.visibility === 'public' ? '公开合集' : undefined}
             onClick={() => setDrawerOpen(false)}
             aria-current={
               activeNav === 'collection' && activeCollectionSlug === col.slug ? 'page' : undefined
@@ -309,12 +292,6 @@ export function LibraryShell({
               <Icon icon={Folder} className="sz-side-icon" />
             )}
             <span>{col.name}</span>
-            {col.visibility === 'public' && (
-              <em title="公开合集">
-                <Drop size={7} />
-                <span className="sr-only">公开合集</span>
-              </em>
-            )}
             <i className="tabular-nums">{col.mediaCount}</i>
           </Link>
         ))}

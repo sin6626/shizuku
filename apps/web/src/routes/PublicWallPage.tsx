@@ -111,6 +111,7 @@ export function PublicWallPage() {
   }, [collectionsError]);
 
   const suggestedTags = useSuggestedTags(items, hasFilters);
+  const searched = Boolean(answered?.q || answered?.tag);
 
   return (
     <div data-testid="public-wall-page" data-view={viewMode} className="sz-page min-h-screen">
@@ -119,7 +120,9 @@ export function PublicWallPage() {
         activeSlug={null}
         searchQuery={query}
         searchTag={tag}
+        found={searched ? `${items.length}${more.hasMore ? '+' : ''} 张` : null}
         suggestedTags={suggestedTags}
+        bare={answered !== null && !searched && !hasFilters && items.length === 0}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onSearch={updateFilters}

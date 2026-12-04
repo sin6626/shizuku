@@ -73,11 +73,6 @@
   font-style: normal;
 }
 
-.sz-side nav a > em {
-  flex: none;
-  margin-left: -3px;
-}
-
 .sz-side .sz-side-icon {
   display: grid;
   flex: none;
@@ -85,10 +80,6 @@
   width: 22px;
   height: 22px;
   color: var(--color-text-tertiary);
-}
-
-.sz-side .sz-side-icon .sz-drop {
-  color: inherit;
 }
 
 .sz-side nav a:hover {
@@ -392,10 +383,11 @@
   opacity: 1;
 }
 
-.sz-public {
+.sz-seen-by {
   min-height: 0;
   padding: 5px 6px 4px 4px;
   border-top-right-radius: 8px;
+  color: var(--color-text-tertiary);
 }
 
 .sz-lib-tile .sz-gif {
@@ -418,17 +410,20 @@
   transition-duration: var(--motion-quick);
 }
 
-[data-picking="true"] [data-selected="false"] .sz-color,
 [data-trashed="true"] .sz-color {
   opacity: 0;
 }
 
+[data-picking="true"] [data-selected="false"] .sz-color {
+  opacity: 0.45;
+}
+
 [data-picking="true"] [data-selected="false"]:hover .sz-color {
-  opacity: 0.5;
+  opacity: 0.8;
 }
 
 [data-picking="true"] [data-selected="false"] .sz-print::after {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.28);
 }
 
 [data-picking="true"] [data-selected="true"] .sz-print::after {
@@ -568,6 +563,16 @@
   line-height: 19px;
 }
 
+.sz-tray li > p button {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.sz-tray li > p button:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
 .sz-drop-overlay {
   position: fixed;
   inset: 0;
@@ -599,6 +604,15 @@
   background: #ffffff;
   box-shadow: var(--shadow-float);
   white-space: nowrap;
+}
+
+/* Centred on the pictures, like the bar, and above it when both are there */
+.sz-library ~ .sz-toast {
+  left: calc(50% + 116px);
+}
+
+.sz-batch ~ .sz-toast {
+  bottom: calc(92px + env(safe-area-inset-bottom));
 }
 
 .sz-batch > b {
@@ -789,7 +803,8 @@
     display: none;
   }
 
-  .sz-batch {
+  .sz-batch,
+  .sz-library ~ .sz-toast {
     left: 50%;
   }
 
@@ -908,9 +923,15 @@
   }
 }
 
+/* Touch: hold a picture to start choosing, then every picture shows its circle */
 @media (hover: none) {
-  .sz-lib-tile:not([data-selected="true"]) .sz-pick {
-    opacity: 1;
+  .sz-lib-tile .sz-hit {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  [data-picking="false"] .sz-pick {
+    display: none;
   }
 
   .sz-tile-copy {

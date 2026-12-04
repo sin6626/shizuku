@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 
-import { extractClipboardImageFiles, isHeicLikeFile, uploadImageFile, type UploadItemStage } from './upload';
+import {
+  extractClipboardImageFiles,
+  isHeicLikeFile,
+  UnsuitableFileError,
+  uploadImageFile,
+  type UploadItemStage,
+} from './upload';
 
 export interface UploadEntry {
   readonly id: string;
+  readonly file: File;
   readonly fileName: string;
   /** Local preview; null for formats the browser cannot draw (HEIC). */
   readonly previewUrl: string | null;
   readonly stage: UploadItemStage;
-  readonly error: string | null;
+  /** Why this file cannot be taken. A failed upload without one only needs another try. */
+  readonly rejected: string | null;
   readonly mediaId: string | null;
 }
 
@@ -16,6 +24,7 @@ export interface Uploads {
   readonly entries: readonly UploadEntry[];
   readonly dragActive: boolean;
   readonly add: (files: readonly File[]) => void;
+  readonly retry: (entry: UploadEntry) => void;
   readonly clear: () => void;
   readonly dropZone: {
     readonly onDragEnter: (event: DragEvent) => void;
@@ -55,56 +64,61 @@ export function useUploads(options: {
     [],
   );
 
-  const add = useCallback((files: readonly File[]) => {
-    if (files.length === 0) {
-      return;
-    }
+  const send = useCallback((batch: readonly UploadEntry[]) => {
     const patch = (id: string, next: Partial<UploadEntry>) =>
       setEntries((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...next } : entry)));
-
-    const batch = files.map((file) => {
-      sequence.current += 1;
-      const previewUrl = isHeicLikeFile(file) ? null : URL.createObjectURL(file);
-      if (previewUrl) {
-        previews.current.add(previewUrl);
-      }
-      const entry: UploadEntry = {
-        id: `upload-${sequence.current}`,
-        fileName: file.name || '剪贴板图片',
-        previewUrl,
-        stage: 'queued',
-        error: null,
-        mediaId: null,
-      };
-      return { file, entry };
-    });
-    setEntries((prev) => [...batch.map(({ entry }) => entry), ...prev]);
+    batch.forEach(({ id }) => patch(id, { stage: 'queued' }));
 
     queue.current = queue.current.then(async () => {
       const { collectionId, onSucceeded } = latest.current;
       let succeeded = false;
-      for (const { file, entry } of batch) {
+      for (const { id, file } of batch) {
         try {
           const result = await uploadImageFile(file, {
             collectionIds: collectionId ? [collectionId] : [],
             visibility: 'private',
-            onStageChange: (stage) => patch(entry.id, { stage }),
+            onStageChange: (stage) => patch(id, { stage }),
           });
-          patch(entry.id, { stage: result.status, mediaId: result.media.id });
+          patch(id, { stage: result.status, mediaId: result.media.id });
           succeeded = true;
         } catch (err: unknown) {
-          patch(entry.id, {
-            stage: 'error',
-            error: err instanceof Error ? err.message : '上传失败，请重试',
-          });
+          const unsuitable = err instanceof UnsuitableFileError;
+          if (!unsuitable) {
+            console.error('[upload]', err);
+          }
+          patch(id, { stage: 'error', rejected: unsuitable ? err.message : null });
         }
       }
       if (succeeded) {
         onSucceeded();
       }
     });
-    window.scrollTo({ top: 0 });
   }, []);
+
+  const add = useCallback((files: readonly File[]) => {
+    if (files.length === 0) {
+      return;
+    }
+    const batch = files.map((file): UploadEntry => {
+      sequence.current += 1;
+      const previewUrl = isHeicLikeFile(file) ? null : URL.createObjectURL(file);
+      if (previewUrl) {
+        previews.current.add(previewUrl);
+      }
+      return {
+        id: `upload-${sequence.current}`,
+        file,
+        fileName: file.name || '剪贴板图片',
+        previewUrl,
+        stage: 'queued',
+        rejected: null,
+        mediaId: null,
+      };
+    });
+    setEntries((prev) => [...batch, ...prev]);
+    send(batch);
+    window.scrollTo({ top: 0 });
+  }, [send]);
 
   useEffect(() => {
     if (!enabled) {
@@ -125,6 +139,7 @@ export function useUploads(options: {
     entries,
     dragActive,
     add,
+    retry: (entry) => send([entry]),
     clear: useCallback(() => setEntries([]), []),
     dropZone: {
       onDragEnter: (event) => {

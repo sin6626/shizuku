@@ -1,28 +1,45 @@
-/* ---- Viewer: the wall itself, seen from close up ---- */
+/* ---- Viewer: one picture in the middle of a quiet white wall ---- */
 .sz-lightbox {
   position: fixed;
   inset: 0;
   z-index: 50;
   overflow: hidden;
+  outline: none;
 }
 
 .sz-lightbox-wall {
   position: absolute;
   inset: 0;
   background: var(--color-bg);
+  transition: opacity var(--motion-quick) var(--motion-curve);
+}
+
+.sz-stage {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-out;
+  touch-action: none;
+  user-select: none;
+}
+
+.sz-lightbox[data-lightbox-mode="page"][data-zoomed="false"] .sz-stage {
+  cursor: default;
+}
+
+.sz-lightbox[data-lightbox-mode="page"][data-zoomed="false"] .sz-near {
+  cursor: zoom-in;
+}
+
+.sz-strip {
+  position: absolute;
+  inset: 0;
 }
 
 .sz-near {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.sz-near > * {
-  position: absolute;
   overflow: hidden;
   border-radius: var(--radius-print);
-  pointer-events: auto;
+  background: center / 100% 100% no-repeat var(--color-ice);
 }
 
 .sz-near img {
@@ -31,35 +48,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  user-select: none;
-  pointer-events: none;
 }
 
-/* Blue and white laid over the colour, so a picture can lose and regain it */
-.sz-shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.sz-neighbour {
-  background: var(--color-ice);
-  opacity: 0.46;
-}
-
-.sz-neighbour:focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: -3px;
-  opacity: 1;
-}
-
-.sz-frame {
-  background: center / 100% 100% no-repeat var(--color-bg);
-  cursor: zoom-out;
-  touch-action: none;
-}
-
-.sz-frame::after {
+.sz-near::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -68,65 +59,126 @@
   pointer-events: none;
 }
 
-.sz-lightbox[data-lightbox-mode="page"][data-zoomed="false"] .sz-frame {
-  cursor: zoom-in;
+/* The pictures before and after only show themselves while the strip is being moved */
+.sz-near:not([data-side="0"]) {
+  opacity: 0;
+  transition: opacity 200ms var(--motion-curve);
+  pointer-events: none;
 }
 
-/* ---- Sign: the corner the picture gives up to the wall ---- */
-.sz-sign {
-  right: auto;
-  bottom: auto;
-  top: var(--frame-bottom);
-  left: var(--frame-left);
-  gap: 2px;
-  max-width: max(160px, calc(var(--frame-right) - var(--frame-left) - 20px));
-  min-height: 40px;
-  padding: 4px 4px 0 2px;
-  transform: translateY(-100%);
-  transition: opacity var(--motion-quick) var(--motion-curve);
+.sz-strip[data-turning="true"] .sz-near {
+  opacity: 1;
 }
 
-.sz-sign[data-idle="true"]:not(:hover, :has(:focus-visible)) {
+/* ---- Everything else keeps to the white margin around the picture ---- */
+.sz-tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  display: flex;
+}
+
+.sz-tools > *,
+.sz-turn {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  transition:
+    opacity var(--motion-quick) var(--motion-curve),
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-tools > * {
+  width: 40px;
+  height: 40px;
+}
+
+.sz-tools > [aria-expanded="true"] {
+  color: var(--color-accent);
+}
+
+.sz-turn {
+  position: absolute;
+  top: calc(50% - 24px);
+  z-index: 2;
+  width: 48px;
+  height: 48px;
   opacity: 0;
 }
 
-.sz-sign > span {
+.sz-turn-back {
+  left: 0;
+}
+
+.sz-turn-on {
+  right: 0;
+}
+
+.sz-lightbox[data-awake="true"] .sz-turn,
+.sz-turn:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+.sz-turn:focus-visible,
+.sz-tools > :focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .sz-tools > :hover,
+  .sz-turn:hover {
+    background: var(--color-fill);
+    color: var(--color-text);
+  }
+}
+
+.sz-caption {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 48px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.sz-caption span {
   overflow: hidden;
-  padding: 0 6px 0 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sz-sign > :is(a, button) {
-  display: grid;
+.sz-caption i {
   flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  color: var(--color-text-secondary);
+  color: var(--color-text-tertiary);
+  font-style: normal;
+  font-weight: 400;
 }
 
-@media (hover: hover) {
-  .sz-sign > :is(a, button):hover {
-    background: var(--color-fill);
-    color: var(--color-accent);
-  }
+.sz-lightbox[data-zoomed="true"] :is(.sz-caption, .sz-label-area),
+.sz-lightbox[data-pulled="true"] [data-chrome] {
+  visibility: hidden;
 }
 
-.sz-sign > [aria-expanded="true"] {
-  color: var(--color-accent);
-}
-
-/* ---- Label: written on the blank wall the neighbours leave ---- */
+/* ---- Label: written on the white wall right next to the picture ---- */
 .sz-label-area {
   position: absolute;
-  bottom: calc(100% - var(--frame-bottom));
+  top: var(--frame-top);
   left: var(--frame-right);
   z-index: 1;
   display: flex;
   width: var(--label-width);
-  max-height: calc(var(--frame-bottom) - 12px);
+  max-height: calc(100% - var(--frame-top) - 48px);
   background: var(--color-bg);
 }
 
@@ -137,17 +189,18 @@
 .sz-info {
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 10px;
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 32px 0;
+  padding: 4px 32px;
   background: var(--color-bg);
 }
 
 .sz-info h1,
-.sz-owner > textarea:first-child {
+.sz-words:first-child > textarea {
   font-size: 22px;
   font-weight: 600;
   line-height: 32px;
@@ -167,9 +220,14 @@
 
 .sz-owner {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   font-size: 16px;
   line-height: 26px;
+}
+
+.sz-words {
+  position: relative;
 }
 
 .sz-owner textarea {
@@ -179,6 +237,7 @@
   padding: 1px 8px;
   border-radius: 6px;
   background: none;
+  overflow-wrap: anywhere;
   resize: none;
   field-sizing: content;
 }
@@ -196,7 +255,34 @@
   box-shadow: 0 0 0 1.5px var(--color-accent);
 }
 
+.sz-owner textarea[aria-invalid="true"] {
+  box-shadow: 0 0 0 1.5px var(--color-danger);
+}
+
+/* Saved: a tick that stays just long enough to be seen */
+.sz-saved {
+  position: absolute;
+  top: 4px;
+  right: -28px;
+  background: var(--color-bg);
+  color: var(--color-accent);
+  animation: sz-fade-away 1200ms linear forwards;
+  pointer-events: none;
+}
+
+@keyframes sz-fade-away {
+  0%,
+  60% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
 .sz-owner [role="alert"] {
+  margin-top: 4px;
   color: var(--color-danger);
   font-size: 13px;
   line-height: 20px;
@@ -204,13 +290,22 @@
 
 /* On narrow screens the label hangs under the picture */
 @media (max-width: 859px) {
-  .sz-sign {
-    min-height: 46px;
+  .sz-tools {
+    top: 8px;
   }
 
-  .sz-sign > :is(a, button) {
-    width: 42px;
-    height: 42px;
+  .sz-tools > * {
+    width: 44px;
+    height: 44px;
+  }
+
+  .sz-caption {
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding: 0 24px env(safe-area-inset-bottom);
+  }
+
+  .sz-lightbox[data-info="true"] .sz-caption {
+    display: none;
   }
 
   .sz-label-area {
@@ -220,6 +315,14 @@
   }
 
   .sz-info {
-    padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 20px;
+  }
+}
+
+/* Touch turns pictures by swiping, and a narrow screen has no margin for arrows; they stay for the keyboard */
+@media (hover: none), (max-width: 859px) {
+  .sz-lightbox .sz-turn:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
   }
 }

@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Info, LayoutGrid } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Info, LayoutGrid, X } from 'lucide-react';
 import {
   useEffect,
   useLayoutEffect,
@@ -13,33 +13,21 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 
-import { computeSpreads, spreadOptionsFor } from '../lib/gallery-layout';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import {
   computeFlipDelta,
   isRectWithinViewport,
+  LABEL_BESIDE_MIN_WIDTH,
+  LABEL_WIDTH,
   LIGHTBOX_MIN_ZOOM,
+  standAt,
   type RectBox,
 } from '../lib/lightbox-math';
 import { MOTION_CURVE_CSS, MOTION_DURATIONS, useReducedMotionFlag } from '../lib/motion';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useCopyImage } from '../lib/use-copy-image';
 import { useViewport } from '../lib/use-viewport';
-import {
-  REST,
-  useWallGestures,
-  type Direction,
-  type Lens,
-} from '../lib/use-wall-gestures';
-import {
-  cameraAt,
-  LABEL_BESIDE_MIN_WIDTH,
-  LABEL_WIDTH,
-  neighbourTowards,
-  rectOnScreen,
-  standBefore,
-  type Camera,
-} from '../lib/wall-camera';
+import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
 import { Icon } from './Icon';
 import { LightboxInspector } from './LightboxInspector';
 import { Toast } from './Toast';
@@ -48,6 +36,8 @@ export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
   readonly media: PublicMediaDTO;
   readonly items?: readonly PublicMediaDTO[];
+  /** The feed goes on after `items`. */
+  readonly hasMore?: boolean;
   readonly activeIndex?: number;
   readonly originRect?: RectBox | null;
   readonly onSelectIndex?: (nextIndex: number) => void;
@@ -63,19 +53,18 @@ export interface MediaLightboxProps {
 
 type Phase = 'opening' | 'open' | 'closing';
 
-/** How a picture on the wall looks: its opacity, and how much blue and white lies over its colour. */
-interface Look {
+/** Where a picture is on screen right now, also halfway through a move, a drag or a closer look. */
+interface Pose {
+  readonly rect: RectBox;
   readonly opacity: number;
-  readonly shade: number;
 }
-const COLOUR: Look = { opacity: 1, shade: 0 };
-const BLUE: Look = { opacity: 0.46, shade: 1 };
-const GONE: Look = { opacity: 0, shade: 1 };
 
 const CLICK_ZOOM = 2;
-const SIGN_IDLE_MS = 2400;
+const ARROWS_IDLE_MS = 2400;
 /** The second half of a double click must not undo, or go past, what the first half did. */
 const DOUBLE_CLICK_MS = 500;
+/** How small a picture gets while it is pulled down. */
+const PULL_SHRINK = 0.18;
 
 /** The picture on the page behind that this one grew out of, if it is still there. */
 function querySourceTileElement(mediaId: string): HTMLElement | null {
@@ -99,10 +88,66 @@ function showOnPage(mediaId: string): HTMLElement | null {
   return source;
 }
 
+/** Pictures come out from under the bar of the page behind, and go back under it. */
+function coveredByBar(): string {
+  const bar = readElementRect(document.querySelector('.sz-top, .sz-library-top'));
+  return `inset(${bar ? Math.max(0, bar.top + bar.height) : 0}px 0px 0px)`;
+}
+
+interface PlateProps {
+  readonly item: PublicMediaDTO;
+  readonly rect: RectBox;
+  /** 0 is the picture on show. The others wait on either side and stay invisible until they are needed. */
+  readonly side: -1 | 0 | 1;
+  readonly zoom: number;
+}
+
+function Plate({ item, rect, side, zoom }: PlateProps) {
+  const onShow = side === 0;
+  const displayRef = useRef<HTMLImageElement>(null);
+  const [sharp, setSharp] = useState(false);
+  const thumbhashUrl = useMemo(() => decodeThumbHashDataUrl(item.thumbhash), [item.thumbhash]);
+
+  // Already in the browser cache: the sharp picture is there from the first frame.
+  useLayoutEffect(() => {
+    if (displayRef.current?.complete && displayRef.current.naturalWidth > 0) {
+      setSharp(true);
+    }
+  }, []);
+
+  return (
+    <div
+      data-plate={item.id}
+      data-side={side}
+      data-testid={onShow ? 'lightbox-stage-frame' : undefined}
+      data-zoom={onShow ? zoom.toFixed(2) : undefined}
+      className="sz-near"
+      style={{ ...rect, backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined }}
+    >
+      <img src={item.thumbUrl} alt="" draggable={false} />
+      {/* The next still is fetched ahead, so it is sharp when its turn comes. GIFs are too heavy for that. */}
+      {(onShow || item.mediaType === 'image') && (
+        <img
+          ref={displayRef}
+          src={item.displayUrl}
+          alt={onShow ? (item.title ?? '') : ''}
+          data-testid={onShow ? 'lightbox-display-image' : undefined}
+          draggable={false}
+          decoding="async"
+          fetchPriority={onShow ? 'high' : 'low'}
+          onLoad={() => setSharp(true)}
+          style={{ opacity: sharp ? 1 : 0 }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function MediaLightbox({
   mode,
   media,
   items = [],
+  hasMore = false,
   activeIndex = -1,
   originRect = null,
   onSelectIndex,
@@ -121,98 +166,55 @@ export function MediaLightbox({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const wallRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
-  const signRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
-  const backBtnRef = useRef<HTMLButtonElement>(null);
-  const displayRef = useRef<HTMLImageElement>(null);
 
   const phaseRef = useRef<Phase>(isModal ? 'opening' : 'open');
   const runningRef = useRef<Animation[]>([]);
-  /** Set right before the picture or its label changes; the next matching commit flies from here. */
+  /** Set right before the picture or its place changes; the next matching commit flies from here. */
   const departureRef = useRef<{
-    readonly camera: Camera;
-    readonly looks: ReadonlyMap<string, Look>;
-    readonly labelled: boolean;
-    readonly signOpacity: string;
+    readonly poses: ReadonlyMap<string, Pose>;
     readonly from: string;
     readonly to: string;
   } | null>(null);
   const clickedAtRef = useRef(performance.now());
 
   const [infoOpen, setInfoOpen] = useState(false);
-  const [signIdle, setSignIdle] = useState(false);
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [awake, setAwake] = useState(false);
   const [view, setView] = useState({ id: media.id, lens: REST });
   // A new picture always starts at rest, in the same commit that shows it.
   const lens = view.id === media.id ? view.lens : REST;
   const setLens = (next: Lens) => setView({ id: media.id, lens: next });
 
-  // The same wall the public page hangs. Navigation clones `items`, so identity says nothing.
-  const onWall = activeIndex >= 0;
-  const hung = onWall ? items : [media];
-  const index = onWall ? activeIndex : 0;
-  const signature = hung.map((item) => item.id).join();
-  const tiles = useMemo(() => {
-    const width = viewport.width - (viewport.width < 700 ? 8 : 12);
-    return computeSpreads(hung, width, spreadOptionsFor(width, viewport.height)).tiles;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, viewport]);
-  const here = tiles[index]!;
-  const camera = useMemo(
-    () => standBefore(here, viewport, infoOpen),
-    [here, viewport, infoOpen],
-  );
-  const frame = rectOnScreen(here, camera);
+  const frame = standAt(media, viewport, infoOpen);
+  const beside = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
 
-  const isInView = (tile: (typeof tiles)[number], from: Camera) =>
-    isRectWithinViewport(rectOnScreen(tile, from), viewport.width, viewport.height);
+  /** The picture on show with the ones before and after it, side by side like a strip of film. */
+  const plates = ([-1, 0, 1] as const).flatMap((side) => {
+    const item = side === 0 ? media : activeIndex >= 0 ? items[activeIndex + side] : undefined;
+    if (!item) {
+      return [];
+    }
+    const rect = side === 0 ? frame : standAt(item, viewport, infoOpen);
+    const gap = beside ? 96 + (infoOpen && side > 0 ? LABEL_WIDTH : 0) : 24;
+    const left = { '-1': frame.left - gap - rect.width, 0: rect.left, 1: frame.left + frame.width + gap };
+    return [{ item, side, rect: { ...rect, left: left[side] } }];
+  });
+  const hasPrevious = plates.some((plate) => plate.side < 0);
+  const hasNext = plates.some((plate) => plate.side > 0);
 
-  /** Where the viewer is right now, also halfway through a move, a drag or a closer look. */
-  const readCamera = (): Camera => {
-    const flat = cameraAt(here, readElementRect(frameRef.current) ?? frame);
-    // The label's room may be half open. A picture beyond it shows how far.
-    const [axis, side, from] =
-      viewport.width >= LABEL_BESIDE_MIN_WIDTH
-        ? (['x', 'left', here.x + here.w] as const)
-        : (['y', 'top', here.y + here.h] as const);
-    const beyond = tiles.findIndex((tile) => tile[axis] >= from - 1 && isInView(tile, camera));
-    const seen = readElementRect(wallRef.current?.querySelector(`[data-hang="${beyond}"]`));
-    return {
-      ...flat,
-      room: seen
-        ? { axis, from, size: seen[side] - rectOnScreen(tiles[beyond]!, flat)[side] }
-        : camera.room,
-    };
-  };
+  const plateNodes = () => [
+    ...(stripRef.current?.querySelectorAll<HTMLElement>('[data-plate]') ?? []),
+  ];
 
-  const readLooks = (): ReadonlyMap<string, Look> =>
+  const readPoses = (): ReadonlyMap<string, Pose> =>
     new Map(
-      [...(wallRef.current?.querySelectorAll<HTMLElement>('[data-hang]') ?? [])].map((node) => [
-        tiles[Number(node.dataset.hang)]!.item.id,
-        {
-          opacity: Number(getComputedStyle(node).opacity),
-          shade: Number(getComputedStyle(node.querySelector('.sz-shade')!).opacity),
-        },
-      ]),
+      plateNodes().flatMap((node) => {
+        const rect = readElementRect(node);
+        const opacity = Number(getComputedStyle(node).opacity);
+        return rect ? [[node.dataset.plate!, { rect, opacity }]] : [];
+      }),
     );
-
-  /** True when the page behind is this very wall, so the two can trade places without a seam. */
-  const isSameWallBehind = (home: Camera) =>
-    tiles.every((tile) => {
-      if (!isInView(tile, home)) {
-        return true;
-      }
-      const expected = rectOnScreen(tile, home);
-      const actual = readElementRect(querySourceTileElement(tile.item.id));
-      return (
-        actual !== null &&
-        Math.abs(actual.left - expected.left) < 2 &&
-        Math.abs(actual.top - expected.top) < 2 &&
-        Math.abs(actual.width - expected.width) < 2
-      );
-    });
 
   const stopRunning = () => {
     for (const animation of runningRef.current) {
@@ -221,70 +223,41 @@ export function MediaLightbox({
     runningRef.current = [];
   };
 
-  /** Moves every picture that is in view at either end, each with its own change of look. */
+  /** Moves every picture from where it was to where `to` puts it. Left out, that is its own place on the strip. */
   const fly = (
-    from: Camera,
-    to: Camera,
+    from: ReadonlyMap<string, Pose>,
     duration: number,
-    before: (id: string) => Look,
-    after: (id: string) => Look,
-  ): Animation[] => {
-    const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
-    const animations: Animation[] = [];
-    for (const node of wallRef.current?.querySelectorAll<HTMLElement>('[data-hang]') ?? []) {
-      const tile = tiles[Number(node.dataset.hang)];
-      if (!tile || !(isInView(tile, from) || isInView(tile, to) || isInView(tile, camera))) {
-        continue;
+    to?: (id: string) => Pose,
+  ): Animation[] =>
+    plateNodes().flatMap((node) => {
+      const plate = plates.find(({ item }) => item.id === node.dataset.plate);
+      const start = plate && from.get(plate.item.id);
+      if (!plate || !start) {
+        return [];
       }
-      const rest = rectOnScreen(tile, camera);
-      const shade = node.querySelector('.sz-shade')!;
-      const start = before(tile.item.id);
-      const end = after(tile.item.id);
-      animations.push(
-        node.animate(
-          [
-            {
-              transform: computeFlipDelta(rectOnScreen(tile, from), rest)?.transform,
-              opacity: start.opacity,
-            },
-            {
-              transform: computeFlipDelta(rectOnScreen(tile, to), rest)?.transform,
-              opacity: end.opacity,
-            },
-          ],
-          timing,
-        ),
-        shade.animate([{ opacity: start.shade }, { opacity: end.shade }], timing),
-      );
-    }
-    return animations;
-  };
+      const end = to?.(plate.item.id) ?? { rect: plate.rect, opacity: plate.side === 0 ? 1 : 0 };
+      const keyframe = ({ rect, opacity }: Pose): Keyframe => ({
+        transform: computeFlipDelta(rect, plate.rect)?.transform,
+        opacity,
+      });
+      return [
+        node.animate([keyframe(start), keyframe(end)], {
+          duration,
+          easing: MOTION_CURVE_CSS,
+          fill: 'both',
+        }),
+      ];
+    });
 
-  /** Sign and label only appear once the picture they belong to has nearly arrived. */
-  const writeAfter = (duration: number, ...elements: (HTMLElement | null)[]): Animation[] =>
-    elements.flatMap((el) =>
-      el
-        ? [
-            el.animate([{ opacity: 0 }, { opacity: 1 }], {
-              delay: duration * 0.6,
-              duration: duration * 0.4,
-              fill: 'both',
-            }),
-          ]
-        : [],
+  /** Words, and at first the controls, only appear once the picture has nearly arrived. */
+  const appearAfter = (duration: number, selector: string): Animation[] =>
+    [...(rootRef.current?.querySelectorAll(selector) ?? [])].map((el) =>
+      el.animate([{ opacity: 0 }, {}], {
+        delay: duration * 0.6,
+        duration: duration * 0.4,
+        fill: 'backwards',
+      }),
     );
-
-  /** Starts from what is on screen, so an interrupted fade or clip never jumps. */
-  const fadeTo = (el: HTMLElement | null, opacity: number, duration: number): Animation[] =>
-    el
-      ? [
-          el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity }], {
-            duration,
-            easing: MOTION_CURVE_CSS,
-            fill: 'both',
-          }),
-        ]
-      : [];
 
   const run = (animations: Animation[], done: () => void) => {
     runningRef.current = animations;
@@ -296,22 +269,12 @@ export function MediaLightbox({
     }
   };
 
-  /** What every picture ends up as while one of them is open. */
-  const lookOf = (id: string) => (id === media.id ? COLOUR : BLUE);
-
   const settle = () => {
     if (phaseRef.current !== 'closing') {
       phaseRef.current = 'open';
       stopRunning();
     }
   };
-
-  // Already in the browser cache: the sharp picture is there from the first frame.
-  useLayoutEffect(() => {
-    if (displayRef.current?.complete && displayRef.current.naturalWidth > 0) {
-      setLoadedUrl(media.displayUrl);
-    }
-  }, [media.displayUrl]);
 
   // Hide the picture on the page behind (prevents a ghost double image) and lock that page's scroll.
   useLayoutEffect(() => {
@@ -337,7 +300,6 @@ export function MediaLightbox({
     if (widened > 0) {
       body.style.paddingRight = `${(Number.parseFloat(getComputedStyle(body).paddingRight) || 0) + widened}px`;
     }
-    backBtnRef.current?.focus({ preventScroll: true });
     return () => {
       html.style.overflow = previousOverflow;
       body.style.paddingRight = previousPadding;
@@ -352,10 +314,11 @@ export function MediaLightbox({
     [isModal],
   );
 
-  // Stepping up to the wall, before the first paint.
+  // The picture comes over from its place on the wall, before the first paint.
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (phaseRef.current !== 'opening' || !root) {
+    const strip = stripRef.current;
+    if (phaseRef.current !== 'opening' || !root || !strip) {
       return;
     }
     stopRunning();
@@ -372,38 +335,19 @@ export function MediaLightbox({
       return;
     }
     const duration = MOTION_DURATIONS.desktop.lightboxMs;
-    const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
+    const timing = { duration, easing: MOTION_CURVE_CSS } as const;
     const origin = originRect ?? readElementRect(querySourceTileElement(media.id));
-    const home = origin ? cameraAt(here, origin) : standBefore(here, viewport, false);
-    const sameWall = origin !== null && isSameWallBehind(home);
-    const animations = fly(
-      home,
-      camera,
-      duration,
-      (id) => ((id === media.id ? origin : sameWall) ? COLOUR : GONE),
-      lookOf,
-    );
-    const bar = readElementRect(document.querySelector('.sz-top'));
-    // The background is on its own: walking on before it has arrived must not finish it early.
-    const background =
-      sameWall && bar
-        ? // The wall rises over the top bar instead of replacing it.
-          root.animate(
-            [
-              { clipPath: `inset(${Math.max(0, bar.top + bar.height)}px 0px 0px)` },
-              { clipPath: 'inset(0px 0px 0px)' },
-            ],
-            timing,
-          )
-        : backdropRef.current!.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-    background.onfinish = () => background.cancel();
-    animations.push(...writeAfter(duration, signRef.current, labelRef.current));
+    const start = { rect: origin ?? frame, opacity: origin ? 1 : 0 };
+    const animations = [...fly(new Map([[media.id, start]]), duration), ...appearAfter(duration, '[data-chrome]')];
+    // The white wall is on its own: turning to the next picture before it has arrived must not finish it early.
+    backdropRef.current!.animate([{ opacity: 0 }, {}], timing);
+    strip.animate([{ clipPath: coveredByBar() }, { clipPath: 'inset(0px)' }], timing);
     run(animations, settle);
     // Runs once; everything it reads belongs to the first render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Walking to another picture, or making room for the label. Checked on every commit, acts on the matching one.
+  // Turning to another picture, or making room for the label. Checked on every commit, acts on the matching one.
   useLayoutEffect(() => {
     const departure = departureRef.current;
     if (!departure || departure.to !== media.id) {
@@ -414,67 +358,32 @@ export function MediaLightbox({
     if (reducedMotion) {
       return;
     }
-    const moved = departure.from !== media.id;
-    const duration = moved
+    const turned = departure.from !== media.id;
+    const duration = turned
       ? MOTION_DURATIONS.desktop.lightboxMs
       : MOTION_DURATIONS.desktop.panelMs;
-    const animations = fly(
-      departure.camera,
-      camera,
-      duration,
-      (id) => departure.looks.get(id) ?? BLUE,
-      lookOf,
-    );
-    if (moved) {
-      animations.push(...writeAfter(duration, signRef.current, labelRef.current));
-    } else {
-      // Sign and label hang on the picture's corners and travel with them.
-      const was = rectOnScreen(here, departure.camera);
-      const down = was.top + was.height - (frame.top + frame.height);
-      const travel = (el: HTMLElement | null, across: number, start?: Keyframe) =>
-        el!.animate(
-          [{ translate: `${across}px ${down}px`, ...start }, { translate: '0px 0px' }],
-          { duration, easing: MOTION_CURVE_CSS },
-        );
-      animations.push(
-        travel(signRef.current, was.left - frame.left, { opacity: departure.signOpacity }),
-      );
-      if (departure.labelled) {
-        animations.push(
-          travel(labelRef.current, was.left + was.width - (frame.left + frame.width)),
-        );
-      } else {
-        animations.push(...writeAfter(duration, labelRef.current));
-      }
-    }
-    run(animations, settle);
+    run([...fly(departure.poses, duration), ...(turned ? appearAfter(duration, '.sz-caption, .sz-label-area') : [])], settle);
   });
 
-  // The neighbour that was chosen is gone from the tab order; keep the keyboard inside the viewer.
+  // Keep the keyboard inside the viewer: on opening, and when the control that had it is gone.
   useEffect(() => {
-    if (document.activeElement === document.body) {
-      backBtnRef.current?.focus({ preventScroll: true });
+    const root = rootRef.current;
+    if (isModal && !root?.contains(document.activeElement)) {
+      root?.focus({ preventScroll: true });
     }
-  }, [media.id]);
+  }, [isModal, media.id]);
 
   const depart = (to: string) => {
-    departureRef.current = {
-      camera: readCamera(),
-      looks: readLooks(),
-      labelled: infoOpen,
-      signOpacity: getComputedStyle(signRef.current!).opacity,
-      from: media.id,
-      to,
-    };
+    departureRef.current = { poses: readPoses(), from: media.id, to };
   };
 
-  const select = (next: number) => {
-    const target = tiles[next];
+  const step = (direction: Direction) => {
+    const target = activeIndex >= 0 ? items[activeIndex + direction] : undefined;
     if (phaseRef.current === 'closing' || !target || !onSelectIndex) {
       return false;
     }
-    depart(target.item.id);
-    onSelectIndex(next);
+    depart(target.id);
+    onSelectIndex(activeIndex + direction);
     return true;
   };
 
@@ -491,12 +400,12 @@ export function MediaLightbox({
 
   const requestClose = () => {
     const root = rootRef.current;
-    const wall = wallRef.current;
-    if (!isModal || phaseRef.current === 'closing' || !root || !wall) {
+    const strip = stripRef.current;
+    if (!isModal || phaseRef.current === 'closing' || !root || !strip) {
       return;
     }
     phaseRef.current = 'closing';
-    const origin = readElementRect(showOnPage(media.id));
+    const home = readElementRect(showOnPage(media.id));
     const finish = () => {
       requestFocusOnReveal(media.id);
       setHiddenMediaId(null);
@@ -510,54 +419,30 @@ export function MediaLightbox({
       return;
     }
 
-    const from = readCamera();
-    const looks = readLooks();
+    const poses = readPoses();
     const interrupted = runningRef.current;
-    wall.style.transform = 'none';
-    const home = origin ? cameraAt(here, origin) : from;
-    const sameWall = origin !== null && isSameWallBehind(home);
+    strip.style.transform = 'none';
     const duration = MOTION_DURATIONS.desktop.lightboxMs - 40;
     const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
-    const bar = readElementRect(document.querySelector('.sz-top'));
-    const animations = fly(
-      from,
-      home,
-      duration,
-      (id) => looks.get(id) ?? BLUE,
-      (id) => ((id === media.id ? origin : sameWall) ? COLOUR : GONE),
+    const animations = fly(poses, duration, (id) =>
+      id === media.id && home
+        ? { rect: home, opacity: 1 }
+        : { rect: poses.get(id)!.rect, opacity: 0 },
     );
-    const { clipPath } = getComputedStyle(root);
-    const cover = sameWall && bar ? Math.max(0, bar.top + bar.height) : 0;
-    animations.push(
-      ...fadeTo(signRef.current, 0, 100),
-      ...fadeTo(labelRef.current, 0, 100),
-      ...fadeTo(backdropRef.current, sameWall ? 1 : 0, duration),
-      root.animate(
-        [
-          { clipPath: clipPath === 'none' ? 'inset(0px 0px 0px)' : clipPath },
-          { clipPath: `inset(${cover}px 0px 0px)` },
-        ],
-        timing,
-      ),
-    );
+    strip.animate([{ clipPath: 'inset(0px)' }, { clipPath: coveredByBar() }], timing);
+    // Starts from what is on screen, so an interrupted fade never jumps.
+    backdropRef.current!.animate({ opacity: 0 }, timing);
+    for (const el of root.querySelectorAll('[data-chrome]')) {
+      el.animate({ opacity: 0 }, { duration: 100, fill: 'both' });
+    }
     run(animations, finish);
     for (const animation of interrupted) {
       animation.cancel();
     }
   };
 
-  const step = (dx: Direction, dy: Direction) =>
-    onWall && select(neighbourTowards(tiles, index, dx, dy));
-
-  /** Every click on the wall asks here first, and each one that counts starts the wait again. */
-  const acceptClick = () => {
-    const now = performance.now();
-    const accepted = phaseRef.current === 'open' && now - clickedAtRef.current > DOUBLE_CLICK_MS;
-    if (accepted) {
-      clickedAtRef.current = now;
-    }
-    return accepted;
-  };
+  /** One thing at a time: a closer look goes back to the whole picture before the picture goes back to the wall. */
+  const stepBack = () => (lens.zoom > LIGHTBOX_MIN_ZOOM ? backToRest() : requestClose());
 
   const { zoomAt, pointerProps } = useWallGestures({
     rootRef,
@@ -569,21 +454,25 @@ export function MediaLightbox({
     isOpen: () =>
       phaseRef.current === 'open' && !(document.activeElement instanceof HTMLTextAreaElement),
     onStep: step,
+    onPull: () => {
+      requestClose();
+      return isModal;
+    },
     onRest: backToRest,
     onTap: (clientX, clientY) => {
-      const wall = wallRef.current;
-      if (!acceptClick()) {
+      const strip = stripRef.current;
+      const now = performance.now();
+      if (!strip || now - clickedAtRef.current < DOUBLE_CLICK_MS) {
         return;
       }
-      if (lens.zoom > LIGHTBOX_MIN_ZOOM) {
-        backToRest();
-      } else if (isModal) {
-        requestClose();
-      } else if (wall) {
-        const { transform } = getComputedStyle(wall);
+      clickedAtRef.current = now;
+      if (isModal || lens.zoom > LIGHTBOX_MIN_ZOOM) {
+        stepBack();
+      } else {
+        const { transform } = getComputedStyle(strip);
         zoomAt(clientX, clientY, CLICK_ZOOM);
         if (!reducedMotion) {
-          wall.animate([{ transform }], {
+          strip.animate([{ transform }, {}], {
             duration: MOTION_DURATIONS.desktop.panelMs,
             easing: MOTION_CURVE_CSS,
           });
@@ -598,7 +487,7 @@ export function MediaLightbox({
     const field = document.activeElement;
     penDownRef.current =
       field instanceof HTMLTextAreaElement &&
-      !(event.target as Element).closest('.sz-label-area, .sz-sign');
+      !(event.target as Element).closest('.sz-label-area, button, a');
     if (penDownRef.current) {
       clickedAtRef.current = performance.now();
       event.stopPropagation();
@@ -613,7 +502,7 @@ export function MediaLightbox({
   };
 
   // The window listener subscribes once and always calls the newest handlers.
-  const handlers = { requestClose, step, toggleInfo };
+  const handlers = { stepBack, step, toggleInfo };
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
 
@@ -627,7 +516,7 @@ export function MediaLightbox({
         if (field) {
           field.blur();
         } else {
-          act.requestClose();
+          act.stepBack();
         }
         return;
       }
@@ -645,34 +534,26 @@ export function MediaLightbox({
       } else if (event.key === ' ' && !target?.closest('button, a')) {
         // Space closes like a quick look, unless a focused control wants it.
         event.preventDefault();
-        act.requestClose();
-      } else {
-        const towards = {
-          ArrowLeft: [-1, 0],
-          ArrowRight: [1, 0],
-          ArrowUp: [0, -1],
-          ArrowDown: [0, 1],
-        } as const;
-        const way = towards[event.key as keyof typeof towards];
-        if (way && act.step(way[0], way[1])) {
-          event.preventDefault();
-        }
+        act.stepBack();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        act.step(event.key === 'ArrowLeft' ? -1 : 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The sign leaves the picture alone while the mouse rests. Touch has no hover to bring it back, so it stays.
+  // The arrows are there while the mouse moves, and leave the picture alone while it rests.
   useEffect(() => {
     let timer = 0;
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') {
         return;
       }
-      setSignIdle(false);
+      setAwake(true);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
+      timer = window.setTimeout(() => setAwake(false), ARROWS_IDLE_MS);
     };
     window.addEventListener('pointermove', onMove);
     return () => {
@@ -681,21 +562,10 @@ export function MediaLightbox({
     };
   }, []);
 
-  const thumbhashUrl = useMemo(() => decodeThumbHashDataUrl(media.thumbhash), [media.thumbhash]);
-  const place = (rect: RectBox): CSSProperties => ({
-    left: rect.left,
-    top: rect.top,
-    width: rect.width,
-    height: rect.height,
-  });
   const atRest = lens.zoom === LIGHTBOX_MIN_ZOOM && lens.x === 0 && lens.y === 0;
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
-  // Sign and label follow a drag, and step aside for a closer look.
-  const writing: CSSProperties | undefined = zoomed
-    ? { visibility: 'hidden' }
-    : atRest
-      ? undefined
-      : { translate: `${lens.x}px ${lens.y}px` };
+  const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
+  const scale = lens.zoom * (1 - pull * PULL_SHRINK);
 
   return (
     <div
@@ -703,18 +573,21 @@ export function MediaLightbox({
       role={isModal ? 'dialog' : undefined}
       aria-modal={isModal ? 'true' : undefined}
       aria-label={media.title ?? '看图'}
+      tabIndex={-1}
       data-testid={isModal ? 'media-lightbox' : 'media-detail-page'}
       data-lightbox-mode={mode}
       data-active-media-id={media.id}
       data-info={infoOpen}
       data-zoomed={zoomed}
+      data-pulled={pull > 0}
+      data-awake={awake}
       onPointerDownCapture={handlePointerDownCapture}
       onClickCapture={handleClickCapture}
       className="sz-lightbox"
       style={
         {
           '--label-width': `${LABEL_WIDTH}px`,
-          '--frame-left': `${frame.left}px`,
+          '--frame-top': `${frame.top}px`,
           '--frame-right': `${frame.left + frame.width}px`,
           '--frame-bottom': `${frame.top + frame.height}px`,
         } as CSSProperties
@@ -724,78 +597,79 @@ export function MediaLightbox({
         ref={backdropRef}
         data-testid="lightbox-backdrop"
         className="sz-lightbox-wall"
-        onClick={() => acceptClick() && requestClose()}
+        style={{ opacity: 1 - pull }}
       />
 
-      <div
-        ref={wallRef}
-        className="sz-near"
-        style={{
-          transform: atRest
-            ? undefined
-            : `translate3d(${lens.x}px, ${lens.y}px, 0) scale(${lens.zoom})`,
-          transformOrigin: `${frame.left + frame.width / 2}px ${frame.top + frame.height / 2}px`,
-        }}
-      >
-        {tiles.map((tile, i) => {
-          const { item } = tile;
-          return i === index ? null : (
-            <button
-              key={item.id}
-              type="button"
-              data-hang={i}
-              data-testid={`lightbox-neighbour-${item.id}`}
-              aria-label={item.title ?? `第 ${i + 1} 张`}
-              tabIndex={isInView(tile, camera) ? undefined : -1}
-              onClick={() => acceptClick() && select(i)}
-              className="sz-neighbour"
-              style={place(rectOnScreen(tile, camera))}
-            >
-              <img src={item.thumbUrl} alt="" draggable={false} loading="lazy" />
-              <span className="sz-shade sz-cyan">
-                <img src={item.thumbUrl} alt="" draggable={false} loading="lazy" className="sz-mono" />
-              </span>
-            </button>
-          );
-        })}
-
+      <div {...pointerProps} className="sz-stage">
         <div
-          ref={frameRef}
-          key={media.id}
-          data-hang={index}
-          data-testid="lightbox-stage-frame"
-          data-zoom={lens.zoom.toFixed(2)}
-          {...pointerProps}
-          className="sz-frame"
+          ref={stripRef}
+          data-turning={!zoomed && lens.x !== 0}
+          className="sz-strip"
           style={{
-            ...place(frame),
-            backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
+            transform: atRest
+              ? undefined
+              : `translate3d(${lens.x}px, ${lens.y}px, 0) scale(${scale})`,
+            transformOrigin: `${frame.left + frame.width / 2}px ${frame.top + frame.height / 2}px`,
           }}
         >
-          <img src={media.thumbUrl} alt="" draggable={false} />
-          <img
-            ref={displayRef}
-            src={media.displayUrl}
-            alt={media.title ?? ''}
-            data-testid="lightbox-display-image"
-            draggable={false}
-            decoding="async"
-            onLoad={() => setLoadedUrl(media.displayUrl)}
-            style={{ opacity: loadedUrl === media.displayUrl ? 1 : 0 }}
-          />
-          <span className="sz-shade sz-cyan" style={{ opacity: 0 }}>
-            <img src={media.thumbUrl} alt="" draggable={false} className="sz-mono" />
-          </span>
+          {plates.map(({ item, side, rect }) => (
+            <Plate key={item.id} item={item} side={side} rect={rect} zoom={lens.zoom} />
+          ))}
         </div>
       </div>
 
       <div
-        ref={signRef}
-        data-idle={signIdle && !infoOpen}
-        className="sz-notch sz-sign"
-        style={writing}
+        ref={labelRef}
+        data-chrome
+        className="sz-label-area"
+        style={lens.x !== 0 ? { translate: `${lens.x}px` } : undefined}
       >
+        <LightboxInspector
+          media={media}
+          metaError={metaError}
+          onRetryMeta={onRetryMeta}
+          adminSlot={adminSlot}
+        />
+      </div>
+
+      <p data-chrome className="sz-caption">
         {media.title && !infoOpen && <span>{media.title}</span>}
+        {items.length > 1 && activeIndex >= 0 && (
+          <i data-testid="lightbox-count" className="tabular-nums">
+            {activeIndex + 1} / {items.length}
+            {hasMore && '+'}
+          </i>
+        )}
+      </p>
+
+      {hasPrevious && onSelectIndex && (
+        <button
+          type="button"
+          data-chrome
+          onClick={() => step(-1)}
+          data-testid="lightbox-prev-btn"
+          aria-label="上一张"
+          title="上一张（←）"
+          className="sz-turn sz-turn-back"
+        >
+          <Icon icon={ChevronLeft} />
+        </button>
+      )}
+      {hasNext && onSelectIndex && (
+        <button
+          type="button"
+          data-chrome
+          onClick={() => step(1)}
+          data-testid="lightbox-next-btn"
+          aria-label="下一张"
+          title="下一张（→）"
+          className="sz-turn sz-turn-on"
+        >
+          <Icon icon={ChevronRight} />
+        </button>
+      )}
+
+      <div data-chrome className="sz-tools">
         <button
           type="button"
           onClick={toggleInfo}
@@ -819,34 +693,19 @@ export function MediaLightbox({
         </button>
         {isModal ? (
           <button
-            ref={backBtnRef}
             type="button"
-            onClick={() => requestClose()}
-            data-testid="lightbox-back-btn"
-            aria-label="退回图墙"
-            title="退回图墙（Esc）"
+            onClick={requestClose}
+            data-testid="lightbox-close-btn"
+            aria-label="关闭"
+            title="关闭（Esc）"
           >
-            <Icon icon={LayoutGrid} />
+            <Icon icon={X} />
           </button>
         ) : (
-          <Link
-            to={backTo}
-            data-testid="lightbox-back-btn"
-            aria-label="去图墙"
-            title="去图墙"
-          >
+          <Link to={backTo} data-testid="lightbox-close-btn" aria-label="去图墙" title="去图墙">
             <Icon icon={LayoutGrid} />
           </Link>
         )}
-      </div>
-
-      <div ref={labelRef} className="sz-label-area" style={writing}>
-        <LightboxInspector
-          media={media}
-          metaError={metaError}
-          onRetryMeta={onRetryMeta}
-          adminSlot={adminSlot}
-        />
       </div>
 
       <Toast message={copyImage.notice} thumbUrl={media.thumbUrl} />

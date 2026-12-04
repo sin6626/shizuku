@@ -27,7 +27,7 @@ export interface UploadTrayProps {
 
 /** Incoming pictures: blue and white, with colour rising like water until they are in the library. */
 export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
-  const { entries, clear } = uploads;
+  const { entries, retry, clear } = uploads;
   if (entries.length === 0) {
     return null;
   }
@@ -40,7 +40,7 @@ export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
     <section data-testid="upload-tray" aria-label="正在收进来的图" className="sz-tray">
       <header>
         <h2>
-          {done ? `收进来 ${received.length} 张` : '正在收进来'}
+          {!done ? '正在收进来' : received.length > 0 ? `收进来 ${received.length} 张` : '没收进来'}
           {!done && (
             <i className="tabular-nums">
               {finished} / {entries.length}
@@ -96,7 +96,19 @@ export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
                   {label}
                 </span>
               </div>
-              {entry.error && <p role="alert">{entry.error}</p>}
+              {entry.stage === 'error' && (
+                <p role="alert">
+                  {entry.rejected ?? (
+                    <button
+                      type="button"
+                      onClick={() => retry(entry)}
+                      data-testid="upload-retry"
+                    >
+                      没传上去，点这里重试
+                    </button>
+                  )}
+                </p>
+              )}
             </li>
           );
         })}

@@ -1,6 +1,5 @@
 import { TRASH_RETENTION_DAYS } from '@shizuku/shared';
 import { Image, Inbox, Trash2 } from 'lucide-react';
-import { Link } from 'react-router';
 
 import { FilePickButton } from './FilePickButton';
 import { NoMatchNotice, Notice } from './Notice';
@@ -10,6 +9,8 @@ export interface LibraryAnswer {
   readonly view: string;
   readonly query: string;
   readonly filtered: boolean;
+  /** Being on public display was the only condition. */
+  readonly onlyPublic: boolean;
 }
 
 export interface AddPicturesNoticeProps {
@@ -51,7 +52,22 @@ export interface LibraryNoticeProps {
 }
 
 export function LibraryNotice({ answer, onReset, onFiles }: LibraryNoticeProps) {
-  const { view, query, filtered } = answer;
+  const { view, query, filtered, onlyPublic } = answer;
+  if (onlyPublic && !query && view === 'all') {
+    // New pictures start private, so adding one here would not fill this view.
+    return (
+      <Notice
+        icon="drop"
+        title="还没有公开的图"
+        testId="library-empty-state"
+        action={
+          <button type="button" onClick={onReset} data-testid="notice-action" className="sz-btn">
+            去图库里挑
+          </button>
+        }
+      />
+    );
+  }
   if (query || filtered) {
     return (
       <NoMatchNotice
@@ -70,20 +86,6 @@ export function LibraryNotice({ answer, onReset, onFiles }: LibraryNoticeProps) 
           title="回收站是空的"
           hint={`删掉的图会在这里留 ${TRASH_RETENTION_DAYS} 天`}
           testId="library-empty-state"
-        />
-      );
-    case 'public':
-      // New pictures start private, so adding one here would not fill this view.
-      return (
-        <Notice
-          icon="drop"
-          title="还没有公开的图"
-          testId="library-empty-state"
-          action={
-            <Link to="/library" data-testid="notice-action" className="sz-btn">
-              去图库里挑
-            </Link>
-          }
         />
       );
     case 'unorganized':

@@ -1,7 +1,9 @@
 import type { AdminMediaDTO, AdminMediaDetailResponse } from '@shizuku/shared';
+import { Check } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { apiClient, formatApiErrorMessage } from '../lib/api';
+import { Icon } from './Icon';
 
 interface WordsProps {
   readonly value: string;
@@ -18,6 +20,7 @@ function Words({ value, label, placeholder, testId, singleLine = false, onSave }
   const savedRef = useRef(value);
   const shownRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   const save = async (text: string) => {
     const next = (singleLine ? text.replace(/\s+/g, ' ') : text).trim();
@@ -27,8 +30,10 @@ function Words({ value, label, placeholder, testId, singleLine = false, onSave }
     }
     savedRef.current = next;
     setError(null);
+    setSaved(false);
     try {
       await onSave(next);
+      setSaved(true);
     } catch (err: unknown) {
       // Still unsaved, so leaving the field again retries.
       savedRef.current = previous;
@@ -58,13 +63,14 @@ function Words({ value, label, placeholder, testId, singleLine = false, onSave }
   }, []);
 
   return (
-    <>
+    <div className="sz-words">
       <textarea
         ref={ref}
         rows={1}
         defaultValue={value}
         aria-label={label}
         placeholder={placeholder}
+        aria-invalid={error !== null}
         data-testid={testId}
         onBlur={(event) => void save(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -74,8 +80,19 @@ function Words({ value, label, placeholder, testId, singleLine = false, onSave }
           }
         }}
       />
+      {saved && (
+        <span
+          role="status"
+          data-testid={`${testId}-saved`}
+          className="sz-saved"
+          onAnimationEnd={() => setSaved(false)}
+        >
+          <Icon icon={Check} />
+          <span className="sr-only">{label}已保存</span>
+        </span>
+      )}
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }
 

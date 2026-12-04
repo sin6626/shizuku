@@ -14,6 +14,7 @@ import {
   SUBMENU_OPEN_DELAY_MS,
   type Point2D,
 } from '../lib/safe-triangle';
+import { ClickAway } from './ClickAway';
 import { Icon } from './Icon';
 
 export interface LibraryFilterState {
@@ -22,7 +23,22 @@ export interface LibraryFilterState {
   readonly tag?: string;
 }
 
+export type LibraryVisibilityFilter = 'all' | 'private' | 'public';
+
+export interface LibraryVisibilityChoice {
+  readonly value: LibraryVisibilityFilter;
+  readonly onChange: (next: LibraryVisibilityFilter) => void;
+}
+
+export const VISIBILITY_OPTIONS: ReadonlyArray<readonly [LibraryVisibilityFilter, string]> = [
+  ['all', '全部'],
+  ['private', '私密'],
+  ['public', '已公开'],
+];
+
 export interface LibraryFilterMenuProps {
+  /** Phones have no room for this in the top bar, so there it is part of the menu. */
+  readonly visibility?: LibraryVisibilityChoice;
   readonly filter: LibraryFilterState;
   readonly collections: readonly AdminCollectionDTO[];
   readonly tags: readonly TagSummary[];
@@ -35,7 +51,7 @@ type SubmenuKey = 'collections' | 'tags';
 function SubmenuChevron({ expanded }: { readonly expanded: boolean }) {
   return (
     <>
-      <Icon icon={ChevronLeft} className="hidden text-current md:inline-flex" />
+      <Icon icon={ChevronLeft} className="text-current max-md:hidden" />
       <Icon
         icon={ChevronDown}
         className={`text-current transition-transform duration-200 md:hidden ${expanded ? 'rotate-180' : ''}`}
@@ -54,6 +70,7 @@ const MEDIA_TYPE_OPTIONS: ReadonlyArray<{
 ];
 
 export function LibraryFilterMenu({
+  visibility,
   filter,
   collections,
   tags,
@@ -65,7 +82,6 @@ export function LibraryFilterMenu({
   const [open, setOpen] = useState(false);
   const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey | null>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
 
@@ -104,21 +120,10 @@ export function LibraryFilterMenu({
 
   useEffect(() => () => clearSubmenuTimers(), [clearSubmenuTimers]);
 
-  // Outside click & Esc close cleanly without scroll jumps
   useEffect(() => {
     if (!open) {
       return;
     }
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        containerRef.current &&
-        event.target instanceof Node &&
-        !containerRef.current.contains(event.target)
-      ) {
-        closeMenu(false);
-      }
-    };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -128,12 +133,8 @@ export function LibraryFilterMenu({
       }
     };
 
-    document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [closeMenu, open]);
 
   const scheduleSubmenuOpen = (key: SubmenuKey, pointer: Point2D) => {
@@ -240,7 +241,8 @@ export function LibraryFilterMenu({
   };
 
   return (
-    <div ref={containerRef} className="relative">
+    <div className="relative">
+      {open && <ClickAway onClick={() => closeMenu(false)} />}
       <button
         ref={triggerRef}
         type="button"
@@ -255,17 +257,17 @@ export function LibraryFilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="library-filter-trigger"
-        className={`relative inline-flex h-11 w-11 items-center md:h-10 md:w-10 justify-center rounded-control transition-colors duration-150 ${
+        className={`relative z-40 inline-flex h-11 w-11 items-center md:h-10 md:w-10 justify-center rounded-control transition-colors duration-150 ${
           open || hasActiveFilter
             ? 'bg-fill text-accent'
             : 'text-ink hover:bg-mist'
         }`}
       >
         <Icon icon={SlidersHorizontal} />
-        {hasActiveFilter && (
+        {(hasActiveFilter || (visibility && visibility.value !== 'all')) && (
           <span
             aria-hidden="true"
-            className="absolute top-2 right-2 h-2 w-2 rounded-full bg-accent"
+            className={`absolute top-2 right-2 h-2 w-2 rounded-full bg-accent ${hasActiveFilter ? '' : 'md:hidden'}`}
           />
         )}
       </button>
@@ -283,6 +285,31 @@ export function LibraryFilterMenu({
             style={{ transformOrigin: 'top right' }}
             className="absolute top-12 right-0 z-40 w-[232px] rounded-menu bg-surface p-2 shadow-float"
           >
+            {visibility && (
+              <div className="space-y-1 md:hidden">
+                {VISIBILITY_OPTIONS.map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={visibility.value === key}
+                    onClick={() => {
+                      visibility.onChange(key);
+                      closeMenu(true);
+                    }}
+                    data-testid={`filter-visibility-${key}`}
+                    className={`flex h-9 w-full items-center justify-between rounded-control px-3 text-[14px] ${
+                      visibility.value === key ? 'bg-fill font-medium text-accent' : 'text-ink'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    {visibility.value === key && <Icon icon={Check} className="text-accent" />}
+                  </button>
+                ))}
+                <div className="!my-2 h-px bg-separator" />
+              </div>
+            )}
+
             {/* Media type items with 25ms stagger */}
             <div className="space-y-1">
               {MEDIA_TYPE_OPTIONS.map((opt, idx) => {

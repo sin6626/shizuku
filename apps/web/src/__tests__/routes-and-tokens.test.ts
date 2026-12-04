@@ -54,8 +54,8 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     expect(css).toContain('--motion-curve: cubic-bezier(0.32, 0.72, 0, 1);');
     expect(css).toContain('color-scheme: only light;');
     expect(css).toContain('prefers-reduced-motion: reduce');
-    expect(allCss).not.toContain('linear-gradient');
-    expect(allCss).not.toContain('radial-gradient');
+    // No painted gradients. A mask paints nothing; it only lets the end of a scrolling list fade out.
+    expect(allCss.replace(/mask-image:[^;]+;/g, '')).not.toMatch(/(linear|radial|conic)-gradient/);
     expect(allCss).not.toContain('prefers-color-scheme: dark');
   });
 

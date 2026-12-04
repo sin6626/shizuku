@@ -168,6 +168,7 @@ export function MediaLightboxModalRoute() {
   const isAdminContext = Boolean(routeState?.isAdminContext);
 
   const items = routeState?.items ?? [];
+  const hasMore = routeState?.hasMore;
   const activeIndex = items.findIndex((entry) => entry.id === id);
   const itemFromList = activeIndex >= 0 ? items[activeIndex] ?? null : null;
 
@@ -252,6 +253,7 @@ export function MediaLightboxModalRoute() {
       const nextState: LightboxRouteState = {
         backgroundLocation: routeState?.backgroundLocation,
         items,
+        hasMore,
         initialIndex: nextIndex,
         triggerMediaId: target.id,
         isAdminContext,
@@ -261,7 +263,7 @@ export function MediaLightboxModalRoute() {
         state: nextState,
       });
     },
-    [isAdminContext, items, navigate, routeState?.backgroundLocation],
+    [hasMore, isAdminContext, items, navigate, routeState?.backgroundLocation],
   );
 
   const handleClose = useCallback(() => {
@@ -304,6 +306,7 @@ export function MediaLightboxModalRoute() {
       mode="modal"
       media={activeMedia}
       items={items}
+      hasMore={hasMore}
       activeIndex={activeIndex}
       originRect={routeState?.originRect ?? null}
       onSelectIndex={items.length > 1 ? handleSelectIndex : undefined}

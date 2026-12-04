@@ -8,6 +8,11 @@ export interface RectBox {
   readonly height: number;
 }
 
+export interface Viewport {
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface FlipDelta {
   readonly dx: number;
   readonly dy: number;
@@ -19,6 +24,8 @@ export interface FlipDelta {
 export interface LightboxRouteState {
   readonly backgroundLocation?: Location;
   readonly items?: readonly PublicMediaDTO[];
+  /** The page behind had not loaded its whole feed, so `items` is not all there is. */
+  readonly hasMore?: boolean;
   readonly initialIndex?: number;
   readonly originRect?: RectBox;
   readonly triggerMediaId?: string;
@@ -27,6 +34,37 @@ export interface LightboxRouteState {
 
 export const LIGHTBOX_MIN_ZOOM = 1;
 export const LIGHTBOX_MAX_ZOOM = 4;
+
+/** Below this width the label hangs under the picture instead of beside it. */
+export const LABEL_BESIDE_MIN_WIDTH = 860;
+export const LABEL_WIDTH = 304;
+const LABEL_BELOW_SHARE = 0.36;
+
+/** Where a picture stands: whole, in the middle, as large as the room around it allows. */
+export function standAt(
+  picture: { readonly width: number; readonly height: number },
+  viewport: Viewport,
+  labelled: boolean,
+): RectBox {
+  const beside = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
+  const marginX = beside ? 48 : 12;
+  const marginY = beside ? 48 : 60;
+  // Picture and label are centred together, so the label always stands right next to it.
+  const right = labelled && beside ? LABEL_WIDTH : 0;
+  const below = labelled && !beside ? Math.round(viewport.height * LABEL_BELOW_SHARE) - marginY : 0;
+  const ratio = picture.width > 0 && picture.height > 0 ? picture.width / picture.height : 1;
+  const width = Math.min(
+    viewport.width - marginX * 2 - right,
+    (viewport.height - marginY * 2 - below) * ratio,
+  );
+  const height = width / ratio;
+  return {
+    left: (viewport.width - right - width) / 2,
+    top: (viewport.height - below - height) / 2,
+    width,
+    height,
+  };
+}
 
 /**
  * Computes exact center-anchored FLIP transform mapping `targetRect` visually onto `originRect`

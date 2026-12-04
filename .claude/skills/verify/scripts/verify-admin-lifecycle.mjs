@@ -174,7 +174,35 @@ export async function runAdminLifecycleChecks({
   // 2. Title and note are rewritten in place and saved on leaving, also when a click on the picture ends the writing
   await page.events();
   const editedTitle = `${seed.privateMediaTitle}-已编辑`;
-  const editedNote = `${coldWords.note} 改过`;
+  // One word longer than the column, like an address pasted into a note
+  const editedNote = `${coldWords.note} 改过 https://example.com/${'a-long-path/'.repeat(5)}`;
+  // The ticks only last a moment; hold them so they can be measured and photographed
+  await page.evaluate(() => {
+    const hold = document.createElement('style');
+    hold.textContent = '.sz-saved { animation-play-state: paused !important; }';
+    document.head.append(hold);
+  });
+  /** Every tick next to the words it belongs to: whole, inside the part of the label that is not cut off. */
+  const readTicks = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('[data-testid="lightbox-inspector"]').getBoundingClientRect();
+      return [...document.querySelectorAll('.sz-saved')].map((el) => {
+        const tick = el.getBoundingClientRect();
+        const field = el.parentElement.querySelector('textarea');
+        const words =
+          field.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(field).paddingRight);
+        return {
+          width: tick.width,
+          roomRight: box.right - tick.right,
+          whole:
+            tick.left >= box.left &&
+            tick.top >= box.top &&
+            tick.right <= box.right &&
+            tick.bottom <= box.bottom,
+          clearOfWords: tick.left >= words,
+        };
+      });
+    });
   await page.fill('[data-testid="admin-title-input"]', editedTitle);
   await page.press('[data-testid="admin-title-input"]', 'Enter');
   await page.fill('[data-testid="admin-note-input"]', editedNote);
@@ -185,7 +213,12 @@ export async function runAdminLifecycleChecks({
     { title: editedTitle },
     { timeout: 5_000 },
   );
+  await page.waitForSelector('[data-testid="admin-note-input-saved"]', {
+    state: 'visible',
+    timeout: 5_000,
+  });
   await page.waitForTimeout(250);
+  const ticks = await readTicks();
   const zoomAfterClick = await page.evaluate(
     () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
   );
@@ -195,9 +228,17 @@ export async function runAdminLifecycleChecks({
   );
   await setViewport(page, { width: 390, height: 844, mobile: true });
   await page.waitForTimeout(200);
+  ticks.push(...(await readTicks()));
   const ownerMobileDiag = await collectDiagnostics(page);
   screenshots.push(
     await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-owner.png')),
+  );
+  recordCheck(
+    checks,
+    't12-lightbox-saved-ticks-are-whole',
+    ticks.length === 4 &&
+      ticks.every((tick) => tick.width === 24 && tick.whole && tick.clearOfWords),
+    { ticks },
   );
   await setViewport(page, { width: 1440, height: 900, mobile: false });
   await openDetails();

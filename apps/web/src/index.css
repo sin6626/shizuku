@@ -49,10 +49,19 @@
 
 :root {
   --gap-wall: 6px;
+  /* Where the public pages begin and end: logo, names and pictures share one left edge */
+  --edge: 12px;
   --motion-curve: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-quick: 160ms;
   --motion-move: 360ms;
   --motion-develop: 900ms;
+}
+
+@media (max-width: 699px) {
+  :root {
+    --gap-wall: 4px;
+    --edge: 8px;
+  }
 }
 
 @layer base {
@@ -255,9 +264,9 @@
   z-index: 90;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   height: 44px;
-  padding: 0 16px 0 6px;
+  padding: 0 16px;
   border-radius: 12px;
   background: #ffffff;
   box-shadow: var(--shadow-float);
@@ -271,8 +280,22 @@
 .sz-toast img {
   width: 32px;
   height: 32px;
+  margin-left: -8px;
   border-radius: 7px;
   object-fit: cover;
+}
+
+.sz-toast button {
+  height: 36px;
+  margin-right: -12px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--color-accent);
+  pointer-events: auto;
+}
+
+.sz-toast button:hover {
+  background: var(--color-fill);
 }
 
 @media (prefers-reduced-motion: reduce) {

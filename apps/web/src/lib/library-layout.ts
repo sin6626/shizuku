@@ -1,4 +1,10 @@
-import { computeRows, type AspectItem, type GalleryLayout, type PlacedTile } from './gallery-layout';
+import {
+  computeRows,
+  type AspectItem,
+  type GalleryLayout,
+  type PlacedTile,
+  type RowOptions,
+} from './gallery-layout';
 
 export interface DayHeading {
   readonly key: string;
@@ -37,7 +43,7 @@ export function formatDayLabel(epochMs: number, now: number): string {
 export function computeDayLayout<T extends AspectItem & { readonly createdAt: number }>(
   items: readonly T[],
   width: number,
-  options: { readonly gap: number; readonly rowHeight: number; readonly now: number },
+  options: RowOptions & { readonly now: number },
 ): DayLayout<T> {
   const tiles: PlacedTile<T>[] = [];
   const headings: DayHeading[] = [];
@@ -51,11 +57,7 @@ export function computeDayLayout<T extends AspectItem & { readonly createdAt: nu
       end += 1;
     }
     headings.push({ key: `${label}-${start}`, label, count: end - start, y });
-    const rows = computeRows(items.slice(start, end), width, {
-      gap: options.gap,
-      rowHeight: options.rowHeight,
-      offset: start,
-    });
+    const rows = computeRows(items.slice(start, end), width, options);
     const top = y + HEADING_HEIGHT;
     tiles.push(...rows.tiles.map((tile) => ({ ...tile, y: tile.y + top })));
     y = top + rows.height + DAY_GAP;

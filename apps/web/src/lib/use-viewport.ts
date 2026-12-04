@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type { Viewport } from './wall-camera';
+import type { Viewport } from './lightbox-math';
 
 function readViewport(): Viewport {
   return { width: document.documentElement.clientWidth, height: window.innerHeight };

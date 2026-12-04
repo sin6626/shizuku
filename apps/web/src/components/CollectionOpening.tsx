@@ -5,6 +5,9 @@ import { useCopyLink } from '../lib/use-copy-link';
 import { useContentWidth } from './PositionedGrid';
 
 const PHONE_WIDTH = 700;
+const GAP = 6;
+/** Clear space between the name and the pictures. */
+const AIR = 48;
 
 /** Width of a name in em: CJK glyphs are square, Latin ones roughly half as wide. */
 function nameWidthInEm(name: string): number {
@@ -57,50 +60,77 @@ export function CollectionLead(props: {
 
 export interface CollectionOpeningProps {
   readonly collection: PublicCollectionDTO;
-  readonly cover: PublicMediaDTO;
-  readonly renderCover: (renderedWidth: number) => ReactNode;
+  /** The cover comes first. */
+  readonly items: readonly PublicMediaDTO[];
+  readonly renderTile: (item: PublicMediaDTO, renderedWidth: number) => ReactNode;
   readonly onActionError: (message: string) => void;
+  /** The wall below, for the pictures the opening did not use. */
+  readonly children: (rest: readonly PublicMediaDTO[]) => ReactNode;
 }
 
-/** Cover on the right, uncropped; the name takes whatever white space the cover leaves. */
+/**
+ * Cover on the right, uncropped; the name takes whatever white space is left. A wide screen would leave the two far
+ * apart, so more pictures hang next to the cover until only the name's own room remains.
+ */
 export function CollectionOpening({
   collection,
-  cover,
-  renderCover,
+  items,
+  renderTile,
   onActionError,
+  children,
 }: CollectionOpeningProps) {
   useDisplayFont();
   const [ref, width] = useContentWidth<HTMLElement>();
   const phone = width < PHONE_WIDTH;
-  const ratio = cover.width / cover.height;
-  const coverHeight = phone
-    ? width / ratio
-    : Math.min(window.innerHeight * 0.74, (width * 0.66) / ratio);
-  const coverWidth = coverHeight * ratio;
+  const ratios = items.map((item) => item.width / item.height);
+  const height = phone
+    ? width / ratios[0]!
+    : Math.min(window.innerHeight * 0.74, (width * 0.66) / ratios[0]!);
   const em = nameWidthInEm(collection.name);
+  const nameWidth = Math.min(height * 0.5, (width * 0.34) / em) * em;
+
+  let used = 1;
+  let taken = height * ratios[0]!;
+  while (
+    !phone &&
+    used < items.length &&
+    taken + GAP + height * ratios[used]! + AIR + nameWidth <= width
+  ) {
+    taken += GAP + height * ratios[used]!;
+    used += 1;
+  }
   const fontSize = phone
-    ? Math.min(150, (width - 24) / em)
-    : Math.min(340, (width - coverWidth - 60) / em, coverHeight * 0.62);
+    ? Math.min(150, width / em)
+    : Math.min((width - taken - AIR) / em, height * 0.62);
 
   return (
-    <section
-      ref={ref}
-      data-testid="collection-heading"
-      className="sz-opening"
-      style={{ gridTemplateColumns: `minmax(0, 1fr) ${coverWidth}px` }}
-    >
-      {width > 0 && (
-        <>
-          <div className="sz-opening-text">
-            <OpeningText
-              collection={collection}
-              fontSize={Math.max(32, fontSize)}
-              onActionError={onActionError}
-            />
-          </div>
-          <div style={{ height: coverHeight }}>{renderCover(coverWidth)}</div>
-        </>
-      )}
-    </section>
+    <>
+      <section
+        ref={ref}
+        data-testid="collection-heading"
+        className="sz-opening"
+        style={{ gridTemplateColumns: `minmax(0, 1fr) ${taken}px` }}
+      >
+        {width > 0 && (
+          <>
+            <div className="sz-opening-text">
+              <OpeningText
+                collection={collection}
+                fontSize={Math.max(32, fontSize)}
+                onActionError={onActionError}
+              />
+            </div>
+            <div className="sz-opening-prints" style={{ height }}>
+              {items.slice(0, used).map((item, i) => (
+                <div key={item.id} style={{ width: height * ratios[i]! }}>
+                  {renderTile(item, height * ratios[i]!)}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      {width > 0 && children(items.slice(used))}
+    </>
   );
 }

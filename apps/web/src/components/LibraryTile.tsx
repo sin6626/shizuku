@@ -1,11 +1,12 @@
 import { TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Copy, Loader2, Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 
 import { copyImageUrlToClipboard } from '../lib/clipboard';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import type { RectBox } from '../lib/lightbox-math';
+import { useHold } from '../lib/use-hold';
 import { useTileLink } from '../lib/use-tile-link';
 import { Drop } from './Drop';
 import { Icon } from './Icon';
@@ -27,6 +28,8 @@ export interface LibraryTileProps extends LibraryTileActions {
   readonly renderedWidth: number;
   readonly selected: boolean;
   readonly selectionMode: boolean;
+  /** Say who can see it. Only the rarer kind says so; the rest go without saying. */
+  readonly marked: boolean;
 }
 
 type CopyState = 'idle' | 'busy' | 'copied';
@@ -36,6 +39,7 @@ export function LibraryTile({
   renderedWidth,
   selected,
   selectionMode,
+  marked,
   onOpenLightbox,
   onActionError,
   onToggleSelect,
@@ -46,10 +50,16 @@ export function LibraryTile({
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const { hiddenMediaId } = useLightboxVisibility();
   const link = useTileLink((rect) => onOpenLightbox(item, rect));
+  const hold = useHold(() => onToggleSelect(item, false));
+  const isPublic = item.visibility === 'public';
   const trashed = item.deletedAt !== null;
   const gifPlaying = item.mediaType === 'gif' && active && !selectionMode && !trashed;
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (hold.consume()) {
+      event.preventDefault();
+      return;
+    }
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && (event.shiftKey || selectionMode)) {
       event.preventDefault();
       onToggleSelect(item, event.shiftKey);
@@ -66,7 +76,8 @@ export function LibraryTile({
       window.setTimeout(() => setCopyState('idle'), 1600);
     } catch (err: unknown) {
       setCopyState('idle');
-      onActionError(err instanceof Error ? err.message : '复制图片失败，请稍后重试');
+      console.error('[copy image]', err);
+      onActionError('复制失败，点开图片后可以右键另存');
     }
   };
 
@@ -94,7 +105,9 @@ export function LibraryTile({
         keepMono={selectionMode || trashed}
       >
         <Link
+          {...hold.props}
           ref={link.ref}
+          draggable={false}
           onClick={handleClick}
           to={`/m/${encodeURIComponent(item.id)}`}
           data-testid={`media-tile-${item.id}`}
@@ -150,14 +163,14 @@ export function LibraryTile({
           </div>
         ) : (
           <>
-            {item.visibility === 'public' && (
+            {marked && (
               <span
-                data-testid={`library-public-badge-${item.id}`}
-                title="已公开"
-                className="sz-notch sz-public"
+                data-testid={`library-visibility-mark-${item.id}`}
+                title={isPublic ? '已公开' : '只有自己'}
+                className="sz-notch sz-seen-by"
               >
-                <Drop />
-                <span className="sr-only">已公开</span>
+                {isPublic ? <Drop /> : <Lock size={11} strokeWidth={2} />}
+                <span className="sr-only">{isPublic ? '已公开' : '只有自己'}</span>
               </span>
             )}
             {renderedWidth >= NARROW_TILE_PX && (
