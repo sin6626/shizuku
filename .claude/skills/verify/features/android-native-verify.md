@@ -11,7 +11,7 @@
 
 ## Observable behavior
 - 自首条 Android 任务（`T13`）起经临时分支（如 `ci/android-t13`）与 `main` / `pull_request` 触发 GitHub Actions Android CI（JDK 17 + `gradle/actions/setup-gradle`），持续执行 `./gradlew testDebugUnitTest lintDebug assembleDebug` 全绿且无高危 Lint 警告；签名 Secrets 齐全时签发签名 APK，缺失时安全产出 unsigned APK 而不失败。
-- 通过纯 JVM Compose 截图测试（**Robolectric + Roborazzi**，无需模拟器），为主题、图墙（平时 / 上传中 / 多选 / 合集 / 搜索）、看图器、分享面板、上传队列与设置产出真实 PNG 并上传为 GitHub Actions CI Artifact，供 UI 打磨与 Reviewer 下载目检。
+- 通过纯 JVM Compose 截图测试（**Robolectric + Roborazzi**，无需模拟器），为主题、图墙（平时 / 上传中 / 多选 / 合集 / 搜索 / 各种空状态）、多合集底部栏、看图器、分享面板、上传队列与设置产出真实 PNG 并上传为 GitHub Actions CI Artifact，供 UI 打磨与 Reviewer 下载目检。
 - 系统分享单图/多图（含附带 `EXTRA_TEXT` 来源 URL）时，纯白实底半屏 Share Sheet 快速弹出（缩略图、尺寸与识别到的字数、默认私密的公开开关、合集、标签备注与「存入 Shizuku」主按钮），点击后 `<= 100ms` 退出交由 `WorkManager` 后台上传与断网重试。
 - 遇到 HEIC 图片时在端侧通过系统 `ImageDecoder` 前置转码为 WebP/JPEG 后再上传。
 - ML Kit 动态模块就绪时离线提取中英文 OCR 文本随上传提交；若动态模块尚未就绪，绝不阻塞收图，先完成上传并标记 `ocr_status = 'pending'`。
