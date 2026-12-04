@@ -129,8 +129,8 @@
 
 ### 4.5 Android 原生端交互（Material 3 蓝白纯浅色）
 
-- **主图库与看图**：顶部极简 `Shizuku` + 搜索图标，中间 2 列无裁切原比例瀑布流（`12dp` 缝隙、`12dp` 圆角、`Modifier.animateItem`），底部单手悬浮 `#FFFFFF` 纯白实底胶囊导航（`图库` / `合集` / 深钴蓝 `#1D4ED8` 圆形 `+` 收图按钮）；点击进入 `SharedTransitionLayout` 共享元素全屏看图并接入 Predictive Back 手势返回；长按多选；一键转发好友走 `FileProvider` 临时缓存直调系统 `ACTION_SEND`，**严禁写入系统相册（MediaStore）**。
-- **Share Intent 1 秒收图**：注册 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE`（`image/*`），从 `EXTRA_TEXT` 自动提取来源 URL；Transparent Activity 滑出圆角 `28dp` `#FFFFFF` 纯白实底半屏 `ModalBottomSheet`（缩略图、尺寸与「端侧 OCR 已识别 N 字」微标、默认私密提示与开关、合集胶囊点选、标签/来源链接/备注输入、底部深钴蓝 `#1D4ED8`「存入 Shizuku」按钮）；**点击后 `<= 100ms` 面板关闭**交由 `WorkManager` 后台转码（HEIC 走 `ImageDecoder`）、离线 OCR（ML Kit 未就绪降级 `pending` 不阻塞）与断网重试上传。
+- **主图库与看图**：2 列原比例零裁切图墙，底部一条单手可达的控件（合集名 / 搜索 / 收图），形态与数值见 [DESIGN.md](./DESIGN.md) 第四部分；点击进入 `SharedTransitionLayout` 共享元素全屏看图并接入 Predictive Back 手势返回；长按多选；一键转发好友走 `FileProvider` 临时缓存直调系统 `ACTION_SEND`，**严禁写入系统相册（MediaStore）**。
+- **Share Intent 1 秒收图**：注册 `ACTION_SEND` 与 `ACTION_SEND_MULTIPLE`（`image/*`），从 `EXTRA_TEXT` 自动提取来源 URL；Transparent Activity 滑出 `#FFFFFF` 纯白实底半屏面板（缩略图、尺寸与识别到的字数、默认私密的公开开关、合集点选、标签/来源/备注输入、底部「存入 Shizuku」主按钮）；**点击后 `<= 100ms` 面板关闭**交由 `WorkManager` 后台转码（HEIC 走 `ImageDecoder`）、离线 OCR（ML Kit 未就绪降级 `pending` 不阻塞）与断网重试上传。
 
 ---
 
