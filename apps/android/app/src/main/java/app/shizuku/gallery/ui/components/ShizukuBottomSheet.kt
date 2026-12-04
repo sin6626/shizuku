@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -212,8 +211,8 @@ fun ShizukuBottomSheet(
                     .background(ShizukuColors.Wall)
                     // Keeps touches off the scrim without turning the whole sheet into one button.
                     .pointerInput(Unit) {}
+                    .bottomSafePadding()
                     .imePadding()
-                    .navigationBarsPadding()
                     .nestedScroll(bodyScroll),
             ) {
                 GrabHandle()

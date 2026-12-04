@@ -1,0 +1,117 @@
+package app.shizuku.gallery.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTokens
+
+/** Same limit as the server's collection name. */
+private const val MAX_NAME_LENGTH = 120
+
+/** Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on. */
+@Composable
+fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier) {
+    var name by rememberSaveable { mutableStateOf<String?>(null) }
+    val writing = name
+    val shape = modifier
+        .height(44.dp)
+        .clip(ShizukuTokens.ShapeControl)
+
+    if (writing == null) {
+        Row(
+            modifier = shape
+                .background(ShizukuColors.Mist)
+                .clickable(role = Role.Button, onClick = { name = "" })
+                .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
+        ) {
+            Icon(
+                imageVector = ShizukuIcons.Plus,
+                contentDescription = null,
+                tint = ShizukuColors.Accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(text = "新建合集", style = MaterialTheme.typography.labelLarge, color = ShizukuColors.Accent, maxLines = 1)
+        }
+        return
+    }
+
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val submit = {
+        name = null
+        if (writing.isNotBlank()) {
+            onCreate(writing.trim())
+        }
+    }
+    BasicTextField(
+        value = writing,
+        onValueChange = { name = it.take(MAX_NAME_LENGTH) },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.labelLarge,
+        cursorBrush = SolidColor(ShizukuColors.Accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+        modifier = shape
+            .width(168.dp)
+            .background(ShizukuColors.Ice)
+            .focusRequester(focus)
+            .semantics { contentDescription = "合集名" },
+        decorationBox = { field ->
+            Row(
+                modifier = Modifier.padding(start = ShizukuTokens.Space16),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (writing.isEmpty()) {
+                        Text(
+                            text = "合集名",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ShizukuColors.InkTertiary,
+                        )
+                    }
+                    field()
+                }
+                IconAction(
+                    icon = if (writing.isBlank()) ShizukuIcons.Close else ShizukuIcons.Check,
+                    label = if (writing.isBlank()) "不建了" else "建好",
+                    tint = ShizukuColors.Accent,
+                    onClick = submit,
+                )
+            }
+        },
+    )
+}

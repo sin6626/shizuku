@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -78,6 +79,7 @@ class ShareIngestActivity : ComponentActivity() {
                     onSelectUnorganized = {
                         uiState = uiState.copy(selectedCollectionIds = emptySet())
                     },
+                    onCreateCollection = ::createCollection,
                     onTagsChange = { uiState = uiState.copy(tagsDraft = it) },
                     onSourceUrlChange = { uiState = uiState.copy(sourceUrlDraft = it) },
                     onNoteChange = { uiState = uiState.copy(noteDraft = it) },
@@ -172,6 +174,11 @@ class ShareIngestActivity : ComponentActivity() {
                     if (firstError == null) {
                         firstError = err.message
                     }
+                } catch (_: SecurityException) {
+                    // The app it came from has taken its permission back.
+                    if (firstError == null) {
+                        firstError = "读不到这张图，回到原来的 App 再分享一次"
+                    }
                 } catch (err: Exception) {
                     if (firstError == null) {
                         firstError = err.message ?: "读取分享图片失败"
@@ -217,6 +224,7 @@ class ShareIngestActivity : ComponentActivity() {
                     }
 
                     is OcrResult.Pending -> {
+                        Log.w("ShizukuOcr", "pending: ${result.reason}")
                         ocrResultsByFileUri[item.fileUri] = null to "pending"
                         anyPending = true
                     }
@@ -235,6 +243,26 @@ class ShareIngestActivity : ComponentActivity() {
                     ShareOcrBadgeState.Recognized(0)
                 },
             )
+        }
+    }
+
+    private fun createCollection(name: String) {
+        lifecycleScope.launch {
+            try {
+                val known = uiState.collections.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                val picked = known ?: ShizukuApp.resolveContainer(this@ShareIngestActivity).apiClient
+                    .createCollection(name)
+                    .let { ShareCollectionOption(id = it.id, name = it.name) }
+                uiState = uiState.copy(
+                    collections = if (known == null) uiState.collections + picked else uiState.collections,
+                    selectedCollectionIds = uiState.selectedCollectionIds + picked.id,
+                    errorMessage = null,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                uiState = uiState.copy(errorMessage = err.message ?: "新建合集失败")
+            }
         }
     }
 

@@ -10,6 +10,7 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import okhttp3.Call
@@ -173,6 +174,21 @@ class ShizukuApiClient(
         return executeAuthorized(request, CollectionsListResponse.serializer()).items
     }
 
+    suspend fun createCollection(name: String): AdminCollectionDto =
+        try {
+            executeJsonPost(
+                path = "/api/v1/collections",
+                body = CollectionCreateRequest(name),
+                requestSerializer = CollectionCreateRequest.serializer(),
+                responseDeserializer = CollectionEnvelopeResponse.serializer(),
+            ).collection
+        } catch (err: ShizukuApiException) {
+            if (err.httpStatus != 409) {
+                throw err
+            }
+            throw ShizukuApiException(err.httpStatus, err.code, "已经有一个几乎同名的合集，换个名字", err)
+        }
+
     suspend fun getMediaDetail(mediaId: String): MediaDetailResponse {
         val config = requireConfigured()
         val encodedId = encodePathSegment(mediaId)
@@ -227,40 +243,32 @@ class ShizukuApiClient(
         return executeAuthorized(request, DeleteMediaResponse.serializer())
     }
 
-    suspend fun batchAddCollections(mediaIds: List<String>, collectionIds: List<String>): MediaBatchResponse {
-        val json = buildJsonObject {
-            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
-            put("action", JsonPrimitive("add_collections"))
-            put(
-                "payload",
-                buildJsonObject {
-                    put("collectionIds", JsonArray(collectionIds.map { JsonPrimitive(it) }))
-                },
-            )
-        }
-        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
-    }
+    suspend fun batchAddCollections(mediaIds: List<String>, collectionIds: List<String>) =
+        batch(
+            "add_collections",
+            mediaIds,
+            buildJsonObject { put("collectionIds", JsonArray(collectionIds.map { JsonPrimitive(it) })) },
+        )
 
-    suspend fun batchSetVisibility(mediaIds: List<String>, visibility: String): MediaBatchResponse {
-        val json = buildJsonObject {
-            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
-            put("action", JsonPrimitive("set_visibility"))
-            put(
-                "payload",
-                buildJsonObject {
-                    put("visibility", JsonPrimitive(visibility))
-                },
-            )
-        }
-        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
-    }
+    suspend fun batchSetVisibility(mediaIds: List<String>, visibility: String) =
+        batch("set_visibility", mediaIds, buildJsonObject { put("visibility", JsonPrimitive(visibility)) })
 
-    suspend fun batchTrash(mediaIds: List<String>): MediaBatchResponse {
-        val json = buildJsonObject {
-            put("ids", JsonArray(mediaIds.map { JsonPrimitive(it) }))
-            put("action", JsonPrimitive("trash"))
+    suspend fun batchTrash(mediaIds: List<String>) = batch("trash", mediaIds)
+
+    suspend fun batchRestore(mediaIds: List<String>) = batch("restore", mediaIds)
+
+    /** Deletes for good, files included. */
+    suspend fun batchPurge(mediaIds: List<String>) = batch("purge", mediaIds)
+
+    private suspend fun batch(action: String, mediaIds: List<String>, payload: JsonObject? = null) {
+        mediaIds.chunked(ShizukuApiConstants.MAX_BATCH_SIZE).forEach { ids ->
+            val json = buildJsonObject {
+                put("ids", JsonArray(ids.map { JsonPrimitive(it) }))
+                put("action", JsonPrimitive(action))
+                payload?.let { put("payload", it) }
+            }
+            executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
         }
-        return executeRawJsonPost("/api/v1/media/batch", json.toString(), MediaBatchResponse.serializer())
     }
 
     /**

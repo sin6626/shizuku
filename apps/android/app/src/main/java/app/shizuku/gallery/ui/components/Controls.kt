@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,8 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,12 +92,14 @@ fun TextAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color = ShizukuColors.Accent,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .height(ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.45f)
             .padding(horizontal = ShizukuTokens.Space12),
         contentAlignment = Alignment.Center,
     ) {
@@ -107,7 +114,9 @@ fun ActionButton(
     modifier: Modifier = Modifier,
     primary: Boolean = true,
     enabled: Boolean = true,
+    danger: Boolean = false,
 ) {
+    val tone = if (danger) ShizukuColors.Danger else ShizukuColors.Accent
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -124,7 +133,7 @@ fun ActionButton(
             .alpha(if (enabled) 1f else 0.45f)
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
-            .background(if (primary) ShizukuColors.Accent else ShizukuColors.Fill)
+            .background(if (primary) tone else ShizukuColors.Fill)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -138,13 +147,13 @@ fun ActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,
-            color = if (primary) ShizukuColors.OnAccent else ShizukuColors.Ink,
+            color = if (primary) ShizukuColors.OnAccent else if (danger) tone else ShizukuColors.Ink,
             maxLines = 1,
         )
     }
 }
 
-/** One switch for public or private, the drop appears only when the picture is on display. */
+/** The switch always answers "on public display?". Off says who can see it instead, never a second name for the switch. */
 @Composable
 fun VisibilityToggle(
     isPublic: Boolean,
@@ -175,11 +184,16 @@ fun VisibilityToggle(
         if (isPublic) {
             Icon(imageVector = ShizukuIcons.Drop, contentDescription = null, tint = ShizukuColors.Accent)
         }
-        Text(
-            text = if (isPublic) "公开" else "私密",
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isPublic) ShizukuColors.Ink else ShizukuColors.InkSecondary,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(text = "公开", style = MaterialTheme.typography.labelLarge)
+            if (!isPublic) {
+                Text(
+                    text = "仅自己可见",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ShizukuColors.InkTertiary,
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .size(width = 42.dp, height = 24.dp)
@@ -244,6 +258,7 @@ fun LineField(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .then(if (singleLine && !focused) Modifier.softEnd() else Modifier)
                         .padding(vertical = ShizukuTokens.Space12),
                 ) {
                     if (value.isEmpty()) {
@@ -262,6 +277,22 @@ fun LineField(
         },
     )
 }
+
+/** A line longer than its field runs out softly instead of cutting a letter in half. */
+private fun Modifier.softEnd(): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Black,
+                1f to Color.Transparent,
+                startX = size.width - ShizukuTokens.Space16.toPx(),
+                endX = size.width,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 /** A collection name that can be picked; picked ones read in blue with a tick. */
 @Composable

@@ -34,6 +34,7 @@ import app.shizuku.gallery.core.media.AndroidHeicTranscoder
 import app.shizuku.gallery.ui.components.ActionButton
 import app.shizuku.gallery.ui.components.LineField
 import app.shizuku.gallery.ui.components.NameChip
+import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.RisingPicture
 import app.shizuku.gallery.ui.components.ShizukuBottomSheet
 import app.shizuku.gallery.ui.components.VisibilityToggle
@@ -75,7 +76,11 @@ data class ShareIngestUiState(
     val stagingInProgress: Boolean = false,
     val submitting: Boolean = false,
     val errorMessage: String? = null,
-)
+) {
+    /** Everything was tried and not one picture could be read. */
+    val receivedNothing: Boolean
+        get() = images.isEmpty() && !stagingInProgress
+}
 
 /** Half sheet for the system share menu: everything is optional except the one blue button. */
 @Composable
@@ -85,6 +90,7 @@ fun ShareIngestSheet(
     onToggleVisibility: () -> Unit,
     onToggleCollection: (String) -> Unit,
     onSelectUnorganized: () -> Unit,
+    onCreateCollection: (String) -> Unit,
     onTagsChange: (String) -> Unit,
     onSourceUrlChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
@@ -98,17 +104,30 @@ fun ShareIngestSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "收到 ${state.images.size.coerceAtLeast(1)} 张图片",
+                    text = if (state.receivedNothing) "没有收到图片" else "收到 ${state.images.size} 张图片",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                VisibilityToggle(
-                    isPublic = state.visibility == MediaVisibility.PUBLIC,
-                    onToggle = onToggleVisibility,
-                )
+                if (!state.receivedNothing) {
+                    VisibilityToggle(
+                        isPublic = state.visibility == MediaVisibility.PUBLIC,
+                        onToggle = onToggleVisibility,
+                    )
+                }
             }
         },
-        body = {
+        body = { requestDismiss ->
+            if (state.receivedNothing) {
+                ErrorText(state.errorMessage, modifier = Modifier.padding(horizontal = ShizukuTokens.Space20))
+                ActionButton(
+                    label = "关闭",
+                    onClick = requestDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ShizukuTokens.Space20, vertical = ShizukuTokens.Space16),
+                )
+                return@ShizukuBottomSheet
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -137,6 +156,7 @@ fun ShareIngestSheet(
                             onClick = { onToggleCollection(collection.id) },
                         )
                     }
+                    item(key = "__new__") { NewCollectionChip(onCreate = onCreateCollection) }
                 }
 
                 Column(modifier = Modifier.padding(horizontal = ShizukuTokens.Space20)) {
@@ -154,14 +174,7 @@ fun ShareIngestSheet(
                         placeholder = "只有自己看得见",
                         singleLine = false,
                     )
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        Text(
-                            text = state.errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ShizukuColors.Danger,
-                            modifier = Modifier.padding(top = ShizukuTokens.Space12),
-                        )
-                    }
+                    ErrorText(state.errorMessage)
                 }
             }
 
@@ -175,6 +188,18 @@ fun ShareIngestSheet(
             )
         },
     )
+}
+
+@Composable
+private fun ErrorText(message: String?, modifier: Modifier = Modifier) {
+    if (!message.isNullOrBlank()) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ShizukuColors.Danger,
+            modifier = modifier.padding(top = ShizukuTokens.Space12),
+        )
+    }
 }
 
 @Composable

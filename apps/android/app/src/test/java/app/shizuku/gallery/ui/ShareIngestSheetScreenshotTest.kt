@@ -51,6 +51,7 @@ class ShareIngestSheetScreenshotTest {
                     onToggleVisibility = {},
                     onToggleCollection = {},
                     onSelectUnorganized = {},
+                    onCreateCollection = {},
                     onTagsChange = {},
                     onSourceUrlChange = {},
                     onNoteChange = {},
@@ -58,7 +59,6 @@ class ShareIngestSheetScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
         composeRule.assertTouchTargetsAtLeast44dp()
     }
 
@@ -75,7 +75,9 @@ class ShareIngestSheetScreenshotTest {
             ),
         )
         composeRule.onNodeWithText("收到 1 张图片").assertIsDisplayed()
-        composeRule.onNodeWithText("私密").assertIsOff()
+        composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
+        composeRule.onNodeWithText("公开").assertIsOff()
+        composeRule.onNodeWithText("仅自己可见").assertIsDisplayed()
         composeRule.onNodeWithText("识别到 38 字").assertIsDisplayed()
         composeRule.onNodeWithText("花与静物").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
@@ -92,6 +94,15 @@ class ShareIngestSheetScreenshotTest {
             ),
         )
         composeRule.onNodeWithText("收到 4 张图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun nothingReadable() {
+        show(ShareIngestUiState(errorMessage = "读不到这张图，回到原来的 App 再分享一次"))
+        composeRule.onNodeWithText("没有收到图片").assertIsDisplayed()
+        composeRule.onNodeWithText("关闭").assertIsDisplayed()
+        composeRule.onNodeWithText("存入 Shizuku").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage()
     }
 }

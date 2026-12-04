@@ -10,6 +10,9 @@ import kotlinx.serialization.json.JsonObject
 object ShizukuApiConstants {
     const val MAX_UPLOAD_BYTES: Long = 25L * 1024L * 1024L
 
+    /** Pictures in one batch request. */
+    const val MAX_BATCH_SIZE = 100
+
     val ALLOWED_MIME_TYPES: Set<String> = setOf(
         "image/jpeg",
         "image/png",
@@ -92,6 +95,16 @@ data class MediaListResponse(
 @Serializable
 data class CollectionsListResponse(
     val items: List<AdminCollectionDto>,
+)
+
+@Serializable
+data class CollectionCreateRequest(
+    val name: String,
+)
+
+@Serializable
+data class CollectionEnvelopeResponse(
+    val collection: AdminCollectionDto,
 )
 
 @Serializable
