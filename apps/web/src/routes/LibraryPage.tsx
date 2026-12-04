@@ -9,6 +9,7 @@ import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import type { LibraryFilterState } from '../components/LibraryFilterMenu';
 import { LibraryGrid } from '../components/LibraryGrid';
+import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
 import {
   LibraryShell,
   ROW_HEIGHT_RANGE,
@@ -85,7 +86,7 @@ export function LibraryPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [answered, setAnswered] = useState<LibraryAnswer | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [metaReloadTick, setMetaReloadTick] = useState(0);
@@ -113,6 +114,17 @@ export function LibraryPage() {
     setMetaReloadTick((prev) => prev + 1);
   }, []);
   const uploads = useUploads({ enabled: gate.status === 'authenticated', onSucceeded: reload });
+
+  // The trash has no visibility switch, so a choice made elsewhere must not hide anything in it.
+  const resolvedVisibility =
+    view === 'public'
+      ? 'public'
+      : visibilityFilter === 'all' || isTrashView
+        ? undefined
+        : visibilityFilter;
+  const hasActiveFilterChips = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
+  const filtered =
+    hasActiveFilterChips || (view !== 'public' && resolvedVisibility !== undefined);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const orderedIds = useMemo(() => items.map((item) => item.id), [items]);
@@ -192,6 +204,16 @@ export function LibraryPage() {
     setSearchParams(next, { replace: true });
   }, [searchInput, searchParams, setSearchParams]);
 
+  const resetSearch = useCallback(() => {
+    setSearchInput('');
+    setDebouncedQuery('');
+    setFilter({});
+    setVisibilityFilter('all');
+    const next = new URLSearchParams(searchParams);
+    next.delete('q');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   // Load collections & tags for sidebar + cascading filter menu
   useEffect(() => {
     if (gate.status !== 'authenticated') {
@@ -234,16 +256,8 @@ export function LibraryPage() {
     setLoadingMore(false);
 
     const controller = new AbortController();
-    setLoading(true);
     setMediaError(null);
     setLoadMoreError(null);
-
-    const resolvedVisibility =
-      view === 'public'
-        ? 'public'
-        : visibilityFilter === 'all'
-          ? undefined
-          : visibilityFilter;
 
     apiClient.library
       .media(
@@ -262,6 +276,7 @@ export function LibraryPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
+          setAnswered({ view, query: debouncedQuery, filtered });
           setNextCursor(res.nextCursor);
         }
       })
@@ -274,11 +289,6 @@ export function LibraryPage() {
           return;
         }
         setMediaError(formatApiErrorMessage(err, '图库列表加载失败，请稍后重试'));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
       });
 
     return () => {
@@ -290,7 +300,8 @@ export function LibraryPage() {
     gate.status,
     view,
     isTrashView,
-    visibilityFilter,
+    resolvedVisibility,
+    filtered,
     debouncedQuery,
     filter.collectionSlug,
     filter.tag,
@@ -308,13 +319,6 @@ export function LibraryPage() {
     loadMoreAbortRef.current = controller;
     setLoadingMore(true);
     setLoadMoreError(null);
-
-    const resolvedVisibility =
-      view === 'public'
-        ? 'public'
-        : visibilityFilter === 'all'
-          ? undefined
-          : visibilityFilter;
 
     apiClient.library
       .media(
@@ -356,7 +360,7 @@ export function LibraryPage() {
     loadingMore,
     nextCursor,
     view,
-    visibilityFilter,
+    resolvedVisibility,
   ]);
 
   useEffect(() => {
@@ -486,7 +490,6 @@ export function LibraryPage() {
     }
   };
 
-  const hasActiveFilterChips = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
   const selectedCollection = filter.collectionSlug
     ? collections.find((c) => c.slug === filter.collectionSlug)
     : undefined;
@@ -602,14 +605,8 @@ export function LibraryPage() {
               </div>
             )}
           </>
-        ) : !loading ? (
-          <p data-testid="library-empty-state" className="sz-empty">
-            {isTrashView
-              ? '回收站是空的'
-              : debouncedQuery || hasActiveFilterChips
-                ? '没有找到匹配的图'
-                : '把图拖进来，或者按 ⌘V 粘贴'}
-          </p>
+        ) : answered?.view === view && (isTrashView || uploads.entries.length === 0) ? (
+          <LibraryNotice answer={answered} onReset={resetSearch} onFiles={uploads.add} />
         ) : null}
       </LibraryShell>
 

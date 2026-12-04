@@ -1,12 +1,13 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
+import { BareWall, NoMatchNotice } from '../components/Notice';
 import { PublicGalleryContent } from '../components/PublicGalleryContent';
 import { PublicTopBar } from '../components/PublicTopBar';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
-import type { ParsedPublicSearch } from '../lib/search';
+import { formatPublicSearchInput, type ParsedPublicSearch } from '../lib/search';
 import { useSuggestedTags } from '../lib/use-suggested-tags';
 import { useViewMode } from '../lib/view-mode';
 import { NotFoundPage } from './NotFoundPage';
@@ -45,7 +46,10 @@ export function PublicCollectionPage() {
   const [notFound, setNotFound] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** What `items` answers, so an empty result is never blamed on a request still on its way. */
+  const [answered, setAnswered] = useState<(ParsedPublicSearch & { readonly slug: string }) | null>(
+    null,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   const [collectionsReloadTick, setCollectionsReloadTick] = useState(0);
   const [detailReloadTick, setDetailReloadTick] = useState(0);
@@ -75,7 +79,6 @@ export function PublicCollectionPage() {
     setLoadingMore(false);
 
     const controller = new AbortController();
-    setLoading(true);
     setNotFound(false);
     setDetailError(null);
     setLoadMoreError(null);
@@ -93,6 +96,7 @@ export function PublicCollectionPage() {
         if (!controller.signal.aborted) {
           setCollection(res.collection);
           setItems(res.items);
+          setAnswered({ slug, q: query, tag });
           setNextCursor(res.nextCursor);
         }
       })
@@ -105,11 +109,6 @@ export function PublicCollectionPage() {
           return;
         }
         setDetailError(formatApiErrorMessage(err, '公开合集加载失败，请稍后重试'));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
       });
     return () => {
       controller.abort();
@@ -199,7 +198,25 @@ export function PublicCollectionPage() {
         viewMode={viewMode}
         items={items}
         collection={collection?.slug === slug ? collection : null}
-        loading={loading}
+        emptyNotice={
+          answered?.slug !== slug ? null : answered.q || answered.tag ? (
+            <NoMatchNotice
+              title={`这里没有「${formatPublicSearchInput(answered)}」`}
+              resetLabel="清空搜索"
+              onReset={() => updateFilters({})}
+              testId="public-empty-state"
+            />
+          ) : (
+            <BareWall
+              title="这个合集还没有图"
+              action={
+                <Link to="/" data-testid="notice-action" className="sz-btn">
+                  返回全部
+                </Link>
+              }
+            />
+          )
+        }
         loadingMore={loadingMore}
         hasMore={nextCursor !== null}
         loadError={detailError}
@@ -213,8 +230,6 @@ export function PublicCollectionPage() {
         onDismissBanner={actionError ? () => setActionError(null) : undefined}
         onTileActionError={setActionError}
         hasFilters={hasFilters}
-        emptyMessage="这个合集还没有图"
-        emptySearchMessage="没有找到匹配的图"
         ariaLabel={collection?.name ?? '公开合集'}
         testId="collection-masonry"
       />

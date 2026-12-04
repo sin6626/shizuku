@@ -2,11 +2,12 @@ import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { BareWall, NoMatchNotice } from '../components/Notice';
 import { PublicGalleryContent } from '../components/PublicGalleryContent';
 import { PublicTopBar } from '../components/PublicTopBar';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
-import type { ParsedPublicSearch } from '../lib/search';
+import { formatPublicSearchInput, type ParsedPublicSearch } from '../lib/search';
 import { useSuggestedTags } from '../lib/use-suggested-tags';
 import { useViewMode } from '../lib/view-mode';
 
@@ -41,7 +42,8 @@ export function PublicWallPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [wallError, setWallError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  /** The search `items` answers, so an empty result is never blamed on a search still on its way. */
+  const [answered, setAnswered] = useState<ParsedPublicSearch | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [collectionsReloadTick, setCollectionsReloadTick] = useState(0);
   const [wallReloadTick, setWallReloadTick] = useState(0);
@@ -71,7 +73,6 @@ export function PublicWallPage() {
     setLoadingMore(false);
 
     const controller = new AbortController();
-    setLoading(true);
     setWallError(null);
     setLoadMoreError(null);
     apiClient.public
@@ -86,17 +87,13 @@ export function PublicWallPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
+          setAnswered({ q: query, tag });
           setNextCursor(res.nextCursor);
         }
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
           setWallError(formatApiErrorMessage(err, '公开图墙加载失败，请稍后重试'));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
         }
       });
     return () => {
@@ -181,7 +178,18 @@ export function PublicWallPage() {
       <PublicGalleryContent
         viewMode={viewMode}
         items={items}
-        loading={loading}
+        emptyNotice={
+          !answered ? null : answered.q || answered.tag ? (
+            <NoMatchNotice
+              title={`没有找到「${formatPublicSearchInput(answered)}」`}
+              resetLabel="清空搜索"
+              onReset={() => updateFilters({})}
+              testId="public-empty-state"
+            />
+          ) : (
+            <BareWall title="墙上还没有图" />
+          )
+        }
         loadingMore={loadingMore}
         hasMore={nextCursor !== null}
         loadError={wallError}
@@ -195,8 +203,6 @@ export function PublicWallPage() {
         onDismissBanner={actionError ? () => setActionError(null) : undefined}
         onTileActionError={setActionError}
         hasFilters={hasFilters}
-        emptyMessage="墙上还没有图"
-        emptySearchMessage="没有找到匹配的图"
         ariaLabel="公开图墙"
         testId="public-masonry"
       />

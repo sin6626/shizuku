@@ -162,10 +162,6 @@
   padding: 0 20px 120px;
 }
 
-.sz-library-main .sz-empty {
-  padding-inline: 0;
-}
-
 .sz-search {
   display: flex;
   align-items: center;
@@ -306,6 +302,10 @@
   color: var(--color-accent-hover);
   font-size: 13px;
   font-weight: 500;
+}
+
+.sz-upload-btn {
+  flex: none;
 }
 
 /* ---- Pictures ---- */
@@ -796,6 +796,7 @@
   .sz-search {
     flex: 1;
     width: auto;
+    min-width: 0;
     max-width: 420px;
   }
 }
@@ -840,7 +841,6 @@
 
   .sz-day,
   .sz-tray header,
-  .sz-library-main .sz-empty,
   .sz-filters {
     padding-left: 8px;
   }

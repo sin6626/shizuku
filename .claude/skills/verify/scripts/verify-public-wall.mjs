@@ -22,7 +22,7 @@ function httpGetRaw(urlString) {
   });
 }
 
-const DIAG_INIT_SCRIPT = `
+export const DIAG_INIT_SCRIPT = `
 (() => {
   const diag = { consoleErrors: [], pageErrors: [] };
   window.__SHIZUKU_DIAG__ = diag;
@@ -40,7 +40,7 @@ const DIAG_INIT_SCRIPT = `
 })();
 `;
 
-async function setViewport(page, { width, height, mobile }) {
+export async function setViewport(page, { width, height, mobile }) {
   await page.cdp('Emulation.setDeviceMetricsOverride', {
     width,
     height,
@@ -49,7 +49,7 @@ async function setViewport(page, { width, height, mobile }) {
   });
 }
 
-async function capturePng(page, absFilePath) {
+export async function capturePng(page, absFilePath) {
   const result = await page.cdp('Page.captureScreenshot', {
     format: 'png',
     fromSurface: true,
@@ -107,13 +107,14 @@ async function waitForPageSettled(page, options = {}) {
   });
 }
 
-async function collectDiagnostics(page) {
+export async function collectDiagnostics(page) {
   const cdpEvents = (await page.events()) ?? [];
   const pageDiag = await page.evaluate(() => ({
     consoleErrors: window.__SHIZUKU_DIAG__?.consoleErrors ?? [],
     pageErrors: window.__SHIZUKU_DIAG__?.pageErrors ?? [],
     scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
+    // Not window.innerWidth: on a phone that grows together with the overflow it should reveal
+    innerWidth: document.documentElement.clientWidth,
     title: document.title,
     bodyBg: getComputedStyle(document.body).backgroundColor,
     brokenImages: Array.from(document.querySelectorAll('img'))
@@ -158,14 +159,14 @@ async function collectDiagnostics(page) {
   };
 }
 
-function recordCheck(checks, name, passed, details) {
+export function recordCheck(checks, name, passed, details) {
   checks.push({ name, passed, details });
   if (!passed) {
     throw new Error(`Verification check failed [${name}]: ${JSON.stringify(details)}`);
   }
 }
 
-function hasZeroErrors(diag) {
+export function hasZeroErrors(diag) {
   return (
     diag.consoleErrors.length === 0 &&
     diag.pageErrors.length === 0 &&

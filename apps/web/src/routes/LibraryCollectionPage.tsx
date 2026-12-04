@@ -11,6 +11,7 @@ import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { Drop } from '../components/Drop';
 import { LibraryGrid } from '../components/LibraryGrid';
+import { AddPicturesNotice } from '../components/LibraryNotice';
 import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
 import { DropOverlay, UploadTray } from '../components/UploadTray';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
@@ -53,7 +54,7 @@ export function LibraryCollectionPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [items, setItems] = useState<AdminMediaDTO[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [answeredSlug, setAnsweredSlug] = useState<string | null>(null);
   const [collectionsReloadTick, setCollectionsReloadTick] = useState(0);
   const [mediaReloadTick, setMediaReloadTick] = useState(0);
 
@@ -151,13 +152,13 @@ export function LibraryCollectionPage() {
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
     setMediaError(null);
     apiClient.library
       .media({ collection: slug, trash: 'exclude' }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
+          setAnsweredSlug(slug);
         }
       })
       .catch((err: unknown) => {
@@ -169,11 +170,6 @@ export function LibraryCollectionPage() {
           return;
         }
         setMediaError(formatApiErrorMessage(err, '合集图片加载失败，请稍后重试'));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
       });
 
     return () => controller.abort();
@@ -394,8 +390,8 @@ export function LibraryCollectionPage() {
             onActionError={setActionError}
             onToggleSelect={handleToggleSelect}
           />
-        ) : !loading ? (
-          <p className="sz-empty">把图拖进来，就收进这个合集</p>
+        ) : answeredSlug === slug && uploads.entries.length === 0 ? (
+          <AddPicturesNotice title="这个合集还没有图" onFiles={uploads.add} />
         ) : null}
       </LibraryShell>
 

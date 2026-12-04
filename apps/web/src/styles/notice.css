@@ -1,0 +1,197 @@
+/* ---- Nothing here yet: stands a little above the middle of whatever room is left ---- */
+.sz-page:has(> .sz-notice) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sz-library-main:has(> .sz-notice) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 64px);
+  padding-bottom: 0;
+}
+
+.sz-notice {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(24px, 0.42fr) auto minmax(24px, 0.58fr);
+  justify-items: center;
+  min-height: 0;
+  overflow-x: clip;
+}
+
+.sz-notice-body {
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.sz-notice h2 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+.sz-notice-body > h2 {
+  display: -webkit-box;
+  max-width: 20em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.sz-notice p {
+  margin-top: 6px;
+  color: var(--color-text-tertiary);
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.sz-notice kbd {
+  margin: 0 2px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--color-fill);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sz-notice .sz-btn {
+  min-width: 144px;
+  height: 44px;
+  margin-top: 28px;
+  padding: 0 24px;
+  font-size: 14px;
+}
+
+/* In the library: photo paper in hand, a white border around a surface that has not developed */
+.sz-blank-print {
+  position: relative;
+  width: clamp(116px, 15svh, 168px);
+  aspect-ratio: 4 / 5;
+  margin-bottom: 40px;
+}
+
+.sz-blank-print i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-print);
+  background: var(--color-fill);
+  color: var(--color-accent);
+}
+
+.sz-blank-print i:first-child {
+  transform: rotate(-8deg);
+}
+
+.sz-blank-print i:last-child {
+  border: 9px solid #ffffff;
+  background: var(--color-ice) padding-box;
+  box-shadow:
+    0 0 0 1px rgba(8, 48, 92, 0.05),
+    0 1px 2px rgba(8, 48, 92, 0.08),
+    0 18px 36px -18px rgba(8, 48, 92, 0.3);
+}
+
+/* On the public wall: white frames with a wide mat, hung on one centre line */
+.sz-bare-wall .sz-notice-body {
+  width: 100%;
+  padding: 0;
+}
+
+.sz-bare-wall h2 {
+  font-size: clamp(22px, 2.4svh, 32px);
+  line-height: 1.45;
+}
+
+.sz-bare-wall .sz-btn {
+  margin-top: 24px;
+}
+
+.sz-frames {
+  --h: clamp(200px, 40svh, 520px);
+  --frame: calc(var(--h) * 0.026);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: calc(var(--h) * 0.13);
+  align-items: center;
+  width: 100%;
+  margin-bottom: calc(var(--h) * 0.14 + 4px);
+}
+
+.sz-frames i {
+  padding: calc(var(--h) * 0.12);
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 48, 92, 0.12),
+    inset 0 0 0 var(--frame) #ffffff,
+    inset 0 0 0 calc(var(--frame) + 1px) rgba(8, 48, 92, 0.1),
+    inset 3px 4px 10px calc(var(--frame) - 1px) rgba(8, 48, 92, 0.1),
+    0 2px 3px rgba(8, 48, 92, 0.16),
+    0 24px 30px -14px rgba(8, 48, 92, 0.24),
+    0 60px 80px -40px rgba(8, 48, 92, 0.34);
+}
+
+/* The opening cut into the mat */
+.sz-frames i::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--color-mist);
+  box-shadow:
+    inset 0 2px 4px rgba(8, 48, 92, 0.2),
+    inset 0 0 0 1px rgba(8, 48, 92, 0.08);
+}
+
+.sz-frames i:nth-child(1) {
+  justify-self: end;
+  width: calc(var(--h) * 0.56);
+  height: calc(var(--h) * 0.72);
+}
+
+.sz-frames i:nth-child(2) {
+  width: calc(var(--h) * 1.26);
+  height: var(--h);
+}
+
+.sz-frames i:nth-child(3) {
+  justify-self: start;
+  width: calc(var(--h) * 0.8);
+  height: calc(var(--h) * 0.56);
+}
+
+/* With nothing to index, the index has no second half to leave room for */
+.sz-page[data-view="index"]:has(> .sz-notice) .sz-top {
+  width: 100%;
+}
+
+/* One blue button per screen: the one in the middle is the one to press */
+.sz-library:has(.sz-notice [data-tone="primary"]) .sz-upload-btn {
+  background: var(--color-fill);
+  color: var(--color-text);
+}
+
+@media (max-width: 767px) {
+  .sz-library-main:has(> .sz-notice) {
+    min-height: calc(100svh - 60px);
+  }
+
+  .sz-notice-desk {
+    display: none;
+  }
+
+  /* The neighbours run off the screen, like any wall seen from close up */
+  .sz-frames {
+    --h: min(58vw, 36svh);
+  }
+}

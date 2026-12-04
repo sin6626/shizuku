@@ -59,7 +59,8 @@ async function collectDiagnostics(page) {
     consoleErrors: window.__SHIZUKU_DIAG__?.consoleErrors ?? [],
     pageErrors: window.__SHIZUKU_DIAG__?.pageErrors ?? [],
     scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
+    // Not window.innerWidth: on a phone that grows together with the overflow it should reveal
+    innerWidth: document.documentElement.clientWidth,
   }));
 
   const cdpConsoleErrors = [];

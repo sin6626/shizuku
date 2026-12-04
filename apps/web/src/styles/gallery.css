@@ -148,14 +148,6 @@
   padding: 0 var(--gap-wall) var(--gap-wall);
 }
 
-.sz-empty {
-  padding: 16vh 20px;
-  color: var(--color-text-tertiary);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 32px;
-}
-
 /* ---- Collection opening ---- */
 .sz-opening {
   display: grid;

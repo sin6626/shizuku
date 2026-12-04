@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { Suspense, lazy, useCallback, useEffect, useRef } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useLoadUntilShown } from '../lib/lightbox-context';
@@ -18,7 +18,8 @@ export interface PublicGalleryContentProps {
   readonly items: readonly PublicMediaDTO[];
   /** Set on `/c/:slug`; the collection introduces itself unless a filter is active. */
   readonly collection?: PublicCollectionDTO | null;
-  readonly loading: boolean;
+  /** Shown when there are no pictures; null until the server has answered. */
+  readonly emptyNotice: ReactNode;
   readonly loadingMore: boolean;
   readonly hasMore: boolean;
   readonly loadError: string | null;
@@ -30,8 +31,6 @@ export interface PublicGalleryContentProps {
   readonly onRetryBanner?: () => void;
   readonly onTileActionError: (message: string) => void;
   readonly hasFilters: boolean;
-  readonly emptyMessage: string;
-  readonly emptySearchMessage: string;
   readonly ariaLabel: string;
   readonly testId: string;
 }
@@ -40,7 +39,7 @@ export function PublicGalleryContent({
   viewMode,
   items,
   collection = null,
-  loading,
+  emptyNotice,
   loadingMore,
   hasMore,
   loadError,
@@ -52,8 +51,6 @@ export function PublicGalleryContent({
   onRetryBanner,
   onTileActionError,
   hasFilters,
-  emptyMessage,
-  emptySearchMessage,
   ariaLabel,
   testId,
 }: PublicGalleryContentProps) {
@@ -111,11 +108,7 @@ export function PublicGalleryContent({
     return (
       <>
         {banner}
-        {!loading && (
-          <p data-testid="public-empty-state" className="sz-empty">
-            {hasFilters ? emptySearchMessage : emptyMessage}
-          </p>
-        )}
+        {emptyNotice}
       </>
     );
   }

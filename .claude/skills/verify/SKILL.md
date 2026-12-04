@@ -87,6 +87,7 @@ Mandatory driving rules (applicable once `scripts/` are landed in M2):
 
 Write all proof artifacts to `${EVIDENCE_DIR}` (`/tmp/shizuku-verify-${RUN_ID}/evidence/`), outside the repository so `git status` stays clean:
 - `report.json`: structured pass/fail log recording action + observed before/after state per check, console/network error counts, and viewport dimensions.
+- `empty-states/`: every state with nothing to show, on three screens. A blank page passes most assertions, so look at each one.
 - PNG screenshots: desktop wide (`1440×900`) and mobile (`390×844`) captures (default + hover states) of the Light-only blue-and-white public gallery (`68px` top bar, all three view modes), open FLIP lightbox, open `#FFFFFF` opaque menus/popups/bottom bars, and private library states.
 - **Human/coordinator eye check**: inspect every saved screenshot directly rather than trusting `PASS` exit codes alone.
 

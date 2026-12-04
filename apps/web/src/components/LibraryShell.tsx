@@ -19,6 +19,7 @@ import { Link } from 'react-router';
 
 import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
 import { Drop } from './Drop';
+import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
 import { LibraryFilterMenu, type LibraryFilterState } from './LibraryFilterMenu';
 
@@ -80,7 +81,6 @@ function LibraryToolbar({
 }) {
   const { search, visibility, filter, rowHeight, onRowHeightChange, onFilesChosen } = toolbar;
   const searchRef = useRef<HTMLInputElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -182,32 +182,17 @@ function LibraryToolbar({
       )}
 
       {onFilesChosen && (
-        <>
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            data-testid="library-upload-btn"
-            data-tone="primary"
-            className="sz-btn sz-upload-btn"
-            title="收图：也可以直接拖进来，或按 ⌘V 粘贴"
-          >
-            <Icon icon={Plus} />
-            <span>收图</span>
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            accept="image/jpeg,image/png,image/webp,image/gif,.heic,.heif"
-            data-testid="upload-file-input"
-            aria-label="选择要收的图片"
-            onChange={(event) => {
-              onFilesChosen(Array.from(event.target.files ?? []));
-              event.target.value = '';
-            }}
-          />
-        </>
+        <FilePickButton
+          onFiles={onFilesChosen}
+          inputTestId="upload-file-input"
+          data-testid="library-upload-btn"
+          data-tone="primary"
+          className="sz-btn sz-upload-btn"
+          title="收图：也可以直接拖进来，或按 ⌘V 粘贴"
+        >
+          <Icon icon={Plus} />
+          <span>收图</span>
+        </FilePickButton>
       )}
     </>
   );

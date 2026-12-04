@@ -195,21 +195,21 @@
     - 配置主站域名 `gallery.example.com` 指向生产 VPS 的 DNS A 记录。
   - **验证门禁**：双桶隔离、公开媒体域 TLS 访问与站点 DNS 解析校验通过。
 
-- [ ] **T19 · 完成 Docker 容器化、VPS 部署与 HTTPS 反代线上验收**
+- [x] **T19 · 完成 Docker 容器化、VPS 部署与 HTTPS 反代线上验收**
   - **交付内容**：
     - 落地生产多阶段 `Dockerfile`（`node:22-bookworm-slim` + Corepack `pnpm@12.6.0` + 生产依赖裁剪 + 非 root `node` 用户 + 内置 `/api/health` `HEALTHCHECK`）、`.dockerignore` 与 `docker-compose.prod.yml`（绑定 `127.0.0.1:4180:4180`、`mem_limit: 512m`、`./data:/app/data` 持久化卷）。
     - 落地基于 `better-sqlite3` 在线 `.backup()` API 的 WAL 安全备份脚本 `scripts/backup-sqlite.mjs`（默认保留 14 天自动轮转、`pnpm backup:db` 与单测），并在 VPS 配置定时任务按日备份，严禁使用 `cp` 拷贝运行中 SQLite。
     - 在目标 2GB VPS 上以独立单容器部署启动，前置 OpenResty / Nginx 开启 `https://gallery.example.com` HTTPS 反向代理至 `127.0.0.1:4180`（不触碰宿主机其他服务），完成线上 `/api/health`、登录鉴权、R2 预签名上传、公开图墙与动态 OG 卡片实测验收。
   - **验证门禁**：本地 `pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 全绿，且生产域名 `https://gallery.example.com` 端到端健康检查、上传、公私切换与 WAL 在线备份验证通过。
 
-- [ ] **T20 · 打通外部 AI Agent 只读 Token 找图闭环**
+- [x] **T20 · 打通外部 AI Agent 只读 Token 找图闭环**
   - **交付内容**：
     - 在生产私库 `/library/settings` 为外部 AI Agent 签发最小权限 `read` 作用域 Bearer API Token。
     - 联调外部 AI Agent 通过 `GET /api/v1/media`（含中英文关键词/OCR 检索、标签/合集筛选、分页与短时效缩略图签名）完成端到端自主找图闭环。
     - 验证 `read` Token 调用写接口被严格拦截返回 `403`，以及吊销后即刻返回 `401`。
   - **验证门禁**：外部 AI Agent 基于线上 `https://gallery.example.com` 实测找图命中预期图片，权限隔离与吊销行为全部符合契约。
 
-- [ ] **T21 · Android 同步 Web 新版「蓝白显色」高定视觉与 CI Roborazzi 过审 [UI/UX 门禁]**
+- [x] **T21 · Android 同步 Web 新版「蓝白显色」高定视觉与 CI Roborazzi 过审 [UI/UX 门禁]**
   - **交付内容**：
     - 对照 [DESIGN.md](./DESIGN.md) 第三部分「蓝白显色」体系，同步更新 `apps/android` Material 3 色彩令牌（`#FFFFFF` / `#F2F7FC` / `#0A53BE`）、图片加载显色过渡、2 列纯图瀑布流发丝线、Share Sheet 与底部单手悬浮胶囊视觉质感。
     - 更新并复跑 Robolectric + Roborazzi 截图测试，上传真实 PNG Artifact。
