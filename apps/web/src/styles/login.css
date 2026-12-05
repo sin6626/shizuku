@@ -1,122 +1,267 @@
+@font-face {
+  font-family: "Shizuku Drop";
+  src: url("../assets/drop.woff") format("woff");
+  unicode-range: U+2022, U+25CF;
+}
+
+/* Desktop: sign in on the left, one picture on the right. Phone: the picture fills the screen. */
 .sz-login {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(440px, 2fr) 3fr;
   min-height: 100svh;
+  padding: var(--gap-wall);
 }
 
-.sz-frieze {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  max-height: 70svh;
-  overflow: hidden;
+.sz-login[data-picture="false"] {
+  grid-template-columns: 1fr;
 }
 
-.sz-frieze > div {
-  position: relative;
-  flex: none;
+.sz-login-panel {
+  display: grid;
+  place-self: center;
+  gap: 12px;
+  width: 320px;
 }
 
-.sz-frieze .sz-print {
-  position: absolute;
+.sz-login-home {
+  justify-self: start;
+  margin-bottom: 12px;
+  border-radius: 11px;
 }
 
-.sz-develop {
-  opacity: 0;
-  transition: opacity 700ms cubic-bezier(0.3, 0.1, 0.2, 1);
+.sz-login-home img {
+  display: block;
 }
 
-[data-developed="true"] > .sz-develop {
-  opacity: 1;
+.sz-login h1 {
+  margin-bottom: 20px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
 }
 
-.sz-login form {
-  display: flex;
-  flex: 1;
+.sz-login-way {
+  display: grid;
+  grid-template-columns: 20px 1fr 20px;
   align-items: center;
-  gap: 20px;
-  padding: 24px 48px;
-}
-
-.sz-login form > div {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.sz-login input {
-  width: 100%;
-  background: none;
-  caret-color: var(--color-accent);
-  font-size: 40px;
-  font-weight: 500;
-  line-height: 56px;
-  letter-spacing: 0.06em;
-}
-
-.sz-login input::placeholder {
-  color: #7088a0;
-  letter-spacing: 0;
-}
-
-/* Only the form's own message: the session banner above it is an ordinary block */
-.sz-login form [role="alert"] {
-  position: absolute;
-  top: 100%;
-  color: var(--color-danger);
-}
-
-.sz-login form .sz-btn {
   height: 48px;
-  padding: 0 16px 0 20px;
-  border-radius: 10px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+  color: var(--color-text);
   font-size: 15px;
+  font-weight: 500;
+  text-align: center;
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    transform var(--motion-quick) var(--motion-curve);
 }
 
-.sz-login form > a {
-  margin-left: 8px;
+.sz-login-way:hover,
+.sz-login-way[aria-busy="true"] {
+  background: var(--color-ice);
+}
+
+.sz-login-way:active {
+  transform: scale(0.98);
+}
+
+.sz-login-way svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.sz-login-alt {
+  justify-self: start;
+  margin: 8px 0 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
   color: var(--color-text-secondary);
+  line-height: 40px;
+  transition: color var(--motion-quick) var(--motion-curve);
 }
 
-.sz-login form > a:hover {
+.sz-login-alt:hover {
   color: var(--color-accent);
 }
 
-@media (max-width: 767px) {
-  .sz-login form {
-    flex-wrap: wrap;
-    align-content: center;
-    gap: 12px 16px;
-    padding: 24px 20px;
+.sz-login [role="alert"] {
+  color: var(--color-danger);
+}
+
+.sz-login-panel > [role="alert"] {
+  margin: -8px 0 8px;
+}
+
+.sz-login-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sz-login-key input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+  background: var(--color-mist);
+  caret-color: var(--color-accent);
+  color: var(--color-accent);
+  font: 400 22px/24px "Shizuku Drop", var(--font-sans);
+  letter-spacing: 0.08em;
+  -webkit-text-security: disc;
+}
+
+.sz-login-key input::placeholder {
+  color: var(--color-text-tertiary);
+  font: 400 15px/24px var(--font-sans);
+  letter-spacing: 0;
+}
+
+.sz-login-key input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.sz-login-key button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: background-color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-login-key button:hover {
+  background: var(--color-accent-hover);
+}
+
+.sz-login-key button:disabled {
+  opacity: 0.6;
+}
+
+.sz-login-key [role="alert"] {
+  flex-basis: 100%;
+}
+
+/* The picture: blue and white until water lands on it */
+.sz-water {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-print);
+  background: var(--color-cyan);
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.sz-water > img,
+.sz-water > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.sz-water > .sz-mono {
+  filter: grayscale(1) contrast(1.12) brightness(1.14);
+  mix-blend-mode: screen;
+}
+
+.sz-stain {
+  opacity: 0;
+  transform: scale(0.08);
+  transition:
+    transform 1700ms cubic-bezier(0.12, 0.8, 0.3, 1),
+    opacity 240ms linear;
+  transition-delay: 220ms;
+}
+
+.sz-stain[data-flood="true"] {
+  transition-duration: 2000ms, 240ms;
+  transition-delay: 0ms;
+}
+
+.sz-stain[data-soaked="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.sz-water-fall {
+  position: absolute;
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  animation: sz-fall 260ms cubic-bezier(0.5, 0, 0.9, 0.6);
+}
+
+@keyframes sz-fall {
+  from {
+    opacity: 0;
+    transform: translateY(-140px);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sz-stain,
+  .sz-stain[data-flood="true"] {
+    transform: none;
+    transition: opacity 150ms linear;
   }
 
-  .sz-login form img {
-    align-self: flex-start;
-    width: 44px;
-    height: 44px;
-    margin-top: 6px;
+  .sz-water-fall {
+    display: none;
+  }
+}
+
+@media (max-width: 699px) {
+  .sz-login {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0;
   }
 
-  /* The button wraps onto the next line here, so the message has to take up room */
-  .sz-login form [role="alert"] {
-    position: static;
-    margin-top: 4px;
+  .sz-water {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    border-radius: 0;
   }
 
-  .sz-login form > div {
-    flex: 1 0 60%;
+  /* A white sheet over the picture, the same as other sheets on the phone */
+  .sz-login-panel {
+    position: relative;
+    z-index: 1;
+    place-self: stretch;
+    width: auto;
+    margin: 8px;
+    padding: 28px 24px 20px;
+    border-radius: var(--radius-dialog);
+    background: var(--color-bg);
+    box-shadow: var(--shadow-float);
   }
 
-  .sz-login input {
-    font-size: 30px;
+  .sz-login[data-picture="false"] {
+    justify-content: center;
   }
 
-  .sz-login form .sz-btn {
-    flex: 1 0 100%;
-  }
-
-  .sz-login form > a {
-    margin: 0 auto;
-    line-height: 40px;
+  .sz-login[data-picture="false"] .sz-login-panel {
+    box-shadow: none;
   }
 }
