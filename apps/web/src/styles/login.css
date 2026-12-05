@@ -22,11 +22,16 @@
   gap: 12px;
   width: 320px;
   opacity: 0;
-  transition: opacity 150ms linear;
+  visibility: hidden;
+  transition:
+    opacity 150ms linear,
+    visibility 0s linear 150ms;
 }
 
 .sz-login-panel[data-settled="true"] {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 150ms linear;
 }
 
 .sz-login-home {
@@ -187,18 +192,27 @@
   opacity: 1;
 }
 
-.sz-water-sharp,
-.sz-water-shadow {
-  transition: opacity 600ms linear;
+.sz-water-mono {
+  position: absolute;
+  inset: 0;
 }
 
-.sz-water-sharp,
-.sz-water[data-loaded="true"] .sz-water-shadow {
+.sz-water-sharp {
   opacity: 0;
+  transition: opacity 600ms linear;
 }
 
 .sz-water[data-loaded="true"] .sz-water-sharp {
   opacity: 1;
+}
+
+/* The shadow stays whole under the picture until the picture is whole, so nothing thins mid-way */
+.sz-water-shadow {
+  transition: opacity 0s linear 600ms;
+}
+
+.sz-water[data-loaded="true"] .sz-water-shadow {
+  opacity: 0;
 }
 
 .sz-water img,
@@ -274,9 +288,12 @@
 
   .sz-flood,
   .sz-water-ink,
-  .sz-water-sharp,
-  .sz-water-shadow {
+  .sz-water-sharp {
     transition: opacity 150ms linear;
+  }
+
+  .sz-water-shadow {
+    transition-delay: 150ms;
   }
 
   .sz-water-fall {

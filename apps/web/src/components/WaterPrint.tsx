@@ -28,6 +28,7 @@ export interface WaterPrintProps {
   readonly drips: number;
   /** The whole picture takes its colour, e.g. once signing in has started. */
   readonly flooded: boolean;
+  readonly onLoad: () => void;
   readonly onError: () => void;
 }
 
@@ -64,7 +65,7 @@ function Stain({ wet, size, href }: { wet: Wet; size: number; href: string }) {
 }
 
 /** A picture in blue and white. Wherever water falls, its colour comes through. */
-export function WaterPrint({ picture, drips, flooded, onError }: WaterPrintProps) {
+export function WaterPrint({ picture, drips, flooded, onLoad, onError }: WaterPrintProps) {
   const maskId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -135,23 +136,24 @@ export function WaterPrint({ picture, drips, flooded, onError }: WaterPrintProps
     >
       {picture && (
         <div className="sz-water-ink">
-          {picture.placeholder && (
-            // Two screened layers add up and wash the picture out, so the shadow leaves as it arrives
+          {/* Shadow and picture are stacked first and screened onto the blue once: two screened
+              layers would add up, and darken while one fades into the other */}
+          <div className="sz-mono sz-water-mono">
+            {picture.placeholder && (
+              <img src={picture.placeholder} alt="" className="sz-water-shadow" draggable={false} />
+            )}
             <img
-              src={picture.placeholder}
+              src={picture.src}
               alt=""
-              className="sz-mono sz-water-shadow"
+              className="sz-water-sharp"
               draggable={false}
+              onLoad={() => {
+                setLoaded(true);
+                onLoad();
+              }}
+              onError={onError}
             />
-          )}
-          <img
-            src={picture.src}
-            alt=""
-            className="sz-mono sz-water-sharp"
-            draggable={false}
-            onLoad={() => setLoaded(true)}
-            onError={onError}
-          />
+          </div>
         </div>
       )}
       {picture && loaded && box.w > 0 && (

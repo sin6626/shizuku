@@ -18,6 +18,8 @@ import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import '../styles/login.css';
 
 const DEVELOP_MS = 1100;
+/** The picture is decoration: past this the page signs in without it. */
+const PICTURE_WAIT_MS = 2000;
 const FIRST_DROPS = 2;
 
 const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: React.ReactNode }> = {
@@ -60,8 +62,14 @@ function usePicture(): readonly [PictureState, () => void] {
   const [picture, setPicture] = useState<PictureState>('loading');
   useEffect(() => {
     const controller = new AbortController();
+    let late = false;
+    const timer = window.setTimeout(() => {
+      late = true;
+      controller.abort();
+    }, PICTURE_WAIT_MS);
     apiClient.public.wall({ limit: 12 }, controller.signal).then(
       (res) => {
+        window.clearTimeout(timer);
         const still = res.items.find((item: PublicMediaDTO) => item.mediaType === 'image');
         const item = still ?? res.items[0];
         setPicture(
@@ -74,13 +82,20 @@ function usePicture(): readonly [PictureState, () => void] {
         );
       },
       (err: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('[shizuku] Login picture unavailable', err);
+        window.clearTimeout(timer);
+        if (late || !controller.signal.aborted) {
+          console.warn(
+            late ? '[shizuku] Login picture took too long' : '[shizuku] Login picture unavailable',
+            err,
+          );
           setPicture('none');
         }
       },
     );
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
   const lose = useCallback(() => {
     console.warn('[shizuku] Login picture failed to load');
@@ -94,6 +109,7 @@ export function LoginPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const reducedMotion = useReducedMotionFlag();
   const [picture, losePicture] = usePicture();
+  const [pictureShown, setPictureShown] = useState(false);
   const [providers, setProviders] = useState<readonly OAuthProvider[] | null>(null);
   const [usePassword, setUsePassword] = useState(false);
   // Only a field the owner asked for takes focus, so the browser's saved-password list never opens on its own
@@ -114,15 +130,16 @@ export function LoginPage() {
     }
   }, [searchParams, setSearchParams]);
 
+  // A retry keeps the last error on screen until there is a new answer, so nothing below it moves
   useEffect(() => {
     const controller = new AbortController();
-    setSessionCheckError(null);
     apiClient.auth
       .me(controller.signal)
       .then((res) => {
         if (controller.signal.aborted) {
           return;
         }
+        setSessionCheckError(null);
         if (res.authenticated) {
           void navigate('/library', { replace: true });
           return;
@@ -147,10 +164,10 @@ export function LoginPage() {
     const timer = window.setTimeout(
       () => void navigate('/library', { replace: true }),
       // Nothing to watch take its colour: go straight in
-      reducedMotion || picture === 'none' ? 0 : DEVELOP_MS,
+      reducedMotion || !pictureShown ? 0 : DEVELOP_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [leaving, navigate, reducedMotion, picture]);
+  }, [leaving, navigate, reducedMotion, pictureShown]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -288,6 +305,7 @@ export function LoginPage() {
           picture={picture === 'loading' ? null : picture}
           drips={FIRST_DROPS + password.length}
           flooded={leaving !== null}
+          onLoad={() => setPictureShown(true)}
           onError={losePicture}
         />
       )}
