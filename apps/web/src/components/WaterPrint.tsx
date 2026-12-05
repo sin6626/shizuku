@@ -136,7 +136,13 @@ export function WaterPrint({ picture, drips, flooded, onError }: WaterPrintProps
       {picture && (
         <div className="sz-water-ink">
           {picture.placeholder && (
-            <img src={picture.placeholder} alt="" className="sz-mono" draggable={false} />
+            // Two screened layers add up and wash the picture out, so the shadow leaves as it arrives
+            <img
+              src={picture.placeholder}
+              alt=""
+              className="sz-mono sz-water-shadow"
+              draggable={false}
+            />
           )}
           <img
             src={picture.src}

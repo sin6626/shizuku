@@ -187,9 +187,14 @@
   opacity: 1;
 }
 
-.sz-water-sharp {
-  opacity: 0;
+.sz-water-sharp,
+.sz-water-shadow {
   transition: opacity 600ms linear;
+}
+
+.sz-water-sharp,
+.sz-water[data-loaded="true"] .sz-water-shadow {
+  opacity: 0;
 }
 
 .sz-water[data-loaded="true"] .sz-water-sharp {
@@ -267,7 +272,10 @@
     transition: opacity 150ms linear;
   }
 
-  .sz-flood {
+  .sz-flood,
+  .sz-water-ink,
+  .sz-water-sharp,
+  .sz-water-shadow {
     transition: opacity 150ms linear;
   }
 

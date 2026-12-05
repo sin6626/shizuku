@@ -146,10 +146,11 @@ export function LoginPage() {
     }
     const timer = window.setTimeout(
       () => void navigate('/library', { replace: true }),
-      reducedMotion ? 0 : DEVELOP_MS,
+      // Nothing to watch take its colour: go straight in
+      reducedMotion || picture === 'none' ? 0 : DEVELOP_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [leaving, navigate, reducedMotion]);
+  }, [leaving, navigate, reducedMotion, picture]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -180,6 +181,9 @@ export function LoginPage() {
   }, []);
 
   const showPassword = usePassword || providers?.length === 0;
+  // Shown once the page knows both how to sign in and whether there is a picture, then never hidden
+  // again: a retry after a failed check keeps the password field (usePassword stays true).
+  const settled = (providers !== null || usePassword) && picture !== 'loading';
 
   return (
     <main data-testid="login-page" className="sz-login" data-picture={picture !== 'none'}>
@@ -187,7 +191,7 @@ export function LoginPage() {
       <section
         className="sz-login-panel"
         aria-labelledby="login-title"
-        data-settled={providers !== null || sessionCheckError !== null}
+        data-settled={settled}
       >
         <Link to="/" className="sz-login-home" aria-label="回到图墙" title="回到图墙">
           <img src="/icon-light.svg" alt="" width={48} height={48} />
