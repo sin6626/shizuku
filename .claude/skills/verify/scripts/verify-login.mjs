@@ -2,9 +2,9 @@ import path from 'node:path';
 
 /**
  * Signed out, as if the server offered GitHub and Google: the buttons lead to the server's
- * sign-in routes, a refused account is told so, and the password fallback is a field the
- * browser's password manager leaves alone. The verify stack has no real OAuth app, so
- * /api/v1/auth/me is answered in the page.
+ * sign-in routes, a refused account is told so, and the password fallback is a real password
+ * field that takes focus only when asked for, so the browser's saved-password list never opens
+ * on its own. The verify stack has no real OAuth app, so /api/v1/auth/me is answered in the page.
  */
 const FAKE_PROVIDERS = `(() => {
   const real = window.fetch.bind(window);
@@ -58,13 +58,7 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     await page.waitForTimeout(400);
     const field = await page.evaluate(() => {
       const input = document.querySelector('#admin-password');
-      const style = getComputedStyle(input);
-      return {
-        type: input.type,
-        autocomplete: input.autocomplete,
-        textSecurity: style.webkitTextSecurity ?? null,
-        focused: document.activeElement === input,
-      };
+      return { type: input.type, autocomplete: input.autocomplete, focused: document.activeElement === input };
     });
     const diag = await collectDiagnostics(page);
     screenshots.push(
@@ -72,9 +66,9 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     );
     recordCheck(
       checks,
-      'private-login-password-fallback-masked-without-password-manager',
-      // A text field masked in CSS keeps the saved-password popup away; without the mask it must stay a password field
-      ((field.type === 'text' && field.textSecurity === 'disc') || field.type === 'password') &&
+      'private-login-password-fallback-is-a-password-field',
+      // A text field would hand the key to the input method (pinyin candidates, mobile suggestions)
+      field.type === 'password' &&
         field.autocomplete === 'off' &&
         field.focused &&
         diag.scrollWidth <= diag.innerWidth &&
@@ -84,4 +78,14 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
   } finally {
     await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
+
+  // Password only (no provider configured): the field is there but waits to be clicked
+  await page.goto(`${webUrl}/login`);
+  await page.waitForSelector('#admin-password', { state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(400);
+  const idle = await page.evaluate(() => ({
+    focused: document.activeElement === document.querySelector('#admin-password'),
+    active: document.activeElement?.tagName ?? null,
+  }));
+  recordCheck(checks, 'private-login-password-only-does-not-grab-focus', !idle.focused, idle);
 }
