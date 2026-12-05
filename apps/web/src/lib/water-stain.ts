@@ -40,7 +40,7 @@ export function stainAlpha(u: number, v: number, seed: number): number {
   return smoothstep(0.74, 0.7, r) * 0.42 + smoothstep(0.64, 0.5, r) * 0.58;
 }
 
-const STAIN_SIZE = 320;
+const STAIN_SIZE = 192;
 let stains: readonly string[] | null = null;
 
 /** Four white stains on transparent, as data URLs for an SVG mask. Drawn once per page. */

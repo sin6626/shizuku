@@ -13,6 +13,8 @@ interface Wet {
   readonly flood: boolean;
 }
 
+const MAX_WETS = 40;
+
 export interface WaterPrintProps {
   readonly src: string;
   /** Drops that have fallen on their own; raising it lets one more fall. */
@@ -21,13 +23,23 @@ export interface WaterPrintProps {
   readonly flooded: boolean;
 }
 
-/** One stain. Mounts dry and soaks outwards on the next frame. */
-function Stain({ wet, size, href }: { wet: Wet; size: number; href: string }) {
+/** Water is still dry on its first frame and soaks in on the next, so the change can be animated. */
+function useSoaked(): boolean {
   const [soaked, setSoaked] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setSoaked(true));
     return () => cancelAnimationFrame(frame);
   }, []);
+  return soaked;
+}
+
+function Flood({ w, h }: { w: number; h: number }) {
+  return <rect width={w} height={h} fill="#fff" className="sz-flood" data-soaked={useSoaked()} />;
+}
+
+/** One stain, soaking outwards from where the drop fell. */
+function Stain({ wet, size, href }: { wet: Wet; size: number; href: string }) {
+  const soaked = useSoaked();
   const r = wet.r * size;
   return (
     <image
@@ -66,8 +78,9 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
     return () => observer.disconnect();
   }, []);
 
+  // ponytail: a fixed cap; past it the oldest stains dry out, which nobody can see under 40 others
   const add = (x: number, y: number, r: number, flood = false) =>
-    setWets((prev) => [...prev, { id: (nextId.current += 1), x, y, r, flood }]);
+    setWets((prev) => [...prev, { id: (nextId.current += 1), x, y, r, flood }].slice(-MAX_WETS));
 
   useEffect(() => {
     for (; fallen.current < drips; fallen.current += 1) {
@@ -108,6 +121,7 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
                 <Stain wet={wet} size={size} href={inks[wet.id % inks.length]!} />
               </g>
             ))}
+            {flooded && <Flood w={box.w} h={box.h} />}
           </mask>
           <image
             href={src}
@@ -118,18 +132,19 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
           />
         </svg>
       )}
-      {wets.map(
-        (wet) =>
-          !wet.flood && (
-            <span
-              key={wet.id}
-              className="sz-water-fall"
-              style={{ left: wet.x * box.w - 7, top: wet.y * box.h - 18 }}
-            >
-              <Drop size={14} />
-            </span>
-          ),
-      )}
+      {box.w > 0 &&
+        wets.map(
+          (wet) =>
+            !wet.flood && (
+              <span
+                key={wet.id}
+                className="sz-water-fall"
+                style={{ left: wet.x * box.w - 7, top: wet.y * box.h - 18 }}
+              >
+                <Drop size={14} />
+              </span>
+            ),
+        )}
     </div>
   );
 }

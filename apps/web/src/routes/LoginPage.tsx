@@ -17,7 +17,7 @@ import { useReducedMotionFlag } from '../lib/motion';
 import '../styles/login.css';
 
 const DEVELOP_MS = 900;
-const FIRST_DROPS = { phone: 1, wide: 2 } as const;
+const FIRST_DROPS = 2;
 
 const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: React.ReactNode }> = {
   github: {
@@ -25,7 +25,7 @@ const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: R
     mark: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
-          fill="#0a1f3a"
+          fill="currentColor"
           d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
         />
       </svg>
@@ -44,19 +44,12 @@ const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: R
   },
 };
 
-const OAUTH_ERRORS: Record<OAuthLoginError, string> = {
-  denied: '这个账号不能进入',
-  cancelled: '已取消登录',
-  failed: '登录没有完成，请再试一次',
+/** Cancelling was the owner's own choice, so it is said quietly; the others are errors. */
+const OAUTH_ERRORS: Record<OAuthLoginError, { readonly text: string; readonly quiet: boolean }> = {
+  denied: { text: '这个账号不能进入', quiet: false },
+  cancelled: { text: '已取消登录', quiet: true },
+  failed: { text: '登录没有完成，请再试一次', quiet: false },
 };
-
-/*
- * Chrome and Safari pop their saved-password list over any type="password" field and ignore
- * autocomplete="off". A text field masked by -webkit-text-security does not trigger it. Where the
- * mask is unsupported the field stays a real password field, so the key is never shown in clear.
- */
-const MASKED_TEXT =
-  typeof CSS !== 'undefined' && CSS.supports('-webkit-text-security', 'disc');
 
 /** The newest public picture that is a still image, or any public picture at all. */
 function usePicture(): string | null {
@@ -86,13 +79,14 @@ export function LoginPage() {
   const picture = usePicture();
   const [providers, setProviders] = useState<readonly OAuthProvider[] | null>(null);
   const [usePassword, setUsePassword] = useState(false);
+  // Only a field the owner asked for takes focus, so the browser's saved-password list never opens on its own
+  const [focusPassword, setFocusPassword] = useState(false);
   const [leaving, setLeaving] = useState<OAuthProvider | 'password' | null>(null);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
   const [sessionCheckTick, setSessionCheckTick] = useState(0);
-  const [phone] = useState(() => window.innerWidth < 700);
 
   // An OAuth round trip that did not end in the library comes back as /login?error=<reason>
   const oauthError = OAuthLoginErrorSchema.safeParse(searchParams.get('error'));
@@ -121,6 +115,8 @@ export function LoginPage() {
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
           setSessionCheckError(formatApiErrorMessage(err, '无法检查当前登录状态，请稍后重试'));
+          // Without an answer the providers are unknown; the password still works
+          setUsePassword(true);
         }
       });
     return () => controller.abort();
@@ -155,10 +151,18 @@ export function LoginPage() {
     }
   };
 
-  // Without an answer from the server the providers are unknown; the password still works
-  const showPassword =
-    sessionCheckError !== null ||
-    (providers !== null && (providers.length === 0 || usePassword));
+  // Back from a provider's page through the back button: the page is shown as it was left
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setLeaving(null);
+      }
+    };
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, []);
+
+  const showPassword = usePassword || providers?.length === 0;
 
   return (
     <main data-testid="login-page" className="sz-login" data-picture={picture !== null}>
@@ -175,7 +179,11 @@ export function LoginPage() {
             onRetry={() => setSessionCheckTick((prev) => prev + 1)}
           />
         )}
-        {oauthMessage && <p role="alert">{oauthMessage}</p>}
+        {oauthMessage && (
+          <p role={oauthMessage.quiet ? 'status' : 'alert'} data-quiet={oauthMessage.quiet}>
+            {oauthMessage.text}
+          </p>
+        )}
 
         {providers?.map((provider) => (
           <a
@@ -184,7 +192,12 @@ export function LoginPage() {
             className="sz-login-way"
             data-testid={`login-${provider}`}
             aria-busy={leaving === provider}
-            onClick={() => setLeaving(provider)}
+            onClick={(event) => {
+              // A new tab or window leaves this page where it is
+              if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                setLeaving(provider);
+              }
+            }}
           >
             {PROVIDERS[provider].mark}
             <span>
@@ -196,7 +209,14 @@ export function LoginPage() {
         ))}
 
         {providers !== null && providers.length > 0 && !usePassword && (
-          <button type="button" className="sz-login-alt" onClick={() => setUsePassword(true)}>
+          <button
+            type="button"
+            className="sz-login-alt"
+            onClick={() => {
+              setUsePassword(true);
+              setFocusPassword(true);
+            }}
+          >
             用口令登录
           </button>
         )}
@@ -205,15 +225,9 @@ export function LoginPage() {
           <form onSubmit={handleSubmit} className="sz-login-key">
             <input
               id="admin-password"
-              type={MASKED_TEXT ? 'text' : 'password'}
+              type="password"
               autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              data-1p-ignore
-              data-lpignore="true"
-              data-bwignore
-              autoFocus
+              autoFocus={focusPassword}
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
@@ -246,7 +260,7 @@ export function LoginPage() {
       {picture && (
         <WaterPrint
           src={picture}
-          drips={(phone ? FIRST_DROPS.phone : FIRST_DROPS.wide) + password.length}
+          drips={FIRST_DROPS + password.length}
           flooded={leaving !== null}
         />
       )}

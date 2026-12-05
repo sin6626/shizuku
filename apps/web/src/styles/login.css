@@ -26,7 +26,7 @@
 .sz-login-home {
   justify-self: start;
   margin-bottom: 12px;
-  border-radius: 11px;
+  border-radius: var(--radius-menu);
 }
 
 .sz-login-home img {
@@ -49,7 +49,7 @@
   border-radius: var(--radius-control);
   background: var(--color-fill);
   color: var(--color-text);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
   text-align: center;
   transition:
@@ -78,7 +78,7 @@
   padding: 0 8px;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
-  line-height: 40px;
+  line-height: 44px;
   transition: color var(--motion-quick) var(--motion-curve);
 }
 
@@ -90,7 +90,11 @@
   color: var(--color-danger);
 }
 
-.sz-login-panel > [role="alert"] {
+.sz-login [data-quiet="true"] {
+  color: var(--color-text-secondary);
+}
+
+.sz-login-panel > p {
   margin: -8px 0 8px;
 }
 
@@ -112,7 +116,6 @@
   color: var(--color-accent);
   font: 400 22px/24px "Shizuku Drop", var(--font-sans);
   letter-spacing: 0.08em;
-  -webkit-text-security: disc;
 }
 
 .sz-login-key input::placeholder {
@@ -190,14 +193,21 @@
   transition-delay: 0ms;
 }
 
-.sz-stain[data-soaked="true"] {
+.sz-stain[data-soaked="true"],
+.sz-flood[data-soaked="true"] {
   opacity: 1;
   transform: none;
 }
 
+/* The flood's ragged stain leaves the far corners pale; the whole picture follows it in */
+.sz-flood {
+  opacity: 0;
+  transition: opacity 1600ms linear 400ms;
+}
+
 .sz-water-fall {
   position: absolute;
-  color: #ffffff;
+  color: var(--color-bg);
   opacity: 0;
   pointer-events: none;
   animation: sz-fall 260ms cubic-bezier(0.5, 0, 0.9, 0.6);
@@ -224,8 +234,16 @@
     transition: opacity 150ms linear;
   }
 
+  .sz-flood {
+    transition: opacity 150ms linear;
+  }
+
   .sz-water-fall {
     display: none;
+  }
+
+  .sz-login-way:active {
+    transform: none;
   }
 }
 
