@@ -5,18 +5,19 @@ import {
   type PublicMediaDTO,
 } from '@shizuku/shared';
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
-import { WaterPrint } from '../components/WaterPrint';
+import { WaterPrint, type LoginPicture } from '../components/WaterPrint';
 import { apiClient, formatApiErrorMessage, formatLoginErrorMessage } from '../lib/api';
 import { useReducedMotionFlag } from '../lib/motion';
+import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 
 import '../styles/login.css';
 
-const DEVELOP_MS = 900;
+const DEVELOP_MS = 1100;
 const FIRST_DROPS = 2;
 
 const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: React.ReactNode }> = {
@@ -51,32 +52,48 @@ const OAUTH_ERRORS: Record<OAuthLoginError, { readonly text: string; readonly qu
   failed: { text: '登录没有完成，请再试一次', quiet: false },
 };
 
+/** Until the server answers, assume there is a picture so the page is laid out once. */
+type PictureState = 'loading' | LoginPicture | 'none';
+
 /** The newest public picture that is a still image, or any public picture at all. */
-function usePicture(): string | null {
-  const [picture, setPicture] = useState<string | null>(null);
+function usePicture(): readonly [PictureState, () => void] {
+  const [picture, setPicture] = useState<PictureState>('loading');
   useEffect(() => {
     const controller = new AbortController();
     apiClient.public.wall({ limit: 12 }, controller.signal).then(
       (res) => {
         const still = res.items.find((item: PublicMediaDTO) => item.mediaType === 'image');
-        setPicture(still?.displayUrl ?? res.items[0]?.thumbUrl ?? null);
+        const item = still ?? res.items[0];
+        setPicture(
+          item
+            ? {
+                src: still ? item.displayUrl : item.thumbUrl,
+                placeholder: decodeThumbHashDataUrl(item.thumbhash),
+              }
+            : 'none',
+        );
       },
       (err: unknown) => {
         if (!controller.signal.aborted) {
           console.warn('[shizuku] Login picture unavailable', err);
+          setPicture('none');
         }
       },
     );
     return () => controller.abort();
   }, []);
-  return picture;
+  const lose = useCallback(() => {
+    console.warn('[shizuku] Login picture failed to load');
+    setPicture('none');
+  }, []);
+  return [picture, lose];
 }
 
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const reducedMotion = useReducedMotionFlag();
-  const picture = usePicture();
+  const [picture, losePicture] = usePicture();
   const [providers, setProviders] = useState<readonly OAuthProvider[] | null>(null);
   const [usePassword, setUsePassword] = useState(false);
   // Only a field the owner asked for takes focus, so the browser's saved-password list never opens on its own
@@ -165,8 +182,13 @@ export function LoginPage() {
   const showPassword = usePassword || providers?.length === 0;
 
   return (
-    <main data-testid="login-page" className="sz-login" data-picture={picture !== null}>
-      <section className="sz-login-panel" aria-labelledby="login-title">
+    <main data-testid="login-page" className="sz-login" data-picture={picture !== 'none'}>
+      {/* Shown whole once the server has said how to sign in, so nothing slides in under the title */}
+      <section
+        className="sz-login-panel"
+        aria-labelledby="login-title"
+        data-settled={providers !== null || sessionCheckError !== null}
+      >
         <Link to="/" className="sz-login-home" aria-label="回到图墙" title="回到图墙">
           <img src="/icon-light.svg" alt="" width={48} height={48} />
         </Link>
@@ -226,7 +248,7 @@ export function LoginPage() {
             <input
               id="admin-password"
               type="password"
-              autoComplete="off"
+              autoComplete="current-password"
               autoFocus={focusPassword}
               value={password}
               onChange={(e) => {
@@ -257,11 +279,12 @@ export function LoginPage() {
         )}
       </section>
 
-      {picture && (
+      {picture !== 'none' && (
         <WaterPrint
-          src={picture}
+          picture={picture === 'loading' ? null : picture}
           drips={FIRST_DROPS + password.length}
           flooded={leaving !== null}
+          onError={losePicture}
         />
       )}
     </main>

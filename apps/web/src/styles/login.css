@@ -21,6 +21,12 @@
   place-self: center;
   gap: 12px;
   width: 320px;
+  opacity: 0;
+  transition: opacity 150ms linear;
+}
+
+.sz-login-panel[data-settled="true"] {
+  opacity: 1;
 }
 
 .sz-login-home {
@@ -78,6 +84,8 @@
   padding: 0 8px;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
   line-height: 44px;
   transition: color var(--motion-quick) var(--motion-curve);
 }
@@ -153,17 +161,42 @@
   flex-basis: 100%;
 }
 
-/* The picture: blue and white until water lands on it */
+/* The picture: an empty pale wall, then its blue-and-white shadow, then colour where water lands */
 .sz-water {
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-print);
-  background: var(--color-cyan);
+  background: var(--color-mist);
   isolation: isolate;
+}
+
+.sz-water[data-loaded="true"] {
   cursor: pointer;
 }
 
-.sz-water > img,
+.sz-water-ink {
+  position: absolute;
+  inset: 0;
+  background: var(--color-cyan);
+  isolation: isolate;
+  opacity: 0;
+  transition: opacity 300ms linear;
+}
+
+.sz-water[data-ready="true"] .sz-water-ink {
+  opacity: 1;
+}
+
+.sz-water-sharp {
+  opacity: 0;
+  transition: opacity 600ms linear;
+}
+
+.sz-water[data-loaded="true"] .sz-water-sharp {
+  opacity: 1;
+}
+
+.sz-water img,
 .sz-water > svg {
   position: absolute;
   inset: 0;
@@ -174,7 +207,7 @@
   user-select: none;
 }
 
-.sz-water > .sz-mono {
+.sz-water .sz-mono {
   filter: grayscale(1) contrast(1.12) brightness(1.14);
   mix-blend-mode: screen;
 }
@@ -202,7 +235,7 @@
 /* The flood's ragged stain leaves the far corners pale; the whole picture follows it in */
 .sz-flood {
   opacity: 0;
-  transition: opacity 1600ms linear 400ms;
+  transition: opacity 900ms linear 200ms;
 }
 
 .sz-water-fall {

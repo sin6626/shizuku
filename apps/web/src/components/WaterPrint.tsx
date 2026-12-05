@@ -15,12 +15,20 @@ interface Wet {
 
 const MAX_WETS = 40;
 
-export interface WaterPrintProps {
+export interface LoginPicture {
   readonly src: string;
+  /** The ThumbHash as an image: shown in blue and white while the picture itself loads. */
+  readonly placeholder: string | null;
+}
+
+export interface WaterPrintProps {
+  /** Null while the server has not said which picture yet; the wall stays empty and pale. */
+  readonly picture: LoginPicture | null;
   /** Drops that have fallen on their own; raising it lets one more fall. */
   readonly drips: number;
   /** The whole picture takes its colour, e.g. once signing in has started. */
   readonly flooded: boolean;
+  readonly onError: () => void;
 }
 
 /** Water is still dry on its first frame and soaks in on the next, so the change can be animated. */
@@ -56,11 +64,12 @@ function Stain({ wet, size, href }: { wet: Wet; size: number; href: string }) {
 }
 
 /** A picture in blue and white. Wherever water falls, its colour comes through. */
-export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
+export function WaterPrint({ picture, drips, flooded, onError }: WaterPrintProps) {
   const maskId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [wets, setWets] = useState<readonly Wet[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const fallen = useRef(0);
   const nextId = useRef(0);
 
@@ -82,28 +91,40 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
   const add = (x: number, y: number, r: number, flood = false) =>
     setWets((prev) => [...prev, { id: (nextId.current += 1), x, y, r, flood }].slice(-MAX_WETS));
 
+  // Water only falls on a picture that is there to take it
   useEffect(() => {
+    if (!loaded) {
+      return;
+    }
     for (; fallen.current < drips; fallen.current += 1) {
       const at = dropPoint(fallen.current);
       add(at.x, at.y, 0.22 + 0.1 * ((fallen.current * 0.37) % 1));
     }
-  }, [drips]);
+  }, [drips, loaded]);
 
   useEffect(() => {
     if (flooded) {
       add(0.5, 0.5, 1.6, true);
+    } else {
+      // Back from a provider's page: the picture is as it was before signing in started
+      setWets((prev) => (prev.some((wet) => wet.flood) ? prev.filter((wet) => !wet.flood) : prev));
     }
   }, [flooded]);
 
   const size = Math.sqrt(box.w * box.h);
-  const inks = box.w > 0 ? stainImages() : [];
+  const inks = box.w > 0 && loaded ? stainImages() : [];
 
   return (
     <div
       ref={ref}
       className="sz-water"
       aria-hidden="true"
+      data-ready={picture !== null && (picture.placeholder !== null || loaded)}
+      data-loaded={loaded}
       onClick={(event) => {
+        if (!loaded) {
+          return;
+        }
         const rect = event.currentTarget.getBoundingClientRect();
         add(
           (event.clientX - rect.left) / rect.width,
@@ -112,8 +133,22 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
         );
       }}
     >
-      <img src={src} alt="" className="sz-mono" draggable={false} />
-      {box.w > 0 && (
+      {picture && (
+        <div className="sz-water-ink">
+          {picture.placeholder && (
+            <img src={picture.placeholder} alt="" className="sz-mono" draggable={false} />
+          )}
+          <img
+            src={picture.src}
+            alt=""
+            className="sz-mono sz-water-sharp"
+            draggable={false}
+            onLoad={() => setLoaded(true)}
+            onError={onError}
+          />
+        </div>
+      )}
+      {picture && loaded && box.w > 0 && (
         <svg viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none">
           <mask id={maskId}>
             {wets.map((wet) => (
@@ -124,7 +159,7 @@ export function WaterPrint({ src, drips, flooded }: WaterPrintProps) {
             {flooded && <Flood w={box.w} h={box.h} />}
           </mask>
           <image
-            href={src}
+            href={picture.src}
             width={box.w}
             height={box.h}
             preserveAspectRatio="xMidYMid slice"
