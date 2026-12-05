@@ -74,6 +74,18 @@ export function stainImages(): readonly string[] {
   return stains;
 }
 
+/** Enough stains to soak any picture several times over; the mask stays cheap to redraw below it. */
+export const MAX_STAINS = 160;
+
+/**
+ * Water only adds up: a stain, once there, stays. Past the cap a drop still falls but leaves no new
+ * stain (the picture is soaked long before). Dropping the oldest instead turned soaked areas back to
+ * blue and white the longer someone played with the picture.
+ */
+export function soak<T>(stains: readonly T[], stain: T, cap = MAX_STAINS): readonly T[] {
+  return stains.length >= cap ? stains : [...stains, stain];
+}
+
 /** Where the n-th drop falls, as fractions of the picture: spread out, never at the very edge. */
 export function dropPoint(n: number): { readonly x: number; readonly y: number } {
   const frac = (value: number) => value - Math.floor(value);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { dropPoint, stainImages } from '../lib/water-stain';
+import { dropPoint, soak, stainImages } from '../lib/water-stain';
 import { Drop } from './Drop';
 
 interface Wet {
@@ -12,8 +12,6 @@ interface Wet {
   readonly r: number;
   readonly flood: boolean;
 }
-
-const MAX_WETS = 40;
 
 export interface WaterPrintProps {
   /** Null while the server has not said which picture yet; the wall stays empty and pale. */
@@ -82,9 +80,12 @@ export function WaterPrint({ src, drips, flooded, onLoad, onError }: WaterPrintP
     return () => observer.disconnect();
   }, []);
 
-  // ponytail: a fixed cap; past it the oldest stains dry out, which nobody can see under 40 others
   const add = (x: number, y: number, r: number, flood = false) =>
-    setWets((prev) => [...prev, { id: (nextId.current += 1), x, y, r, flood }].slice(-MAX_WETS));
+    setWets((prev) => {
+      const wet = { id: (nextId.current += 1), x, y, r, flood };
+      // Signing in colours the whole picture whatever the count
+      return flood ? [...prev, wet] : soak(prev, wet);
+    });
 
   // Water only falls on a picture that is there to take it
   useEffect(() => {

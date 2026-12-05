@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropPoint, stainAlpha } from '../lib/water-stain';
+import { dropPoint, soak, stainAlpha } from '../lib/water-stain';
 
 describe('login water stains', () => {
   it('soaks the middle of every stain and leaves its corners dry', () => {
@@ -19,5 +19,16 @@ describe('login water stains', () => {
       expect(y).toBeGreaterThanOrEqual(0.16);
       expect(y).toBeLessThanOrEqual(0.84);
     }
+  });
+
+  it('never dries a stain out: past the cap new drops just leave no mark', () => {
+    let stains: readonly number[] = [];
+    for (let n = 0; n < 50; n += 1) {
+      const next = soak(stains, n, 40);
+      expect(next.slice(0, stains.length)).toEqual(stains);
+      stains = next;
+    }
+    expect(stains).toHaveLength(40);
+    expect(stains[0]).toBe(0);
   });
 });
