@@ -7,18 +7,18 @@ import path from 'node:path';
  * focus only when asked for. The verify stack has no real OAuth app, so /api/v1/auth/me is
  * answered in the page; it and the wall are held back 200ms, as a far-away server would.
  */
-const SLOW_SERVER_WITH_PROVIDERS = `(() => {
+/** A far-away server that offers GitHub and Google; the wall can also come back empty. */
+const fakeServer = ({ meMs, wallMs, emptyWall }) => `(() => {
   const real = window.fetch.bind(window);
-  const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 200));
+  const after = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+  const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   window.fetch = (input, init) => {
     const pathname = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
     if (pathname === '/api/v1/auth/me') {
-      return later(new Response(JSON.stringify({ authenticated: false, providers: ['github', 'google'] }), {
-        status: 200, headers: { 'Content-Type': 'application/json' },
-      }));
+      return after(${meMs}, json({ authenticated: false, providers: ['github', 'google'] }));
     }
     if (pathname === '/api/v1/public/wall') {
-      return later().then(() => real(input, init));
+      return ${emptyWall} ? after(${wallMs}, json({ items: [], nextCursor: null })) : after(${wallMs}).then(() => real(input, init));
     }
     return real(input, init);
   };
@@ -39,6 +39,18 @@ const SLOW_SERVER_WITH_PROVIDERS = `(() => {
   requestAnimationFrame(tick);
 })();`;
 
+/** Largest movement of the title (and the picture, while there is one) after the panel appeared. */
+async function frameDrift(page) {
+  const frames = await page.evaluate(() => window.__loginFrames);
+  const last = frames.at(-1);
+  const gap = (a, b) => (a === null || b === null ? 0 : Math.abs(a - b));
+  const drift = frames.reduce(
+    (worst, f) => Math.max(worst, gap(f.x, last.x), gap(f.y, last.y), gap(f.px, last.px), gap(f.py, last.py)),
+    0,
+  );
+  return { frames: frames.length, drift, first: frames[0], last };
+}
+
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844, mobile: true },
   { name: 'desktop-1440', width: 1440, height: 900, mobile: false },
@@ -50,36 +62,42 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     helpers;
   const shot = async (name) => screenshots.push(await capturePng(page, path.join(evidenceDir, name)));
 
-  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: SLOW_SERVER_WITH_PROVIDERS,
-  });
-  try {
-    for (const viewport of VIEWPORTS) {
-      await setViewport(page, viewport);
+  for (const viewport of VIEWPORTS) {
+    await setViewport(page, viewport);
+
+    // Both answers 200ms away, a picture on the wall
+    const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+      source: fakeServer({ meMs: 200, wallMs: 200, emptyWall: false }),
+    });
+    try {
       await page.events();
       await page.goto(`${webUrl}/login?error=denied`);
       await page.waitForSelector('[data-testid="login-github"]', { state: 'visible', timeout: 10_000 });
       await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="login-page"]' });
       await page.waitForTimeout(800);
 
-      const frames = await page.evaluate(() => window.__loginFrames);
-      const last = frames.at(-1);
-      const drift = frames.reduce(
-        (worst, f) =>
-          Math.max(
-            worst,
-            Math.abs(f.x - last.x),
-            Math.abs(f.y - last.y),
-            f.px === null || last.px === null ? 0 : Math.abs(f.px - last.px),
-            f.py === null || last.py === null ? 0 : Math.abs(f.py - last.py),
-          ),
-        0,
-      );
+      const laidOut = await frameDrift(page);
       recordCheck(
         checks,
         `${viewport.name}-login-laid-out-once`,
-        frames.length > 0 && frames.every((f) => f.px !== null) && drift <= 1,
-        { frames: frames.length, drift, first: frames[0], last },
+        laidOut.frames > 0 && laidOut.first.px !== null && laidOut.drift <= 1,
+        laidOut,
+      );
+
+      // Two screened layers add up; once the picture is in, its blurred shadow must be gone
+      const layers = await page.evaluate(() => {
+        const shadow = document.querySelector('.sz-water-ink > img:not(.sz-water-sharp)');
+        return {
+          loaded: document.querySelector('.sz-water')?.dataset.loaded ?? null,
+          shadow: shadow ? getComputedStyle(shadow).opacity : null,
+          sharp: getComputedStyle(document.querySelector('.sz-water-sharp')).opacity,
+        };
+      });
+      recordCheck(
+        checks,
+        `${viewport.name}-login-shadow-leaves-once-the-picture-is-in`,
+        layers.loaded === 'true' && layers.shadow === '0' && layers.sharp === '1',
+        layers,
       );
 
       const ways = await page.evaluate(() => ({
@@ -130,9 +148,76 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
           hasZeroErrors(diag),
         { field, ...diag },
       );
+    } finally {
+      await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     }
+
+    // A new site: nothing public yet, and the empty wall answers after /me
+    const empty = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+      source: fakeServer({ meMs: 60, wallMs: 400, emptyWall: true }),
+    });
+    try {
+      await page.goto(`${webUrl}/login`);
+      await page.waitForSelector('.sz-login-panel[data-settled="true"]', { timeout: 10_000 });
+      await page.waitForTimeout(600);
+      const bare = await frameDrift(page);
+      const picture = await page.evaluate(
+        () => document.querySelector('[data-testid="login-page"]').dataset.picture,
+      );
+      recordCheck(
+        checks,
+        `${viewport.name}-login-empty-wall-laid-out-once`,
+        picture === 'false' && bare.frames > 0 && bare.drift <= 1,
+        { picture, ...bare },
+      );
+    } finally {
+      await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: empty.identifier });
+    }
+  }
+
+  // The login check fails slowly; retrying must not take the password field away while it waits
+  const failing = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const real = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const pathname = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+        return pathname === '/api/v1/auth/me'
+          ? new Promise((_, reject) => setTimeout(() => reject(new TypeError('Failed to fetch')), 600))
+          : real(input, init);
+      };
+    })();`,
+  });
+  try {
+    await page.goto(`${webUrl}/login`);
+    await page.waitForSelector('[data-testid="retry-button"]', { state: 'visible', timeout: 10_000 });
+    await page.waitForSelector('.sz-login-panel[data-settled="true"]', { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      window.__panelLowest = 1;
+      const started = performance.now();
+      const tick = () => {
+        const panel = document.querySelector('.sz-login-panel');
+        window.__panelLowest = Math.min(window.__panelLowest, Number(getComputedStyle(panel).opacity));
+        if (performance.now() - started < 1000) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.click('[data-testid="retry-button"]', { label: 'retry the login check' });
+    await page.waitForTimeout(1100);
+    const retry = await page.evaluate(() => ({
+      lowest: window.__panelLowest,
+      password: document.querySelector('#admin-password') !== null,
+    }));
+    recordCheck(
+      checks,
+      'private-login-retry-keeps-the-panel',
+      retry.lowest >= 0.99 && retry.password,
+      retry,
+    );
   } finally {
-    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: failing.identifier });
+    // The failed checks were intended; later checks start with a clean record
+    await page.events();
   }
 
   // Password only (no provider configured): the field is there but waits to be clicked
