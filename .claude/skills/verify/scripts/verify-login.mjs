@@ -1,4 +1,3 @@
-import http from 'node:http';
 import path from 'node:path';
 
 /**
@@ -7,7 +6,7 @@ import path from 'node:path';
  * (five review rounds each found one more way they did). Around that: the buttons lead to the
  * server's sign-in routes, a refused account is told so, the password fallback is a real password
  * field that takes focus only when asked for, and the picture is one layer that fades in whole.
- * The verify stack has no OAuth app, so /api/v1/auth/me and the wall are answered in the page.
+ * The verify stack has no OAuth app, so /api/v1/auth/me is answered in the page.
  */
 
 /**
@@ -15,25 +14,13 @@ import path from 'node:path';
  * @param {number} o.meMs when /me answers
  * @param {'ok' | 'fail' | 'hang'} [o.me]
  * @param {string[]} [o.providers]
- * @param {number} o.wallMs when the wall answers
- * @param {boolean} [o.emptyWall]
- * @param {string} [o.pictureUrl] serve the picture from here instead of the wall's own address
+ * @param {boolean} [o.breakPicture] the login picture fails to load (its address is swapped for a broken one)
  * @param {number} [o.watchMs] how long to record frames
  */
-const fakeServer = ({
-  meMs,
-  me = 'ok',
-  providers = ['github', 'google'],
-  wallMs,
-  emptyWall = false,
-  pictureUrl = null,
-  watchMs = 3000,
-}) => `(() => {
+const fakeServer = ({ meMs, me = 'ok', providers = ['github', 'google'], breakPicture = false, watchMs = 3000 }) => `(() => {
   const real = window.fetch.bind(window);
   const after = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  // A fresh address each visit, so the picture really loads (and fades in) instead of coming from cache
-  const fresh = (url) => ${JSON.stringify(pictureUrl)} ?? url + (url.includes('?') ? '&' : '?') + 'visit=' + Math.random().toString(36).slice(2);
   window.fetch = (input, init) => {
     const pathname = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
     if (pathname === '/api/v1/auth/me') {
@@ -42,15 +29,22 @@ const fakeServer = ({
       if (${JSON.stringify(me)} === 'fail') return after(${meMs}).then(() => Promise.reject(new TypeError('Failed to fetch')));
       return after(${meMs}, json({ authenticated: false, providers: ${JSON.stringify(providers)} }));
     }
-    if (pathname === '/api/v1/public/wall') {
-      if (${emptyWall}) return after(${wallMs}, json({ items: [], nextCursor: null }));
-      return after(${wallMs})
-        .then(() => real(input, init))
-        .then((res) => res.json())
-        .then((body) => json({ ...body, items: body.items.map((item) => ({ ...item, thumbUrl: fresh(item.thumbUrl), displayUrl: fresh(item.displayUrl) })) }));
-    }
     return real(input, init);
   };
+  // Blocking the request would also block importing the picture (a module request in dev), so the
+  // picture's own load is broken instead, and the page's real error handling takes it from there
+  if (${breakPicture}) {
+    const setAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      const broken = this.tagName === 'IMG' && name === 'src' && String(value).includes('login-shin');
+      return setAttribute.call(this, name, broken ? '/missing-login-picture.webp' : value);
+    };
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      ...src,
+      set(value) { src.set.call(this, String(value).includes('login-shin') ? '/missing-login-picture.webp' : value); },
+    });
+  }
   window.__loginFrames = [];
   window.__inkFrames = [];
   const started = performance.now();
@@ -92,19 +86,6 @@ async function steadiness(page) {
   return { frames: frames.length, moved, field: lastOf('fy') !== null, picturePlace: lastOf('px') !== null };
 }
 
-/** A picture address that answers 404, but only after 1.5s, when the panel is long since visible. */
-function startLateMissingPicture() {
-  return new Promise((resolve) => {
-    const server = http.createServer((_req, res) => {
-      setTimeout(() => {
-        res.writeHead(404, { 'Access-Control-Allow-Origin': '*' });
-        res.end();
-      }, 1500);
-    });
-    server.listen(0, '127.0.0.1', () => resolve(server));
-  });
-}
-
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844, mobile: true },
   { name: 'desktop-1440', width: 1440, height: 900, mobile: false },
@@ -115,16 +96,13 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
   const { capturePng, collectDiagnostics, hasZeroErrors, recordCheck, setViewport, waitForPageSettled } =
     helpers;
   const shot = async (name) => screenshots.push(await capturePng(page, path.join(evidenceDir, name)));
-  const lateMissing = await startLateMissingPicture();
-  const lateMissingUrl = `http://127.0.0.1:${lateMissing.address().port}/missing.webp`;
-
   /** Load /login with the server faked as given, run `act`, and return how far things moved. */
-  const visit = async (fake, { url = '/login', act = async () => {} } = {}) => {
+  const visit = async (fake, { act = async () => {} } = {}) => {
     const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
       source: fakeServer(fake),
     });
     try {
-      await page.goto(`${webUrl}${url}`);
+      await page.goto(`${webUrl}/login`);
       await page.waitForSelector('.sz-login-panel[data-settled="true"]', { timeout: 10_000 });
       await act();
       return await steadiness(page);
@@ -135,15 +113,14 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
 
   // Each row is one way the network or the owner can treat the page
   const SCENARIOS = [
-    { name: 'empty-wall-after-me', fake: { meMs: 60, wallMs: 400, emptyWall: true } },
-    // The 404 lands about 1.6s in, well after the panel; frames are kept until 3s
-    { name: 'picture-fails-after-panel', fake: { meMs: 60, wallMs: 60, pictureUrl: lateMissingUrl }, waitMs: 2600 },
-    { name: 'me-fails', fake: { meMs: 600, me: 'fail', wallMs: 60 } },
+    // The picture cannot be had: its place stays a pale wall and nothing moves
+    { name: 'picture-unavailable', fake: { meMs: 60, breakPicture: true }, bareWall: true },
+    { name: 'me-fails', fake: { meMs: 600, me: 'fail' } },
     // The page gives up on /me after 5s and offers the password
-    { name: 'me-never-answers', fake: { meMs: 0, me: 'hang', wallMs: 60, watchMs: 7000 } },
+    { name: 'me-never-answers', fake: { meMs: 0, me: 'hang', watchMs: 7000 } },
     {
       name: 'wrong-password-then-typing',
-      fake: { meMs: 60, providers: [], wallMs: 60, watchMs: 6000 },
+      fake: { meMs: 60, providers: [], watchMs: 6000 },
       act: async () => {
         await page.fill('#admin-password', 'wrong-password-for-steadiness');
         await page.click('[data-testid="login-submit-btn"]', { label: 'submit a wrong password' });
@@ -153,126 +130,127 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     },
   ];
 
-  try {
-    for (const viewport of VIEWPORTS) {
-      await setViewport(page, viewport);
-      await page.events();
+  for (const viewport of VIEWPORTS) {
+    await setViewport(page, viewport);
+    await page.events();
 
-      // Both answers 200ms away, a picture on the wall, an account that was refused
-      const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
-        source: fakeServer({ meMs: 200, wallMs: 200 }),
+    // Both answers 200ms away, a picture on the wall, an account that was refused
+    const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+      source: fakeServer({ meMs: 200 }),
+    });
+    try {
+      await page.goto(`${webUrl}/login?error=denied`);
+      await page.waitForSelector('[data-testid="login-github"]', { state: 'visible', timeout: 10_000 });
+      await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="login-page"]' });
+      await page.waitForTimeout(800);
+
+      const loading = await steadiness(page);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-steady-while-loading`,
+        loading.frames > 0 && loading.picturePlace && loading.moved <= 1,
+        loading,
+      );
+
+      // One image screened onto the blue once, faded in without going back: a stand-in layer under
+      // it added up with it, then darkened and fringed the hand-over (review rounds 3 to 5)
+      const fade = await page.evaluate(() => window.__inkFrames);
+      const backwards = fade.some((f, i) => i > 0 && f.opacity < fade[i - 1].opacity - 0.001);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-picture-is-one-layer`,
+        fade.length > 0 &&
+          fade.every((f) => f.images === 1 && f.screened === 1) &&
+          !backwards &&
+          fade.at(-1).opacity === 1,
+        {
+          frames: fade.length,
+          fading: fade.filter((f) => f.opacity > 0.01 && f.opacity < 0.99).length,
+          images: [...new Set(fade.map((f) => f.images))],
+          screened: [...new Set(fade.map((f) => f.screened))],
+          backwards,
+        },
+      );
+
+      const ways = await page.evaluate(() => ({
+        github: document.querySelector('[data-testid="login-github"]')?.getAttribute('href'),
+        google: document.querySelector('[data-testid="login-google"]')?.getAttribute('href'),
+        alert: document.querySelector('.sz-login-panel > [role="alert"]')?.textContent ?? '',
+        query: location.search,
+        passwordShown: document.querySelector('#admin-password') !== null,
+        altHeight: document.querySelector('.sz-login-alt')?.getBoundingClientRect().height ?? 0,
+      }));
+      await shot(`${viewport.name}-login-ways.png`);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-oauth-buttons-and-refusal`,
+        ways.github === '/api/v1/auth/oauth/github' &&
+          ways.google === '/api/v1/auth/oauth/google' &&
+          ways.alert.includes('这个账号不能进入') &&
+          ways.query === '' &&
+          !ways.passwordShown &&
+          ways.altHeight >= 44,
+        ways,
+      );
+
+      await page.hover('[data-testid="login-github"]', { label: 'hover GitHub sign-in' });
+      await page.waitForTimeout(300);
+      await shot(`${viewport.name}-login-hover-github.png`);
+      await page.hover('text=用口令登录', { label: 'hover password link' });
+      await page.waitForTimeout(300);
+      await shot(`${viewport.name}-login-hover-password-link.png`);
+
+      await page.click('text=用口令登录', { label: 'open the password fallback' });
+      await page.waitForSelector('#admin-password', { state: 'visible', timeout: 5_000 });
+      await page.fill('#admin-password', 'abcdef');
+      await page.waitForTimeout(400);
+      const field = await page.evaluate(() => {
+        const input = document.querySelector('#admin-password');
+        return { type: input.type, focused: document.activeElement === input };
       });
-      try {
-        await page.goto(`${webUrl}/login?error=denied`);
-        await page.waitForSelector('[data-testid="login-github"]', { state: 'visible', timeout: 10_000 });
-        await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="login-page"]' });
-        await page.waitForTimeout(800);
-
-        const loading = await steadiness(page);
-        recordCheck(
-          checks,
-          `${viewport.name}-login-steady-while-loading`,
-          loading.frames > 0 && loading.picturePlace && loading.moved <= 1,
-          loading,
-        );
-
-        // One image screened onto the blue once, faded in without going back: a stand-in layer under
-        // it added up with it, then darkened and fringed the hand-over (review rounds 3 to 5)
-        const fade = await page.evaluate(() => window.__inkFrames);
-        const backwards = fade.some((f, i) => i > 0 && f.opacity < fade[i - 1].opacity - 0.001);
-        recordCheck(
-          checks,
-          `${viewport.name}-login-picture-is-one-layer`,
-          fade.length > 0 &&
-            fade.every((f) => f.images === 1 && f.screened === 1) &&
-            !backwards &&
-            fade.at(-1).opacity === 1,
-          {
-            frames: fade.length,
-            fading: fade.filter((f) => f.opacity > 0.01 && f.opacity < 0.99).length,
-            images: [...new Set(fade.map((f) => f.images))],
-            screened: [...new Set(fade.map((f) => f.screened))],
-            backwards,
-          },
-        );
-
-        const ways = await page.evaluate(() => ({
-          github: document.querySelector('[data-testid="login-github"]')?.getAttribute('href'),
-          google: document.querySelector('[data-testid="login-google"]')?.getAttribute('href'),
-          alert: document.querySelector('.sz-login-panel > [role="alert"]')?.textContent ?? '',
-          query: location.search,
-          passwordShown: document.querySelector('#admin-password') !== null,
-          altHeight: document.querySelector('.sz-login-alt')?.getBoundingClientRect().height ?? 0,
-        }));
-        await shot(`${viewport.name}-login-ways.png`);
-        recordCheck(
-          checks,
-          `${viewport.name}-login-oauth-buttons-and-refusal`,
-          ways.github === '/api/v1/auth/oauth/github' &&
-            ways.google === '/api/v1/auth/oauth/google' &&
-            ways.alert.includes('这个账号不能进入') &&
-            ways.query === '' &&
-            !ways.passwordShown &&
-            ways.altHeight >= 44,
-          ways,
-        );
-
-        await page.hover('[data-testid="login-github"]', { label: 'hover GitHub sign-in' });
-        await page.waitForTimeout(300);
-        await shot(`${viewport.name}-login-hover-github.png`);
-        await page.hover('text=用口令登录', { label: 'hover password link' });
-        await page.waitForTimeout(300);
-        await shot(`${viewport.name}-login-hover-password-link.png`);
-
-        await page.click('text=用口令登录', { label: 'open the password fallback' });
-        await page.waitForSelector('#admin-password', { state: 'visible', timeout: 5_000 });
-        await page.fill('#admin-password', 'abcdef');
-        await page.waitForTimeout(400);
-        const field = await page.evaluate(() => {
-          const input = document.querySelector('#admin-password');
-          return { type: input.type, focused: document.activeElement === input };
-        });
-        const diag = await collectDiagnostics(page);
-        await shot(`${viewport.name}-login-password-fallback.png`);
-        recordCheck(
-          checks,
-          `${viewport.name}-login-password-fallback-is-a-password-field`,
-          // A text field would hand the key to the input method (pinyin candidates, phone suggestions)
-          field.type === 'password' &&
-            field.focused &&
-            diag.scrollWidth <= diag.innerWidth &&
-            hasZeroErrors(diag),
-          { field, ...diag },
-        );
-      } finally {
-        await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-      }
-
-      for (const scenario of SCENARIOS) {
-        const result = await visit(scenario.fake, {
-          act: async () => {
-            await scenario.act?.();
-            await page.waitForTimeout(scenario.waitMs ?? 1500);
-          },
-        });
-        await shot(`${viewport.name}-login-${scenario.name}.png`);
-        recordCheck(
-          checks,
-          `${viewport.name}-login-steady-${scenario.name}`,
-          result.frames > 0 && result.picturePlace && result.moved <= 1,
-          result,
-        );
-      }
-      // Requests the scenarios failed on purpose are not errors of the page
-      await page.events();
+      const diag = await collectDiagnostics(page);
+      await shot(`${viewport.name}-login-password-fallback.png`);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-password-fallback-is-a-password-field`,
+        // A text field would hand the key to the input method (pinyin candidates, phone suggestions)
+        field.type === 'password' &&
+          field.focused &&
+          diag.scrollWidth <= diag.innerWidth &&
+          hasZeroErrors(diag),
+        { field, ...diag },
+      );
+    } finally {
+      await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     }
-  } finally {
-    lateMissing.close();
+
+    for (const scenario of SCENARIOS) {
+      const result = await visit(scenario.fake, {
+        act: async () => {
+          await scenario.act?.();
+          await page.waitForTimeout(scenario.waitMs ?? 1500);
+        },
+      });
+      await shot(`${viewport.name}-login-${scenario.name}.png`);
+      // Where the picture could not be had, its place is an empty pale wall, not a broken image
+      const pictures = await page.evaluate(() => document.querySelectorAll('.sz-water img').length);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-steady-${scenario.name}`,
+        result.frames > 0 &&
+          result.picturePlace &&
+          result.moved <= 1 &&
+          (!scenario.bareWall || pictures === 0),
+        { ...result, pictures },
+      );
+    }
+    // Requests the scenarios failed on purpose are not errors of the page
+    await page.events();
   }
 
   // The login check fails slowly; retrying must say so and keep the panel and the field where they are
   const failing = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
-    source: fakeServer({ meMs: 600, me: 'fail', wallMs: 60 }),
+    source: fakeServer({ meMs: 600, me: 'fail' }),
   });
   try {
     await page.goto(`${webUrl}/login`);
