@@ -123,6 +123,14 @@ function safeCode(raw: string | undefined): string {
   return raw !== undefined && /^[a-z_]{1,64}$/.test(raw) ? raw : 'unrecognised';
 }
 
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 function sameString(a: string, b: string): boolean {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
@@ -231,7 +239,7 @@ export function createOAuthRoutes(config: OAuthRoutesConfig): Hono {
       if (storedState === false) {
         throw new OAuthFailure('state cookie signature invalid');
       }
-      const stored = StateCookieSchema.safeParse(JSON.parse(storedState));
+      const stored = StateCookieSchema.safeParse(parseJson(storedState));
       if (!stored.success) {
         throw new OAuthFailure('state cookie unreadable');
       }
@@ -277,6 +285,8 @@ export function createOAuthRoutes(config: OAuthRoutesConfig): Hono {
 
       const emails = await provider.spec.verifiedEmails(token.access_token, fetchImpl);
       if (!emails.some((email) => config.oauth.adminEmails.includes(email.toLowerCase()))) {
+        // The address itself stays out of the log; the reason is enough to know where to look
+        logger.error(`[shizuku] ${provider.id} sign-in refused: no verified email on ADMIN_EMAILS`);
         return backToLogin(c, 'denied');
       }
     } catch (err) {

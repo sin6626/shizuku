@@ -284,6 +284,9 @@ describe('OAuth sign-in with GitHub and Google', () => {
     expect(res.headers.get('location')).toBe('/login?error=denied');
     expect(cookiePair(res, 'shizuku_session')).toBeUndefined();
     expect(setCookieLine(res, 'shizuku_oauth')).toContain('Max-Age=0');
+    // The owner can tell why from the log, and nobody's address ends up in it
+    expect(logged.some((line) => line.includes('refused'))).toBe(true);
+    expect(logged.join('\n')).not.toMatch(/@/);
   });
 
   it('sends a person who declined on the provider page back as cancelled', async () => {
