@@ -18,7 +18,13 @@ const fakeServer = ({ meMs, wallMs, emptyWall }) => `(() => {
       return after(${meMs}, json({ authenticated: false, providers: ['github', 'google'] }));
     }
     if (pathname === '/api/v1/public/wall') {
-      return ${emptyWall} ? after(${wallMs}, json({ items: [], nextCursor: null })) : after(${wallMs}).then(() => real(input, init));
+      if (${emptyWall}) return after(${wallMs}, json({ items: [], nextCursor: null }));
+      // A fresh address each visit, so the picture really loads (and fades in) instead of coming from cache
+      const fresh = (url) => url + (url.includes('?') ? '&' : '?') + 'visit=' + Math.random().toString(36).slice(2);
+      return after(${wallMs})
+        .then(() => real(input, init))
+        .then((res) => res.json())
+        .then((body) => json({ ...body, items: body.items.map((item) => ({ ...item, thumbUrl: fresh(item.thumbUrl), displayUrl: fresh(item.displayUrl) })) }));
     }
     return real(input, init);
   };
@@ -34,8 +40,22 @@ const fakeServer = ({ meMs, wallMs, emptyWall }) => `(() => {
       const p = picture?.getBoundingClientRect();
       window.__loginFrames.push({ x: t.x, y: t.y, px: p?.x ?? null, py: p?.y ?? null });
     }
+    // The picture's layers: how many are screened onto the blue, and how opaque each one is
+    const ink = document.querySelector('.sz-water-ink');
+    if (ink) {
+      const shadow = ink.querySelector('img:not(.sz-water-sharp)');
+      const sharp = ink.querySelector('.sz-water-sharp');
+      window.__inkFrames.push({
+        screened: [ink, ...ink.querySelectorAll('*')].filter(
+          (el) => getComputedStyle(el).mixBlendMode === 'screen',
+        ).length,
+        shadow: shadow ? Number(getComputedStyle(shadow).opacity) : null,
+        sharp: sharp ? Number(getComputedStyle(sharp).opacity) : null,
+      });
+    }
     if (performance.now() - started < 3000) requestAnimationFrame(tick);
   };
+  window.__inkFrames = [];
   requestAnimationFrame(tick);
 })();`;
 
@@ -84,9 +104,27 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
         laidOut,
       );
 
-      // Two screened layers add up; once the picture is in, its blurred shadow must be gone
+      // Shadow and picture are screened onto the blue as one layer, and the shadow stays whole until
+      // the picture is: two screened layers wash it out, and thin out mid-fade (a dark flash)
+      const fade = await page.evaluate(() => window.__inkFrames);
+      const fading = fade.filter((f) => f.sharp !== null && f.sharp > 0.01 && f.sharp < 0.99);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-picture-arrives-without-dimming`,
+        // Screening once holds on every frame; a cached picture has no fade to inspect, a fresh one does
+        fade.length > 0 &&
+          fade.every((f) => f.screened === 1) &&
+          fading.every((f) => f.shadow === null || f.shadow >= 0.99),
+        {
+          frames: fade.length,
+          fading: fading.length,
+          screened: [...new Set(fade.map((f) => f.screened))],
+          sample: fading[Math.floor(fading.length / 2)] ?? null,
+        },
+      );
+
       const layers = await page.evaluate(() => {
-        const shadow = document.querySelector('.sz-water-ink > img:not(.sz-water-sharp)');
+        const shadow = document.querySelector('.sz-water-ink img:not(.sz-water-sharp)');
         return {
           loaded: document.querySelector('.sz-water')?.dataset.loaded ?? null,
           shadow: shadow ? getComputedStyle(shadow).opacity : null,
@@ -194,10 +232,13 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     await page.waitForTimeout(300);
     await page.evaluate(() => {
       window.__panelLowest = 1;
+      window.__fieldTops = [];
       const started = performance.now();
       const tick = () => {
         const panel = document.querySelector('.sz-login-panel');
         window.__panelLowest = Math.min(window.__panelLowest, Number(getComputedStyle(panel).opacity));
+        const field = document.querySelector('#admin-password');
+        if (field) window.__fieldTops.push(field.getBoundingClientRect().top);
         if (performance.now() - started < 1000) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -207,11 +248,12 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     const retry = await page.evaluate(() => ({
       lowest: window.__panelLowest,
       password: document.querySelector('#admin-password') !== null,
+      fieldMoved: Math.max(...window.__fieldTops) - Math.min(...window.__fieldTops),
     }));
     recordCheck(
       checks,
       'private-login-retry-keeps-the-panel',
-      retry.lowest >= 0.99 && retry.password,
+      retry.lowest >= 0.99 && retry.password && retry.fieldMoved <= 1,
       retry,
     );
   } finally {
