@@ -43,6 +43,20 @@ export interface R2ModeStorageConfig {
 
 export type ServerStorageConfig = LocalMockStorageConfig | R2ModeStorageConfig;
 
+export interface OAuthClientConfig {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+export interface OAuthConfig {
+  readonly github: OAuthClientConfig | null;
+  readonly google: OAuthClientConfig | null;
+  /** Lowercased; a provider account gets in only with a verified email on this list. */
+  readonly adminEmails: readonly string[];
+  /** Origin the provider sends the browser back to; differs from siteBaseUrl only in local dev. */
+  readonly callbackBaseUrl: string;
+}
+
 export interface ServerConfig {
   readonly host: string;
   readonly port: number;
@@ -58,6 +72,7 @@ export interface ServerConfig {
   readonly secureCookie: boolean;
   readonly trustProxy: boolean;
   readonly storage: ServerStorageConfig;
+  readonly oauth: OAuthConfig;
 }
 
 export class ConfigValidationError extends Error {
@@ -140,6 +155,65 @@ function resolveDatabasePath(rawPath: string, cwd: string): string {
     return rawPath;
   }
   return path.isAbsolute(rawPath) ? rawPath : path.resolve(cwd, rawPath);
+}
+
+function readOAuthClient(
+  env: NodeJS.ProcessEnv,
+  prefix: 'GITHUB' | 'GOOGLE',
+  issues: string[],
+): OAuthClientConfig | null {
+  const clientId = readTrimmedEnv(env, `${prefix}_CLIENT_ID`);
+  const clientSecret = readTrimmedEnv(env, `${prefix}_CLIENT_SECRET`);
+  if (clientId === undefined && clientSecret === undefined) {
+    return null;
+  }
+  if (clientId === undefined || clientSecret === undefined) {
+    issues.push(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET must be set together`);
+    return null;
+  }
+  if (isPlaceholderSecret(clientId) || isPlaceholderSecret(clientSecret)) {
+    issues.push(`${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET must not be placeholders`);
+    return null;
+  }
+  return { clientId, clientSecret };
+}
+
+const AdminEmailSchema = z.string().email();
+
+function readOAuthConfig(
+  env: NodeJS.ProcessEnv,
+  siteBaseUrl: string,
+  issues: string[],
+): OAuthConfig {
+  const github = readOAuthClient(env, 'GITHUB', issues);
+  const google = readOAuthClient(env, 'GOOGLE', issues);
+
+  const adminEmails = [
+    ...new Set(
+      (readTrimmedEnv(env, 'ADMIN_EMAILS') ?? '')
+        .split(',')
+        .map((entry) => entry.trim().toLowerCase())
+        .filter((entry) => entry.length > 0),
+    ),
+  ];
+  if (adminEmails.some((entry) => !AdminEmailSchema.safeParse(entry).success)) {
+    issues.push('ADMIN_EMAILS must be a comma-separated list of email addresses');
+  }
+  if ((github !== null || google !== null) && adminEmails.length === 0) {
+    issues.push('ADMIN_EMAILS is required when GitHub or Google sign-in is configured');
+  }
+
+  const rawCallbackBaseUrl = readTrimmedEnv(env, 'OAUTH_CALLBACK_BASE_URL') ?? siteBaseUrl;
+  if (!HttpUrlSchema.safeParse(rawCallbackBaseUrl).success) {
+    issues.push('OAUTH_CALLBACK_BASE_URL must be a valid http(s) URL');
+  }
+
+  return {
+    github,
+    google,
+    adminEmails,
+    callbackBaseUrl: rawCallbackBaseUrl.replace(/\/+$/, ''),
+  };
 }
 
 const NodeEnvSchema = z.enum(['development', 'production', 'test']);
@@ -287,6 +361,8 @@ export function loadServerConfig(
     };
   }
 
+  const oauth = readOAuthConfig(env, siteBaseUrl, issues);
+
   if (issues.length > 0) {
     throw new ConfigValidationError(issues);
   }
@@ -306,5 +382,6 @@ export function loadServerConfig(
     secureCookie,
     trustProxy,
     storage,
+    oauth,
   };
 }

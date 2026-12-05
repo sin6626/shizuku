@@ -112,6 +112,65 @@ describe('Server configuration validation and graceful HTTP lifecycle', () => {
     expect(validR2Cfg.storage.mode).toBe('r2');
   });
 
+  it('reads GitHub / Google sign-in settings and rejects half-configured or unsafe ones', async () => {
+    const base = {
+      ADMIN_PASSWORD_HASH: await hashPassword('strong-admin-password'),
+      SESSION_SECRET: VALID_SESSION_SECRET,
+      SITE_BASE_URL: 'https://pics.example.com/',
+    };
+
+    // Password only: no provider, callback defaults to the site
+    expect(loadServerConfig(base).oauth).toEqual({
+      github: null,
+      google: null,
+      adminEmails: [],
+      callbackBaseUrl: 'https://pics.example.com',
+    });
+
+    expect(
+      loadServerConfig({
+        ...base,
+        GITHUB_CLIENT_ID: 'gh-id',
+        GITHUB_CLIENT_SECRET: 'gh-secret',
+        GOOGLE_CLIENT_ID: 'g-id',
+        GOOGLE_CLIENT_SECRET: 'g-secret',
+        ADMIN_EMAILS: ' Owner@Example.com , backup@example.com,',
+        OAUTH_CALLBACK_BASE_URL: 'http://127.0.0.1:4181/',
+      }).oauth,
+    ).toEqual({
+      github: { clientId: 'gh-id', clientSecret: 'gh-secret' },
+      google: { clientId: 'g-id', clientSecret: 'g-secret' },
+      adminEmails: ['owner@example.com', 'backup@example.com'],
+      callbackBaseUrl: 'http://127.0.0.1:4181',
+    });
+
+    const rejects: Array<[Record<string, string>, string]> = [
+      [{ GITHUB_CLIENT_ID: 'gh-id', ADMIN_EMAILS: 'owner@example.com' }, 'GITHUB_CLIENT_SECRET'],
+      [{ GOOGLE_CLIENT_SECRET: 'g-secret', ADMIN_EMAILS: 'owner@example.com' }, 'GOOGLE_CLIENT_ID'],
+      [
+        {
+          GITHUB_CLIENT_ID: 'replace_with_github_client_id',
+          GITHUB_CLIENT_SECRET: 'gh-secret',
+          ADMIN_EMAILS: 'owner@example.com',
+        },
+        'placeholder',
+      ],
+      [{ GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' }, 'ADMIN_EMAILS'],
+      [{ ADMIN_EMAILS: 'owner@example.com, not-an-email' }, 'ADMIN_EMAILS'],
+      [{ OAUTH_CALLBACK_BASE_URL: 'ftp://127.0.0.1:4181' }, 'OAUTH_CALLBACK_BASE_URL'],
+    ];
+    for (const [env, mentions] of rejects) {
+      let caught: unknown;
+      try {
+        loadServerConfig({ ...base, ...env });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ConfigValidationError);
+      expect((caught as ConfigValidationError).issues).toEqual([expect.stringContaining(mentions)]);
+    }
+  });
+
   it('starts a real HTTP server with WAL SQLite, serves routes end-to-end, and shuts down cleanly', async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'shizuku-server-entry-'));
     let started: StartedServer | null = null;
