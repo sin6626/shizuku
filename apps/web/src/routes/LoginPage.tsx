@@ -10,10 +10,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
-import { WaterPrint, type LoginPicture } from '../components/WaterPrint';
+import { WaterPrint } from '../components/WaterPrint';
 import { apiClient, formatApiErrorMessage, formatLoginErrorMessage } from '../lib/api';
 import { useReducedMotionFlag } from '../lib/motion';
-import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 
 import '../styles/login.css';
 
@@ -55,7 +54,7 @@ const OAUTH_ERRORS: Record<OAuthLoginError, { readonly text: string; readonly qu
 };
 
 /** Until the server answers, assume there is a picture so the page is laid out once. */
-type PictureState = 'loading' | LoginPicture | 'none';
+type PictureState = 'loading' | { readonly src: string } | 'none';
 
 /** The newest public picture that is a still image, or any public picture at all. */
 function usePicture(): readonly [PictureState, () => void] {
@@ -72,14 +71,7 @@ function usePicture(): readonly [PictureState, () => void] {
         window.clearTimeout(timer);
         const still = res.items.find((item: PublicMediaDTO) => item.mediaType === 'image');
         const item = still ?? res.items[0];
-        setPicture(
-          item
-            ? {
-                src: still ? item.displayUrl : item.thumbUrl,
-                placeholder: decodeThumbHashDataUrl(item.thumbhash),
-              }
-            : 'none',
-        );
+        setPicture(item ? { src: still ? item.displayUrl : item.thumbUrl } : 'none');
       },
       (err: unknown) => {
         window.clearTimeout(timer);
@@ -120,6 +112,7 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
   const [sessionCheckTick, setSessionCheckTick] = useState(0);
+  const [checking, setChecking] = useState(true);
 
   // An OAuth round trip that did not end in the library comes back as /login?error=<reason>
   const oauthError = OAuthLoginErrorSchema.safeParse(searchParams.get('error'));
@@ -133,12 +126,14 @@ export function LoginPage() {
   // A retry keeps the last error on screen until there is a new answer, so nothing below it moves
   useEffect(() => {
     const controller = new AbortController();
+    setChecking(true);
     apiClient.auth
       .me(controller.signal)
       .then((res) => {
         if (controller.signal.aborted) {
           return;
         }
+        setChecking(false);
         setSessionCheckError(null);
         if (res.authenticated) {
           void navigate('/library', { replace: true });
@@ -148,6 +143,7 @@ export function LoginPage() {
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
+          setChecking(false);
           setSessionCheckError(formatApiErrorMessage(err, '无法检查当前登录状态，请稍后重试'));
           // Without an answer the providers are unknown; the password still works
           setUsePassword(true);
@@ -219,6 +215,7 @@ export function LoginPage() {
           <ErrorState
             compact
             message={sessionCheckError}
+            busy={checking}
             onRetry={() => setSessionCheckTick((prev) => prev + 1)}
           />
         )}
@@ -302,7 +299,7 @@ export function LoginPage() {
 
       {picture !== 'none' && (
         <WaterPrint
-          picture={picture === 'loading' ? null : picture}
+          src={picture === 'loading' ? null : picture.src}
           drips={FIRST_DROPS + password.length}
           flooded={leaving !== null}
           onLoad={() => setPictureShown(true)}

@@ -15,15 +15,9 @@ interface Wet {
 
 const MAX_WETS = 40;
 
-export interface LoginPicture {
-  readonly src: string;
-  /** The ThumbHash as an image: shown in blue and white while the picture itself loads. */
-  readonly placeholder: string | null;
-}
-
 export interface WaterPrintProps {
   /** Null while the server has not said which picture yet; the wall stays empty and pale. */
-  readonly picture: LoginPicture | null;
+  readonly src: string | null;
   /** Drops that have fallen on their own; raising it lets one more fall. */
   readonly drips: number;
   /** The whole picture takes its colour, e.g. once signing in has started. */
@@ -65,7 +59,7 @@ function Stain({ wet, size, href }: { wet: Wet; size: number; href: string }) {
 }
 
 /** A picture in blue and white. Wherever water falls, its colour comes through. */
-export function WaterPrint({ picture, drips, flooded, onLoad, onError }: WaterPrintProps) {
+export function WaterPrint({ src, drips, flooded, onLoad, onError }: WaterPrintProps) {
   const maskId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -120,7 +114,6 @@ export function WaterPrint({ picture, drips, flooded, onLoad, onError }: WaterPr
       ref={ref}
       className="sz-water"
       aria-hidden="true"
-      data-ready={picture !== null && (picture.placeholder !== null || loaded)}
       data-loaded={loaded}
       onClick={(event) => {
         if (!loaded) {
@@ -134,29 +127,24 @@ export function WaterPrint({ picture, drips, flooded, onLoad, onError }: WaterPr
         );
       }}
     >
-      {picture && (
+      {/* One layer: the picture screened onto the blue, faded in whole once it has loaded. A
+          stand-in under it (a ThumbHash) added up with it and darkened or fringed the hand-over. */}
+      {src && (
         <div className="sz-water-ink">
-          {/* Shadow and picture are stacked first and screened onto the blue once: two screened
-              layers would add up, and darken while one fades into the other */}
-          <div className="sz-mono sz-water-mono">
-            {picture.placeholder && (
-              <img src={picture.placeholder} alt="" className="sz-water-shadow" draggable={false} />
-            )}
-            <img
-              src={picture.src}
-              alt=""
-              className="sz-water-sharp"
-              draggable={false}
-              onLoad={() => {
-                setLoaded(true);
-                onLoad();
-              }}
-              onError={onError}
-            />
-          </div>
+          <img
+            src={src}
+            alt=""
+            className="sz-mono"
+            draggable={false}
+            onLoad={() => {
+              setLoaded(true);
+              onLoad();
+            }}
+            onError={onError}
+          />
         </div>
       )}
-      {picture && loaded && box.w > 0 && (
+      {src && loaded && box.w > 0 && (
         <svg viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none">
           <mask id={maskId}>
             {wets.map((wet) => (
@@ -167,7 +155,7 @@ export function WaterPrint({ picture, drips, flooded, onLoad, onError }: WaterPr
             {flooded && <Flood w={box.w} h={box.h} />}
           </mask>
           <image
-            href={picture.src}
+            href={src}
             width={box.w}
             height={box.h}
             preserveAspectRatio="xMidYMid slice"

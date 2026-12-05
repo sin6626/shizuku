@@ -185,34 +185,11 @@
   background: var(--color-cyan);
   isolation: isolate;
   opacity: 0;
-  transition: opacity 300ms linear;
-}
-
-.sz-water[data-ready="true"] .sz-water-ink {
-  opacity: 1;
-}
-
-.sz-water-mono {
-  position: absolute;
-  inset: 0;
-}
-
-.sz-water-sharp {
-  opacity: 0;
   transition: opacity 600ms linear;
 }
 
-.sz-water[data-loaded="true"] .sz-water-sharp {
+.sz-water[data-loaded="true"] .sz-water-ink {
   opacity: 1;
-}
-
-/* The shadow stays whole under the picture until the picture is whole, so nothing thins mid-way */
-.sz-water-shadow {
-  transition: opacity 0s linear 600ms;
-}
-
-.sz-water[data-loaded="true"] .sz-water-shadow {
-  opacity: 0;
 }
 
 .sz-water img,
@@ -287,13 +264,8 @@
   }
 
   .sz-flood,
-  .sz-water-ink,
-  .sz-water-sharp {
+  .sz-water-ink {
     transition: opacity 150ms linear;
-  }
-
-  .sz-water-shadow {
-    transition-delay: 150ms;
   }
 
   .sz-water-fall {

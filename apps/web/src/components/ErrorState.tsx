@@ -8,6 +8,8 @@ export interface ErrorStateProps {
   readonly compact?: boolean;
   readonly actionLabel?: string;
   readonly actionVariant?: 'retry' | 'dismiss';
+  /** The retry is under way: the button says so and waits, and nothing around it moves. */
+  readonly busy?: boolean;
 }
 
 export function ErrorState({
@@ -16,6 +18,7 @@ export function ErrorState({
   compact = false,
   actionLabel,
   actionVariant = 'retry',
+  busy = false,
 }: ErrorStateProps) {
   const isDismiss = actionVariant === 'dismiss';
   const resolvedLabel = actionLabel ?? (isDismiss ? '关闭' : '重试');
@@ -25,12 +28,14 @@ export function ErrorState({
     <button
       type="button"
       onClick={onRetry}
+      disabled={busy}
+      aria-busy={busy}
       data-testid={isDismiss ? 'dismiss-banner-button' : 'retry-button'}
       data-tone={compact ? undefined : 'primary'}
       className="sz-btn"
     >
       <Icon icon={ActionIcon} />
-      {resolvedLabel}
+      {busy ? `${resolvedLabel}中` : resolvedLabel}
     </button>
   );
 
