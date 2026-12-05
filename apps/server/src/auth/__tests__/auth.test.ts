@@ -180,7 +180,7 @@ describe('Auth: scrypt password verification, brute-force rate limit, sessions, 
     // Unauthenticated /me returns explicit unauthenticated status without 4xx noise
     const unauthMe = await app.request('/api/v1/auth/me');
     expect(unauthMe.status).toBe(200);
-    expect(await unauthMe.json()).toEqual({ authenticated: false });
+    expect(await unauthMe.json()).toEqual({ authenticated: false, providers: [] });
 
     // Unauthenticated protected endpoints return 401
     expect((await app.request('/api/v1/tokens')).status).toBe(401);
@@ -252,7 +252,7 @@ describe('Auth: scrypt password verification, brute-force rate limit, sessions, 
     ).toBe(401);
     expect(
       await (await app.request('/api/v1/auth/me', { headers: { Cookie: cookieHeader } })).json(),
-    ).toEqual({ authenticated: false });
+    ).toEqual({ authenticated: false, providers: [] });
 
     // Expired session returns 401 and gets lazily deleted from SQLite
     const loginRes2 = await app.request('/api/v1/auth/login', {

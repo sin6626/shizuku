@@ -3,9 +3,11 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import type { AuthMiddlewareDeps } from './auth/middleware.js';
+import { configuredOAuthProviders, createOAuthRoutes, type FetchLike } from './auth/oauth.js';
 import type { LoginRateLimiter } from './auth/rate-limit.js';
 import { createAuthRoutes, createTokenRoutes } from './auth/routes.js';
 import { createCollectionRoutes } from './collections/routes.js';
+import type { OAuthConfig } from './config.js';
 import type { SqliteClient } from './db/connection.js';
 import { createMediaRoutes } from './media/routes.js';
 import type { SerialTaskQueue } from './media/serial-queue.js';
@@ -35,6 +37,10 @@ export interface CreateAppConfig {
   readonly mountMockS3?: boolean;
   readonly uploadQueue?: SerialTaskQueue;
   readonly rateLimiter?: LoginRateLimiter;
+  /** GitHub / Google sign-in; omitted means password only. */
+  readonly oauth?: OAuthConfig;
+  /** Outbound requests to OAuth providers; tests inject a fake. */
+  readonly fetchImpl?: FetchLike;
   readonly now?: () => number;
   readonly checkStorage?: () => Promise<boolean> | boolean;
   readonly logger?: ErrorLogger;
@@ -140,8 +146,24 @@ export function createApp(config: CreateAppConfig): Hono {
       trustProxy: config.trustProxy,
       rateLimiter: config.rateLimiter,
       now,
+      oauthProviders: config.oauth ? configuredOAuthProviders(config.oauth) : [],
     }),
   );
+  if (config.oauth) {
+    app.route(
+      '/',
+      createOAuthRoutes({
+        sqlite: config.sqlite,
+        oauth: config.oauth,
+        sessionSecret: config.sessionSecret,
+        sessionTtlDays: config.sessionTtlDays,
+        secureCookie: config.secureCookie,
+        fetchImpl: config.fetchImpl,
+        now,
+        logger,
+      }),
+    );
+  }
   app.route(
     '/',
     createTokenRoutes({

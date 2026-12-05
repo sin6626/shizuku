@@ -3,6 +3,7 @@ import {
   CreateApiTokenInputSchema,
   LoginInputSchema,
   createApiErrorResponse,
+  type OAuthProvider,
   type TokenScope,
 } from '@shizuku/shared';
 import { Hono, type Context } from 'hono';
@@ -32,6 +33,8 @@ export interface AuthRoutesConfig {
   readonly rateLimiter?: LoginRateLimiter;
   readonly getClientKey?: (c: Context) => string;
   readonly now?: () => number;
+  /** Shown to signed-out visitors of `/auth/me` so the login page offers these buttons. */
+  readonly oauthProviders?: readonly OAuthProvider[];
 }
 
 const ADMIN_SESSION_SCOPES: readonly TokenScope[] = ['read', 'write', 'admin'];
@@ -139,13 +142,17 @@ export function createAuthRoutes(config: AuthRoutesConfig): Hono<AuthEnv> {
 
   app.get('/api/v1/auth/me', (c) => {
     const rawToken = readSessionCookie(c);
-    if (!rawToken) {
-      return c.json(AuthMeResponseSchema.parse({ authenticated: false }), 200);
-    }
-
-    const session = findActiveSession(config.sqlite, rawToken, config.sessionSecret, now());
+    const session = rawToken
+      ? findActiveSession(config.sqlite, rawToken, config.sessionSecret, now())
+      : null;
     if (session === null) {
-      return c.json(AuthMeResponseSchema.parse({ authenticated: false }), 200);
+      return c.json(
+        AuthMeResponseSchema.parse({
+          authenticated: false,
+          providers: [...(config.oauthProviders ?? [])],
+        }),
+        200,
+      );
     }
 
     return c.json(

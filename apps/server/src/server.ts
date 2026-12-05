@@ -114,6 +114,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     sessionTtlDays: config.sessionTtlDays,
     secureCookie: config.secureCookie,
     trustProxy: config.trustProxy,
+    oauth: config.oauth,
     siteTitle: config.siteTitle,
     siteDescription: config.siteDescription,
     siteBaseUrl: config.siteBaseUrl,
