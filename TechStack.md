@@ -347,7 +347,9 @@ effectivePublic = (media.deleted_at === null) AND (
 | --- | --- | --- |
 | `POST /api/v1/auth/login` | 无（带防爆破限流） | 校验管理员密码，写 `sessions` 表并下发 `HttpOnly; SameSite=Lax` Cookie |
 | `POST /api/v1/auth/logout` | Session | 删除当前 Session 并清除 Cookie |
-| `GET /api/v1/auth/me` | 可选 | 返回 `{ authenticated: boolean }` |
+| `GET /api/v1/auth/me` | 可选 | 返回 `{ authenticated: boolean }`；未登录时附 `providers`（已配置的第三方登录，顺序 `github`、`google`），登录页据此显示按钮 |
+| `GET /api/v1/auth/oauth/:provider` | 无 | `provider` 为 `github` / `google`，未知或未配置返回 `404`；下发 10 分钟签名 Cookie（`HttpOnly; SameSite=Lax; Path=/api/v1/auth/oauth`，含 `state` 与 PKCE verifier）后 `302` 去服务商授权页（`S256` challenge，`redirect_uri` 为 `${OAUTH_CALLBACK_BASE_URL}/api/v1/auth/oauth/:provider/callback`） |
+| `GET /api/v1/auth/oauth/:provider/callback` | 无 | 一律清掉 state Cookie；拒绝授权 → `302 /login?error=cancelled`；Cookie 缺失/伪造/过期、服务商不符、`state` 不符、换 Token 或取邮箱失败 → `302 /login?error=failed` 并记一行脱敏日志；无已验证邮箱在 `ADMIN_EMAILS` → `302 /login?error=denied`；通过则同密码登录写 Session Cookie 并 `302 /library`。均 `Cache-Control: no-store` |
 | `GET /api/v1/tokens` | **仅管理员 Session** | 返回 Token 列表（`id`, `name`, `tokenPrefix`, `scopes`, `lastUsedAt`, `createdAt`, `revokedAt`），绝不返回明文与哈希 |
 | `POST /api/v1/tokens` | **仅管理员 Session** | 创建 Token，入参 `{ name, scopes: ('read' \| 'write')[] }`，仅本次响应返回一次性 `plainToken` |
 | `DELETE /api/v1/tokens/:id` | **仅管理员 Session** | 写入 `revoked_at`，即刻吊销 |
@@ -412,4 +414,5 @@ effectivePublic = (media.deleted_at === null) AND (
 
 - 服务基础：`HOST`、`PORT`、`NODE_ENV`、`SITE_TITLE`、`SITE_DESCRIPTION`、`SITE_BASE_URL`、`WEB_DIST_DIR`
 - 数据库与鉴权：`DATABASE_PATH`、`ADMIN_PASSWORD_HASH`、`SESSION_SECRET`、`SESSION_TTL_DAYS`
+- 第三方登录（可选，均留空即仅密码）：`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS`（逗号分隔，配置任一服务商时必填）、`OAUTH_CALLBACK_BASE_URL`（默认 `SITE_BASE_URL`，本地开发设 `http://127.0.0.1:4181` 走 Vite 代理）
 - 对象存储：`STORAGE_MODE`（`r2` | `local-mock`）、`LOCAL_STORAGE_DIR`、`R2_ENDPOINT`、`R2_REGION`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`、`PUBLIC_MEDIA_BASE_URL`
