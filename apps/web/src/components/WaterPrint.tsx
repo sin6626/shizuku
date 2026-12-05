@@ -158,7 +158,7 @@ export function WaterPrint({ src, drips, flooded, onLoad, onError }: WaterPrintP
             href={src}
             width={box.w}
             height={box.h}
-            preserveAspectRatio="xMidYMid slice"
+            preserveAspectRatio="xMidYMin slice"
             mask={`url(#${CSS.escape(maskId)})`}
           />
         </svg>

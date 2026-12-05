@@ -198,6 +198,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* A tall picture hangs from its top edge, where faces usually are; the colour layer (an SVG image,
+     xMidYMin slice in WaterPrint) is cropped the same way so the two stay in register */
+  object-position: 50% 0;
   user-select: none;
 }
 
