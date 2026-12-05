@@ -4,6 +4,7 @@ import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
+import { runLoginWaysChecks } from './verify-login.mjs';
 import { runMobileCollectionChecks, runMobileLoginChecks } from './verify-mobile-layout.mjs';
 
 function httpGetRaw(urlString) {
@@ -324,6 +325,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
 
   // --- Desktop 1440x900 ---
   await setViewport(page, { width: 1440, height: 900, mobile: false });
+  await runLoginWaysChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
 
   // 1. Unauthenticated `/library` -> `/login`, wrong password -> 401 message, valid login -> `/library`
   await page.events();

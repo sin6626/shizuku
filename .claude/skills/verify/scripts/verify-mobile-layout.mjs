@@ -24,10 +24,10 @@ function insideScreen(box, width, height) {
 }
 
 const FORM = {
-  message: '.sz-login form [role="alert"]',
+  message: '.sz-login-key [role="alert"]',
   input: '#admin-password',
   button: '[data-testid="login-submit-btn"]',
-  homeLink: '.sz-login form > a',
+  homeLink: '.sz-login-home',
 };
 
 /** Signed out: a wrong password and a failed session check must both stay readable. */
@@ -82,7 +82,7 @@ export async function runMobileLoginChecks({ page, cfg, checks, screenshots, hel
     await page.waitForTimeout(400);
     const { boxes, width, height } = await readBoxes(page, {
       banner: '[data-testid="error-banner"]',
-      form: '.sz-login form',
+      form: '.sz-login-key',
     });
     screenshots.push(
       await capturePng(page, path.join(evidenceDir, 'mobile-390-login-session-error.png')),
