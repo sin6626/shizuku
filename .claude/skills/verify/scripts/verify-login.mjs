@@ -40,17 +40,15 @@ const fakeServer = ({ meMs, wallMs, emptyWall }) => `(() => {
       const p = picture?.getBoundingClientRect();
       window.__loginFrames.push({ x: t.x, y: t.y, px: p?.x ?? null, py: p?.y ?? null });
     }
-    // The picture's layers: how many are screened onto the blue, and how opaque each one is
+    // The picture's layers: how many images and screened layers, and how far it has faded in
     const ink = document.querySelector('.sz-water-ink');
     if (ink) {
-      const shadow = ink.querySelector('img:not(.sz-water-sharp)');
-      const sharp = ink.querySelector('.sz-water-sharp');
       window.__inkFrames.push({
+        images: ink.querySelectorAll('img').length,
         screened: [ink, ...ink.querySelectorAll('*')].filter(
           (el) => getComputedStyle(el).mixBlendMode === 'screen',
         ).length,
-        shadow: shadow ? Number(getComputedStyle(shadow).opacity) : null,
-        sharp: sharp ? Number(getComputedStyle(sharp).opacity) : null,
+        opacity: Number(getComputedStyle(ink).opacity),
       });
     }
     if (performance.now() - started < 3000) requestAnimationFrame(tick);
@@ -104,38 +102,24 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
         laidOut,
       );
 
-      // Shadow and picture are screened onto the blue as one layer, and the shadow stays whole until
-      // the picture is: two screened layers wash it out, and thin out mid-fade (a dark flash)
+      // One image screened onto the blue once, faded in without going back: a stand-in layer under
+      // it added up with it, then darkened and fringed the hand-over (review rounds 3 to 5)
       const fade = await page.evaluate(() => window.__inkFrames);
-      const fading = fade.filter((f) => f.sharp !== null && f.sharp > 0.01 && f.sharp < 0.99);
+      const backwards = fade.some((f, i) => i > 0 && f.opacity < fade[i - 1].opacity - 0.001);
       recordCheck(
         checks,
-        `${viewport.name}-login-picture-arrives-without-dimming`,
-        // Screening once holds on every frame; a cached picture has no fade to inspect, a fresh one does
+        `${viewport.name}-login-picture-is-one-layer`,
         fade.length > 0 &&
-          fade.every((f) => f.screened === 1) &&
-          fading.every((f) => f.shadow === null || f.shadow >= 0.99),
+          fade.every((f) => f.images === 1 && f.screened === 1) &&
+          !backwards &&
+          fade.at(-1).opacity === 1,
         {
           frames: fade.length,
-          fading: fading.length,
+          fading: fade.filter((f) => f.opacity > 0.01 && f.opacity < 0.99).length,
+          images: [...new Set(fade.map((f) => f.images))],
           screened: [...new Set(fade.map((f) => f.screened))],
-          sample: fading[Math.floor(fading.length / 2)] ?? null,
+          backwards,
         },
-      );
-
-      const layers = await page.evaluate(() => {
-        const shadow = document.querySelector('.sz-water-ink img:not(.sz-water-sharp)');
-        return {
-          loaded: document.querySelector('.sz-water')?.dataset.loaded ?? null,
-          shadow: shadow ? getComputedStyle(shadow).opacity : null,
-          sharp: getComputedStyle(document.querySelector('.sz-water-sharp')).opacity,
-        };
-      });
-      recordCheck(
-        checks,
-        `${viewport.name}-login-shadow-leaves-once-the-picture-is-in`,
-        layers.loaded === 'true' && layers.shadow === '0' && layers.sharp === '1',
-        layers,
       );
 
       const ways = await page.evaluate(() => ({
@@ -233,12 +217,15 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
     await page.evaluate(() => {
       window.__panelLowest = 1;
       window.__fieldTops = [];
+      window.__retryBusy = false;
       const started = performance.now();
       const tick = () => {
         const panel = document.querySelector('.sz-login-panel');
         window.__panelLowest = Math.min(window.__panelLowest, Number(getComputedStyle(panel).opacity));
         const field = document.querySelector('#admin-password');
         if (field) window.__fieldTops.push(field.getBoundingClientRect().top);
+        const retry = document.querySelector('[data-testid="retry-button"]');
+        if (retry?.disabled && retry.getAttribute('aria-busy') === 'true') window.__retryBusy = true;
         if (performance.now() - started < 1000) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
@@ -249,11 +236,12 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
       lowest: window.__panelLowest,
       password: document.querySelector('#admin-password') !== null,
       fieldMoved: Math.max(...window.__fieldTops) - Math.min(...window.__fieldTops),
+      busyWhileRetrying: window.__retryBusy,
     }));
     recordCheck(
       checks,
       'private-login-retry-keeps-the-panel',
-      retry.lowest >= 0.99 && retry.password && retry.fieldMoved <= 1,
+      retry.lowest >= 0.99 && retry.password && retry.fieldMoved <= 1 && retry.busyWhileRetrying,
       retry,
     );
   } finally {
