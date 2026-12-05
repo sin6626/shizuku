@@ -2,10 +2,9 @@ import {
   OAuthLoginErrorSchema,
   type OAuthLoginError,
   type OAuthProvider,
-  type PublicMediaDTO,
 } from '@shizuku/shared';
 import { ArrowRight } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { ErrorState } from '../components/ErrorState';
@@ -13,12 +12,13 @@ import { Icon } from '../components/Icon';
 import { WaterPrint } from '../components/WaterPrint';
 import { apiClient, formatApiErrorMessage, formatLoginErrorMessage } from '../lib/api';
 import { useReducedMotionFlag } from '../lib/motion';
+// Shin, the owner's own character: a fixed picture, so its quality and colours are chosen, not drawn
+// from whatever was made public last. Warm and purple rather than blue, so the water visibly colours it.
+import loginPicture from '../assets/login-shin.webp';
 
 import '../styles/login.css';
 
 const DEVELOP_MS = 1100;
-/** The picture is decoration: past this the page signs in without it. */
-const PICTURE_WAIT_MS = 2000;
 /** Past this the server counts as unreachable; the password field stays usable either way. */
 const SESSION_WAIT_MS = 5000;
 const FIRST_DROPS = 2;
@@ -55,54 +55,11 @@ const OAUTH_ERRORS: Record<OAuthLoginError, { readonly text: string; readonly qu
   failed: { text: '登录没有完成，请再试一次', quiet: false },
 };
 
-/**
- * The newest public picture that is a still image, or any public picture at all. Null until it is
- * known, and for good when there is none or it fails: the page keeps its layout either way and the
- * picture's place stays an empty pale wall.
- */
-function usePicture(): readonly [string | null, () => void] {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    let late = false;
-    const timer = window.setTimeout(() => {
-      late = true;
-      controller.abort();
-    }, PICTURE_WAIT_MS);
-    apiClient.public.wall({ limit: 12 }, controller.signal).then(
-      (res) => {
-        window.clearTimeout(timer);
-        const still = res.items.find((item: PublicMediaDTO) => item.mediaType === 'image');
-        const item = still ?? res.items[0];
-        setSrc(item ? (still ? item.displayUrl : item.thumbUrl) : null);
-      },
-      (err: unknown) => {
-        window.clearTimeout(timer);
-        if (late || !controller.signal.aborted) {
-          console.warn(
-            late ? '[shizuku] Login picture took too long' : '[shizuku] Login picture unavailable',
-            err,
-          );
-        }
-      },
-    );
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, []);
-  const lose = useCallback(() => {
-    console.warn('[shizuku] Login picture failed to load');
-    setSrc(null);
-  }, []);
-  return [src, lose];
-}
-
 export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const reducedMotion = useReducedMotionFlag();
-  const [picture, losePicture] = usePicture();
+  const [picture, setPicture] = useState<string | null>(loginPicture);
   const [pictureShown, setPictureShown] = useState(false);
   const [providers, setProviders] = useState<readonly OAuthProvider[] | null>(null);
   const [usePassword, setUsePassword] = useState(false);
@@ -324,7 +281,10 @@ export function LoginPage() {
         drips={FIRST_DROPS + password.length}
         flooded={leaving !== null}
         onLoad={() => setPictureShown(true)}
-        onError={losePicture}
+        onError={() => {
+          console.warn('[shizuku] Login picture failed to load');
+          setPicture(null);
+        }}
       />
     </main>
   );
