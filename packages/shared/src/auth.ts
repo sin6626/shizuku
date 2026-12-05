@@ -13,11 +13,25 @@ export const LoginInputSchema = z
   .strict();
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 
+/** Third-party accounts the owner can sign in with. */
+export const OAuthProviderSchema = z.enum(['github', 'google']);
+export type OAuthProvider = z.infer<typeof OAuthProviderSchema>;
+
+/**
+ * Why an OAuth sign-in came back to `/login?error=<reason>` instead of the library:
+ * `denied` the account has no verified email on the admin list, `cancelled` the person
+ * declined on the provider's page, `failed` anything else (expired state, provider error).
+ */
+export const OAuthLoginErrorSchema = z.enum(['denied', 'cancelled', 'failed']);
+export type OAuthLoginError = z.infer<typeof OAuthLoginErrorSchema>;
+
 export const AuthMeResponseSchema = z
   .object({
     authenticated: z.boolean(),
     scopes: z.array(TokenScopeSchema).optional(),
     expiresAt: z.number().int().positive().optional(),
+    /** Providers the server is configured for; the login page offers exactly these. */
+    providers: z.array(OAuthProviderSchema).optional(),
   })
   .strict();
 export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
