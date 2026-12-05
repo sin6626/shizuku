@@ -19,6 +19,8 @@ import '../styles/login.css';
 const DEVELOP_MS = 1100;
 /** The picture is decoration: past this the page signs in without it. */
 const PICTURE_WAIT_MS = 2000;
+/** Past this the server counts as unreachable; the password field stays usable either way. */
+const SESSION_WAIT_MS = 5000;
 const FIRST_DROPS = 2;
 
 const PROVIDERS: Record<OAuthProvider, { readonly name: string; readonly mark: React.ReactNode }> = {
@@ -53,12 +55,13 @@ const OAUTH_ERRORS: Record<OAuthLoginError, { readonly text: string; readonly qu
   failed: { text: '登录没有完成，请再试一次', quiet: false },
 };
 
-/** Until the server answers, assume there is a picture so the page is laid out once. */
-type PictureState = 'loading' | { readonly src: string } | 'none';
-
-/** The newest public picture that is a still image, or any public picture at all. */
-function usePicture(): readonly [PictureState, () => void] {
-  const [picture, setPicture] = useState<PictureState>('loading');
+/**
+ * The newest public picture that is a still image, or any public picture at all. Null until it is
+ * known, and for good when there is none or it fails: the page keeps its layout either way and the
+ * picture's place stays an empty pale wall.
+ */
+function usePicture(): readonly [string | null, () => void] {
+  const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     let late = false;
@@ -71,7 +74,7 @@ function usePicture(): readonly [PictureState, () => void] {
         window.clearTimeout(timer);
         const still = res.items.find((item: PublicMediaDTO) => item.mediaType === 'image');
         const item = still ?? res.items[0];
-        setPicture(item ? { src: still ? item.displayUrl : item.thumbUrl } : 'none');
+        setSrc(item ? (still ? item.displayUrl : item.thumbUrl) : null);
       },
       (err: unknown) => {
         window.clearTimeout(timer);
@@ -80,7 +83,6 @@ function usePicture(): readonly [PictureState, () => void] {
             late ? '[shizuku] Login picture took too long' : '[shizuku] Login picture unavailable',
             err,
           );
-          setPicture('none');
         }
       },
     );
@@ -91,9 +93,9 @@ function usePicture(): readonly [PictureState, () => void] {
   }, []);
   const lose = useCallback(() => {
     console.warn('[shizuku] Login picture failed to load');
-    setPicture('none');
+    setSrc(null);
   }, []);
-  return [picture, lose];
+  return [src, lose];
 }
 
 export function LoginPage() {
@@ -126,10 +128,16 @@ export function LoginPage() {
   // A retry keeps the last error on screen until there is a new answer, so nothing below it moves
   useEffect(() => {
     const controller = new AbortController();
+    let late = false;
+    const timer = window.setTimeout(() => {
+      late = true;
+      controller.abort();
+    }, SESSION_WAIT_MS);
     setChecking(true);
     apiClient.auth
       .me(controller.signal)
       .then((res) => {
+        window.clearTimeout(timer);
         if (controller.signal.aborted) {
           return;
         }
@@ -142,14 +150,25 @@ export function LoginPage() {
         setProviders(res.providers ?? []);
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
+        window.clearTimeout(timer);
+        if (late || !controller.signal.aborted) {
+          if (late) {
+            console.warn('[shizuku] Login check took too long', err);
+          }
           setChecking(false);
-          setSessionCheckError(formatApiErrorMessage(err, '无法检查当前登录状态，请稍后重试'));
+          setSessionCheckError(
+            late
+              ? '服务器没有回应，请稍后重试'
+              : formatApiErrorMessage(err, '无法检查当前登录状态，请稍后重试'),
+          );
           // Without an answer the providers are unknown; the password still works
           setUsePassword(true);
         }
       });
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [navigate, sessionCheckTick]);
 
   // Let the picture finish taking its colour before going in
@@ -194,12 +213,12 @@ export function LoginPage() {
   }, []);
 
   const showPassword = usePassword || providers?.length === 0;
-  // Shown once the page knows both how to sign in and whether there is a picture, then never hidden
-  // again: a retry after a failed check keeps the password field (usePassword stays true).
-  const settled = (providers !== null || usePassword) && picture !== 'loading';
+  // Shown once the page knows how to sign in, then never hidden again: a retry after a failed check
+  // keeps the password field (usePassword stays true). The picture never changes the layout.
+  const settled = providers !== null || usePassword;
 
   return (
-    <main data-testid="login-page" className="sz-login" data-picture={picture !== 'none'}>
+    <main data-testid="login-page" className="sz-login">
       {/* Shown whole once the server has said how to sign in, so nothing slides in under the title */}
       <section
         className="sz-login-panel"
@@ -288,24 +307,25 @@ export function LoginPage() {
             >
               <Icon icon={ArrowRight} />
             </button>
-            {errorMessage && (
-              <p id="login-error" role="alert">
-                {errorMessage}
-              </p>
-            )}
+            {/* The line is kept free for a message, so one appearing or going never moves the field */}
+            <div className="sz-login-key-note">
+              {errorMessage && (
+                <p id="login-error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
+            </div>
           </form>
         )}
       </section>
 
-      {picture !== 'none' && (
-        <WaterPrint
-          src={picture === 'loading' ? null : picture.src}
-          drips={FIRST_DROPS + password.length}
-          flooded={leaving !== null}
-          onLoad={() => setPictureShown(true)}
-          onError={losePicture}
-        />
-      )}
+      <WaterPrint
+        src={picture}
+        drips={FIRST_DROPS + password.length}
+        flooded={leaving !== null}
+        onLoad={() => setPictureShown(true)}
+        onError={losePicture}
+      />
     </main>
   );
 }
