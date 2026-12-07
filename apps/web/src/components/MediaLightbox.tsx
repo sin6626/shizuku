@@ -209,6 +209,7 @@ export function MediaLightbox({
 
   const [infoOpen, setInfoOpen] = useState(false);
   const [signIdle, setSignIdle] = useState(false);
+  const [hover] = useState(() => window.matchMedia('(hover: hover)').matches);
   const [view, setView] = useState({ id: media.id, lens: REST });
   // A new picture always starts at rest, in the same commit that shows it.
   const lens = view.id === media.id ? view.lens : REST;
@@ -636,25 +637,31 @@ export function MediaLightbox({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The label leaves the picture alone while the mouse rests, from the moment it opens. Touch has no hover to bring it
-  // back, so there it stays.
+  // The label leaves the picture alone while the mouse rests, from the moment it opens, and a move of the mouse or a
+  // touch brings it back. Without a mouse it never rests: touch has no hover to bring it back.
   useEffect(() => {
-    const rest = () => window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
-    let timer = window.matchMedia('(hover: hover)').matches ? rest() : 0;
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse') {
-        return;
-      }
+    let rests = hover;
+    let timer = 0;
+    const wake = () => {
       setSignIdle(false);
       window.clearTimeout(timer);
-      timer = rest();
+      timer = rests ? window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS) : 0;
     };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') {
+        rests = true;
+        wake();
+      }
+    };
+    wake();
     window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerdown', wake);
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', wake);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [hover]);
 
   const atRest = lens.zoom === LIGHTBOX_MIN_ZOOM && lens.x === 0 && lens.y === 0;
   const scale = lens.zoom * (1 - pull * PULL_SHRINK);
