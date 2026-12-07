@@ -68,14 +68,17 @@ const TITLE_MIN_WIDTH = 80;
 
 /**
  * The picture gives up its bottom-left corner to the wall label only when the label stays small on it: 20px short of
- * its right edge and at most a third of its height. Otherwise the label hangs just under it, where the bottom margin
- * has room for it, and never reaches the picture peeking in on the right.
+ * its right edge and at most a third of its height. Without `hover` the label never rests, so on a large touch screen
+ * it takes at most a quarter. Otherwise the label hangs just under the picture, where the bottom margin has room for
+ * it, and never reaches the picture peeking in on the right.
  */
-export function placeSign(frame: RectBox, viewport: Viewport, count: string): SignPlace {
+export function placeSign(frame: RectBox, viewport: Viewport, count: string, hover: boolean): SignPlace {
+  const large = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
   // As lightbox.css draws it: three buttons, the 2px gaps, its padding, and the count at most 8px a character.
-  const [button, height] = viewport.width >= LABEL_BESIDE_MIN_WIDTH ? [34, 40] : [42, 46];
+  const [button, height] = large ? [34, 40] : [42, 46];
   const controls = 3 * button + 4 + 6 + (count ? 2 + 12 + 8 * count.length : 0);
-  const below = frame.width < controls + 40 || frame.height < 3 * height;
+  const share = large && !hover ? 4 : 3;
+  const below = frame.width < controls + 40 || frame.height < share * height;
   const room = below ? frame.width : frame.width - 20;
   return {
     below,

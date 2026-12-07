@@ -224,7 +224,7 @@ export function MediaLightbox({
   });
   const count =
     items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${items.length}${hasMore ? '+' : ''}` : '';
-  const sign = placeSign(frame, viewport, count);
+  const sign = placeSign(frame, viewport, count, hover);
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
   const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
 

@@ -123,12 +123,12 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
   });
 
   it.each([
-    ['desktop', { width: 1440, height: 900 }],
-    ['phone', { width: 390, height: 844 }],
-  ])('gives the wall label a small corner of the picture, or the wall under it, on a %s screen', (screen, viewport) => {
+    ['desktop', { width: 1440, height: 900 }, true],
+    ['phone', { width: 390, height: 844 }, false],
+  ])('gives the wall label a small corner of the picture, or the wall under it, on a %s screen', (screen, viewport, hover) => {
     const place = (width: number, height: number) => {
       const frame = standAt({ width, height }, viewport, false);
-      return { frame, ...placeSign(frame, viewport, '15 / 16') };
+      return { frame, ...placeSign(frame, viewport, '15 / 16', hover) };
     };
     const photo = place(1200, 900);
     expect(photo.below).toBe(false);
@@ -151,6 +151,20 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     expect(scroll.below).toBe(true);
     expect(scroll.left < scroll.frame.left).toBe(screen === 'phone');
     expect(scroll.left).toBeGreaterThan(0);
+  });
+
+  it('gives a label that never rests at most a quarter of the picture on a large touch screen', () => {
+    const viewport = { width: 1440, height: 900 };
+    const place = (width: number, height: number, hover: boolean) => {
+      const frame = standAt({ width, height }, viewport, false);
+      return { frame, ...placeSign(frame, viewport, '15 / 16', hover) };
+    };
+    // The panorama stands 139px high: a 40px label is less than a third of it, but more than a quarter.
+    expect(place(2700, 300, true).below).toBe(false);
+    const panorama = place(2700, 300, false);
+    expect(panorama.frame.height).toBeLessThan(4 * 40);
+    expect(panorama.below).toBe(true);
+    expect(place(1200, 900, false).below).toBe(false);
   });
 
   it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {
