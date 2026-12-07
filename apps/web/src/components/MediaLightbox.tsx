@@ -407,13 +407,16 @@ export function MediaLightbox({
     run(animations, settle);
   });
 
-  // Keep the keyboard inside the viewer: on opening, and when the control that had it is gone.
-  useEffect(() => {
+  // Keep the keyboard inside the viewer: on opening, when the control that had it is gone, and before a closer look
+  // or a pull hides the controls with it.
+  const chromeHidden = zoomed || pull > 0;
+  useLayoutEffect(() => {
     const root = rootRef.current;
-    if (isModal && !root?.contains(document.activeElement)) {
+    const active = document.activeElement;
+    if ((isModal && !root?.contains(active)) || (chromeHidden && active?.closest('[data-chrome]'))) {
       root?.focus({ preventScroll: true });
     }
-  }, [isModal, media.id]);
+  }, [isModal, media.id, chromeHidden]);
 
   const depart = (to: string) => {
     departureRef.current = { poses: readPoses(), from: media.id, to };
