@@ -5,6 +5,9 @@
   z-index: 50;
   overflow: hidden;
   outline: none;
+  /* Narrow or wide is the lightbox's own width, the same number the layout code reads (use-viewport.ts);
+     the window can be wider by a scrollbar gutter, which put the details beside a picture laid out for them below */
+  container-type: inline-size;
 }
 
 .sz-lightbox-wall {
@@ -296,7 +299,7 @@
 }
 
 /* On narrow screens the details hang under the picture, between the slices at the edges */
-@media (max-width: 859px) {
+@container (max-width: 859px) {
   .sz-sign {
     min-height: 46px;
   }

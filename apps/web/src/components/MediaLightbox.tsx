@@ -543,12 +543,11 @@ export function MediaLightbox({
     onRest: backToRest,
     onTap: (clientX, clientY) => {
       const strip = stripRef.current;
-      const now = performance.now();
-      if (!strip || now - clickedAtRef.current < DOUBLE_CLICK_MS) {
+      if (!strip) {
         return;
       }
-      clickedAtRef.current = now;
-      // On touch screens a finger goes through the slices at the edges (lightbox.css); a tap on one still turns to it.
+      // On touch screens a finger goes through the slices at the edges (lightbox.css); a tap on one still turns to it,
+      // as quickly as the finger taps, like the buttons there on desktop.
       const tapped = peeks.find(
         ({ rect }) =>
           clientX >= rect.left &&
@@ -559,6 +558,11 @@ export function MediaLightbox({
       if (!zoomed && tapped && step(tapped.side)) {
         return;
       }
+      const now = performance.now();
+      if (now - clickedAtRef.current < DOUBLE_CLICK_MS) {
+        return;
+      }
+      clickedAtRef.current = now;
       if (isModal || zoomed) {
         stepBack();
       } else {
