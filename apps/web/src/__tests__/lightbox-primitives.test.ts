@@ -55,6 +55,7 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
   it.each([
     ['desktop', { width: 1440, height: 900 }, 96, 48],
     ['2K', { width: 2560, height: 1300 }, 96, 48],
+    ['tablet', { width: 760, height: 1024 }, 96, 60],
     ['phone', { width: 390, height: 844 }, 24, 60],
   ])('stands every picture whole in the middle of a %s screen', (_, viewport, marginX, marginY) => {
     for (const picture of [
@@ -83,6 +84,7 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
 
   it.each([
     ['desktop', { width: 1440, height: 900 }, 64],
+    ['tablet', { width: 760, height: 1024 }, 64],
     ['phone', { width: 390, height: 844 }, 16],
   ])('shows a slice of the pictures before and after at the edges of a %s screen', (_, viewport, peek) => {
     const wall = [

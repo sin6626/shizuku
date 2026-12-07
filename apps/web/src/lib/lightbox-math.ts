@@ -47,10 +47,11 @@ interface Picture {
 
 /**
  * The pictures before and after show `peek` pixels at the screen's left and right edges. The picture on show keeps
- * `room` clear on both sides, so white wall always stands between it and them.
+ * `room` clear on both sides, so white wall always stands between it and them. Phones, narrower than the wall's own
+ * 700px breakpoint, show only a sliver.
  */
 export function peekOf(viewport: Viewport): { readonly peek: number; readonly room: number } {
-  return viewport.width >= LABEL_BESIDE_MIN_WIDTH ? { peek: 64, room: 96 } : { peek: 16, room: 24 };
+  return viewport.width >= 700 ? { peek: 64, room: 96 } : { peek: 16, room: 24 };
 }
 
 /** Where the wall label hangs, and whether it has room for the title. */
