@@ -197,6 +197,8 @@ export function MediaLightbox({
   /** Set right before the picture or its place changes; the next matching commit flies from here. */
   const departureRef = useRef<{
     readonly poses: ReadonlyMap<string, Pose>;
+    /** Where the wall label was on screen; null while a closer look or a pull had hidden it. */
+    readonly sign: RectBox | null;
     readonly from: string;
     readonly to: string;
   } | null>(null);
@@ -390,19 +392,21 @@ export function MediaLightbox({
       ? MOTION_DURATIONS.desktop.lightboxMs
       : MOTION_DURATIONS.desktop.panelMs;
     const animations = fly(departure.poses, duration);
-    const was = departure.poses.get(media.id)?.rect;
+    const sign = signRef.current;
+    const was = departure.sign;
+    const now = readElementRect(sign);
     if (turned) {
       animations.push(...appearAfter(duration, '.sz-sign, .sz-label-area'));
-    } else if (was && signRef.current) {
-      // The label hangs on the picture's corner and moves with it.
-      const across = was.left - frame.left;
-      const down = was.top + was.height - (frame.top + frame.height);
+    } else if (sign && was && now) {
+      // From where it was on screen, so moving between the picture's corner and the wall under it is no jump.
       animations.push(
-        signRef.current.animate([{ translate: `${across}px ${down}px` }, { translate: '0px 0px' }], {
-          duration,
-          easing: MOTION_CURVE_CSS,
-        }),
+        sign.animate(
+          [{ translate: `${was.left - now.left}px ${was.top - now.top}px` }, { translate: '0px 0px' }],
+          { duration, easing: MOTION_CURVE_CSS },
+        ),
       );
+    } else {
+      animations.push(...appearAfter(duration, '.sz-sign'));
     }
     run(animations, settle);
   });
@@ -419,7 +423,13 @@ export function MediaLightbox({
   }, [isModal, media.id, chromeHidden]);
 
   const depart = (to: string) => {
-    departureRef.current = { poses: readPoses(), from: media.id, to };
+    const sign = signRef.current;
+    departureRef.current = {
+      poses: readPoses(),
+      sign: sign && getComputedStyle(sign).visibility === 'visible' ? readElementRect(sign) : null,
+      from: media.id,
+      to,
+    };
   };
 
   const step = (direction: Direction) => {
