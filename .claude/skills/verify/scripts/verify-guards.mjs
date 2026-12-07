@@ -275,10 +275,13 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     { afterFilter, afterPopovers },
   );
 
-  // Deleting says so and can be taken back; the rows around it keep their size
+  // Deleting says so and can be taken back; the rows around it keep their size. A panorama wider than a row at that
+  // size fills its row alone and is lower.
   const heights = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-masonry-item]')].map((el) => el.offsetHeight),
+      [...document.querySelectorAll('[data-masonry-item]')]
+        .filter((el) => el.offsetWidth < el.parentElement.clientWidth - 1)
+        .map((el) => el.offsetHeight),
     );
   const sized = (list) => list.every((h) => Math.abs(h / 188 - 1) <= 0.16);
   const before = await heights();
