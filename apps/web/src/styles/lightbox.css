@@ -59,11 +59,15 @@
   pointer-events: none;
 }
 
-/* Blue and white laid over the colour, so a picture can lose and regain it */
+/* Blue and white laid over the colour, so a picture can lose and regain it. Only the picture on show has its colour. */
 .sz-shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.sz-near[data-side="0"] > .sz-shade {
+  opacity: 0;
 }
 
 /* The slices at the edges are the way to the pictures before and after */
@@ -72,6 +76,14 @@
   z-index: 1;
   border-radius: var(--radius-print);
   cursor: pointer;
+}
+
+/* Pointed at, a slice gets back a little of its colour */
+@media (hover: hover) {
+  .sz-lightbox:has(.sz-peek[data-side="-1"]:hover) .sz-near[data-side="-1"] > .sz-shade,
+  .sz-lightbox:has(.sz-peek[data-side="1"]:hover) .sz-near[data-side="1"] > .sz-shade {
+    opacity: 0.6;
+  }
 }
 
 /* A finger goes through the slices to the wall, so a swipe can start on them; the keyboard still reaches them */

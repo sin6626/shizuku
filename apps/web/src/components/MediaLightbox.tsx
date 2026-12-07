@@ -157,7 +157,8 @@ function Plate({ item, rect, side, zoom, pull }: PlateProps) {
           style={{ opacity: sharp ? 1 : 0 }}
         />
       )}
-      <span className="sz-shade sz-cyan" style={{ opacity: look.shade }}>
+      {/* lightbox.css lays this over every picture but the one on show, and lifts some of it from a slice pointed at. */}
+      <span className="sz-shade sz-cyan">
         <img src={item.thumbUrl} alt="" draggable={false} className="sz-mono" />
       </span>
     </div>
@@ -678,6 +679,7 @@ export function MediaLightbox({
               key={side}
               type="button"
               data-chrome
+              data-side={side}
               onClick={() => step(side)}
               data-testid={side < 0 ? 'lightbox-prev-btn' : 'lightbox-next-btn'}
               aria-label={side < 0 ? '上一张' : '下一张'}
