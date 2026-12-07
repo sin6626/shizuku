@@ -157,9 +157,12 @@ function Plate({ item, rect, side, zoom, pull }: PlateProps) {
           style={{ opacity: sharp ? 1 : 0 }}
         />
       )}
-      {/* lightbox.css lays this over every picture but the one on show, and lifts some of it from a slice pointed at. */}
-      <span className="sz-shade sz-cyan">
-        <img src={item.thumbUrl} alt="" draggable={false} className="sz-mono" />
+      {/* lightbox.css lays the shade over every picture but the one on show; the lift around it gives a slice pointed at
+          some colour back. Each has its own opacity, so a turn never fights the mouse. */}
+      <span className="sz-lift">
+        <span className="sz-shade sz-cyan">
+          <img src={item.thumbUrl} alt="" draggable={false} className="sz-mono" />
+        </span>
       </span>
     </div>
   );

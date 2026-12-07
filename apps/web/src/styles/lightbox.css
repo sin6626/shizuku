@@ -60,13 +60,14 @@
 }
 
 /* Blue and white laid over the colour, so a picture can lose and regain it. Only the picture on show has its colour. */
+.sz-lift,
 .sz-shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.sz-near[data-side="0"] > .sz-shade {
+.sz-near[data-side="0"] .sz-shade {
   opacity: 0;
 }
 
@@ -78,10 +79,14 @@
   cursor: pointer;
 }
 
-/* Pointed at, a slice gets back a little of its colour */
+/* Pointed at, a slice gets back a little of its colour. The lift, not the shade, so the shade stays the turn's alone. */
 @media (hover: hover) {
-  .sz-lightbox:has(.sz-peek[data-side="-1"]:hover) .sz-near[data-side="-1"] > .sz-shade,
-  .sz-lightbox:has(.sz-peek[data-side="1"]:hover) .sz-near[data-side="1"] > .sz-shade {
+  .sz-lift {
+    transition: opacity var(--motion-quick) var(--motion-curve);
+  }
+
+  .sz-lightbox:has(.sz-peek[data-side="-1"]:hover) .sz-near[data-side="-1"] > .sz-lift,
+  .sz-lightbox:has(.sz-peek[data-side="1"]:hover) .sz-near[data-side="1"] > .sz-lift {
     opacity: 0.6;
   }
 }
