@@ -276,14 +276,19 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
   );
 
   // Deleting says so and can be taken back; the rows around it keep their size. A panorama wider than a row at that
-  // size fills its row alone and is lower.
+  // size fills its row alone and is lower; it is the only one left out.
   const heights = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('[data-masonry-item]')]
-        .filter((el) => el.offsetWidth < el.parentElement.clientWidth - 1)
-        .map((el) => el.offsetHeight),
-    );
-  const sized = (list) => list.every((h) => Math.abs(h / 188 - 1) <= 0.16);
+    page.evaluate(() => {
+      const items = [...document.querySelectorAll('[data-masonry-item]')];
+      return {
+        count: items.length,
+        heights: items
+          .filter((el) => el.offsetWidth < el.parentElement.clientWidth - 1)
+          .map((el) => el.offsetHeight),
+      };
+    });
+  const sized = ({ count, heights: list }) =>
+    list.length >= count - 1 && list.length > 0 && list.every((h) => Math.abs(h / 188 - 1) <= 0.16);
   const before = await heights();
   await page.click('[data-testid="batch-trash-btn"]', { label: 'delete two pictures' });
   await page.waitForSelector('[data-testid="toast-action"]', { state: 'visible', timeout: 5_000 });
