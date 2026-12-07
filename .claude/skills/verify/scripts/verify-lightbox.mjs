@@ -691,6 +691,13 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
 
   await page.evaluate(() => window.scrollTo(0, 0));
   await checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, 'desktop-1440', 64);
+
+  // Just above the 860px line, where a scrollbar gutter once made the layout and the styles disagree
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 865, height: 900, deviceScaleFactor: 2, mobile: false });
+  await page.waitForTimeout(400);
+  await checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, 'desktop-865', 64);
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await page.waitForTimeout(400);
 }
 
 export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, helpers }) {

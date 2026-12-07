@@ -119,6 +119,12 @@ export function stripProblems(strip, { peek, before, after, title, labelled = fa
   } else if (labelled && details.right - details.left < 280) {
     problems.push(`details are squeezed to ${Math.round(details.right - details.left)}px`);
   }
+  // Laid out for one width and styled for another, the details once sat beside the picture and ran off the screen
+  if (labelled && details?.shown) {
+    if (details.left < -1 || details.right > width + 1) {
+      problems.push(`details run off the screen (${Math.round(details.left)}–${Math.round(details.right)} of ${width})`);
+    }
+  }
   return problems;
 }
 
