@@ -192,6 +192,8 @@ async function main() {
       adminPassword: seedData.adminPassword,
       publicMediaIds: seedData.publicMediaIds,
       gifMediaId: seedData.gifMediaId,
+      panoramaMediaId: seedData.panoramaMediaId,
+      tallMediaId: seedData.tallMediaId,
       privateMediaId: seedData.privateMediaId,
       publicCollectionSlugs: seedData.publicCollectionSlugs,
       privateCollectionSlug: seedData.privateCollectionSlug,

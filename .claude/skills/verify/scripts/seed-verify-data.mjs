@@ -92,7 +92,52 @@ const BACKGROUND_ARTWORKS = [
   ],
 }));
 
+/** The oldest two, at the end of the wall: shapes too wide or too narrow to give up a corner to the wall label. */
+const PANORAMA_ID = '01JSHIZUKUPUB0000000000030';
+const TALL_ID = '01JSHIZUKUPUB0000000000031';
+const EXTREME_ARTWORKS = [
+  {
+    id: PANORAMA_ID,
+    title: 'Harbour Panorama',
+    width: 2700,
+    height: 300,
+    shapes: [
+      { kind: 'rect', x: 0, y: 180, w: 2700, h: 120, rx: 0, fill: 'accent2' },
+      { kind: 'circle', cx: 2100, cy: 110, r: 60, fill: 'accent' },
+      { kind: 'rect', x: 240, y: 120, w: 900, h: 80, rx: 12, fill: '#FFFFFF' },
+    ],
+  },
+  {
+    id: TALL_ID,
+    title: 'Long Chat Screenshot',
+    width: 540,
+    height: 3240,
+    shapes: Array.from({ length: 12 }, (_, i) => ({
+      kind: 'rect',
+      x: i % 2 ? 180 : 40,
+      y: 80 + i * 260,
+      w: 320,
+      h: 180,
+      rx: 24,
+      fill: i % 2 ? 'accent' : 'accent2',
+    })),
+  },
+].map((art) => ({
+  mediaType: 'image',
+  visibility: 'public',
+  note: 'PRIVATE_NOTE_EXTREME',
+  ocrText: '',
+  agentSummary: '',
+  tags: ['background'],
+  collections: [],
+  bg: '#EEF2FA',
+  accent: '#1D4ED8',
+  accent2: '#BFDBFE',
+  ...art,
+}));
+
 const SAMPLE_ARTWORKS = [
+  ...EXTREME_ARTWORKS,
   ...BACKGROUND_ARTWORKS,
   {
     id: '01JSHIZUKUPUB0000000000008',
@@ -480,6 +525,8 @@ async function main() {
       sessionSecret,
       publicMediaIds: SAMPLE_ARTWORKS.filter((a) => a.visibility === 'public').map((a) => a.id),
       gifMediaId: '01JSHIZUKUGIF0000000000007',
+      panoramaMediaId: PANORAMA_ID,
+      tallMediaId: TALL_ID,
       privateMediaId: '01JSHIZUKUPRV0000000000005',
       publicCollectionSlugs: ['cobalt-study', 'quiet-frames'],
       privateCollectionSlug: 'private-vault',

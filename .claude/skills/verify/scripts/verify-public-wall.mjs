@@ -301,7 +301,9 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     const boxes = Array.from(document.querySelectorAll('[data-masonry-item]')).map((el) => {
       const rect = el.getBoundingClientRect();
       const img = el.querySelector('img.sz-color');
-      return { rect, cropped: Math.abs(rect.width / rect.height - img.naturalWidth / img.naturalHeight) };
+      // Relative, so a half-pixel row on a 9:1 panorama is not counted as cropping
+      const ratio = rect.width / rect.height / (img.naturalWidth / img.naturalHeight);
+      return { rect, cropped: Math.abs(Math.log(ratio)) };
     });
     const firstSpread = boxes.filter((box) => Math.abs(box.rect.top - wallRect.top) < 1);
     // Share of the first screen that is picture, not interface
