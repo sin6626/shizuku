@@ -2,6 +2,8 @@ import { MotionConfig } from 'motion/react';
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 
+import { Toaster } from './components/ui/toaster';
+import { TooltipProvider } from './components/ui/tooltip';
 import { LightboxVisibilityProvider } from './lib/lightbox-context';
 import type { LightboxRouteState } from './lib/lightbox-math';
 import { MediaDetailPage, MediaLightboxModalRoute } from './routes/MediaDetailPage';
@@ -68,11 +70,14 @@ function AppRoutes() {
 export function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <LightboxVisibilityProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </LightboxVisibilityProvider>
+      <TooltipProvider>
+        <LightboxVisibilityProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </LightboxVisibilityProvider>
+        <Toaster />
+      </TooltipProvider>
     </MotionConfig>
   );
 }

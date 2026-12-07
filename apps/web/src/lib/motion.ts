@@ -81,3 +81,22 @@ export function createStaggerItemTransition(index: number, reducedMotion: boolea
 export function useReducedMotionFlag(): boolean {
   return Boolean(useReducedMotion());
 }
+
+/**
+ * Springs for the primitives in components/ui. Critically damped or just under, so a panel
+ * settles with one soft breath instead of a wobble. Reduced motion falls back to the 150ms fade.
+ */
+export const SPRINGS = {
+  /** Menus, popovers, tooltips: unfolds from its trigger. */
+  pop: { type: 'spring', stiffness: 560, damping: 38, mass: 0.8 },
+  /** Dialogs: rises a little and settles. */
+  dialog: { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 },
+  /** Selection pills and highlights gliding between items. */
+  pill: { type: 'spring', stiffness: 520, damping: 42, mass: 0.7 },
+} as const satisfies Record<string, Transition>;
+
+export function springOrFade(spring: Transition, reducedMotion: boolean): Transition {
+  return reducedMotion
+    ? { duration: MOTION_DURATIONS.reducedFadeMs / 1000, ease: 'linear' }
+    : spring;
+}

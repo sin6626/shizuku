@@ -1,5 +1,5 @@
 import type { AdminCollectionDTO, ApiTokenSummary } from '@shizuku/shared';
-import { Check, Copy, LogOut, Plus, X } from 'lucide-react';
+import { KeyRound, LogOut, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -8,6 +8,9 @@ import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { LibraryShell } from '../components/LibraryShell';
+import { CopyButton } from '../components/ui/copy-button';
+import { Segmented } from '../components/ui/segmented';
+import { Tip } from '../components/ui/tooltip';
 import { formatTimestampLabel } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -220,133 +223,141 @@ export function LibrarySettingsPage() {
             />
           )}
 
-          <h1>API Token</h1>
+          <h1>设置</h1>
 
-          {createdBanner && (
-            <div role="status" data-testid="created-token-banner" className="sz-fresh">
-              <code data-testid="created-token-plain" onCopy={() => setCopiedPlainToken(true)}>
-                {createdBanner.plainToken}
-              </code>
-              <p>
-                「{createdBanner.name}」只显示这一次
-                {copyTokenError && <span role="alert">，{copyTokenError}</span>}
-              </p>
+          <section className="sz-panel" aria-labelledby="tokens-title">
+            <header className="sz-panel-head">
+              <span className="sz-panel-icon" aria-hidden="true">
+                <Icon icon={KeyRound} />
+              </span>
+              <div>
+                <h2 id="tokens-title">API Token</h2>
+                <p>手机收图和整理助手都靠它登录。</p>
+              </div>
+            </header>
+
+            {createdBanner && (
+              <div role="status" data-testid="created-token-banner" className="sz-fresh">
+                <div>
+                  <p>
+                    「{createdBanner.name}」只显示这一次
+                    {copyTokenError && <span role="alert">，{copyTokenError}</span>}
+                  </p>
+                  <code data-testid="created-token-plain" onCopy={() => setCopiedPlainToken(true)}>
+                    {createdBanner.plainToken}
+                  </code>
+                </div>
+                <CopyButton
+                  copied={copiedPlainToken}
+                  onCopy={() => void handleCopyPlainToken()}
+                  testId="created-token-copy"
+                />
+                <Tip label="收起">
+                  <button
+                    type="button"
+                    onClick={() => (copiedPlainToken ? setCreatedBanner(null) : setDiscardOpen(true))}
+                    aria-label="收起"
+                    data-testid="created-token-dismiss"
+                    className="sz-icon-btn"
+                  >
+                    <Icon icon={X} />
+                  </button>
+                </Tip>
+              </div>
+            )}
+
+            {tokensError ? (
+              <ErrorState
+                compact
+                message={tokensError}
+                onRetry={() => setTokensReloadTick((prev) => prev + 1)}
+              />
+            ) : tokens.length > 0 ? (
+              <ul data-testid="token-list" className="sz-token-list">
+                {tokens.map((token) => {
+                  const revoked = token.revokedAt !== null;
+                  return (
+                    <li
+                      key={token.id}
+                      data-testid={`token-row-${token.id}`}
+                      data-token-status={revoked ? 'revoked' : 'active'}
+                    >
+                      <b>{token.name}</b>
+                      <code>{token.tokenPrefix}…</code>
+                      <span className="sz-scope" data-scope={revoked ? 'revoked' : token.scopes.includes('write') ? 'write' : 'read'}>
+                        {revoked ? '已吊销' : scopeText(token.scopes)}
+                      </span>
+                      <time className="tabular-nums">
+                        {formatTimestampLabel(token.lastUsedAt, '还没用过')}
+                      </time>
+                      {revoked ? (
+                        <span />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevokeError(null);
+                            setRevokeTarget(token);
+                          }}
+                          data-testid={`revoke-token-btn-${token.id}`}
+                          data-tone="danger"
+                          className="sz-btn"
+                        >
+                          吊销
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : !tokensLoading ? (
+              <p className="sz-panel-empty">还没有 Token。</p>
+            ) : null}
+
+            <form onSubmit={handleCreateToken} data-testid="create-token-form" className="sz-token-form">
+              <input
+                type="text"
+                value={tokenName}
+                onChange={(e) => setTokenName(e.target.value)}
+                placeholder="新 Token 的名称，比如「我的手机」"
+                aria-label="Token 名称"
+                maxLength={80}
+                required
+                data-testid="token-name-input"
+                className="sz-field"
+              />
+              <Segmented
+                label="权限"
+                value={writable ? 'write' : 'read'}
+                onChange={(next) => setSelectedScopes(next === 'write' ? ['read', 'write'] : ['read'])}
+                options={[
+                  { value: 'read', label: '只读', testId: 'token-scope-read' },
+                  { value: 'write', label: '读写', testId: 'token-scope-write' },
+                ]}
+              />
               <button
-                type="button"
-                onClick={() => void handleCopyPlainToken()}
-                data-testid="created-token-copy"
+                type="submit"
+                disabled={creatingToken || tokenName.trim().length === 0}
+                data-testid="create-token-submit"
                 data-tone="primary"
                 className="sz-btn"
               >
-                <Icon icon={copiedPlainToken ? Check : Copy} />
-                {copiedPlainToken ? '已复制' : '复制'}
+                <Icon icon={Plus} />
+                {creatingToken ? '创建中…' : '新建'}
               </button>
-              <button
-                type="button"
-                onClick={() => (copiedPlainToken ? setCreatedBanner(null) : setDiscardOpen(true))}
-                aria-label="收起"
-                data-testid="created-token-dismiss"
-                className="sz-icon-btn"
-              >
-                <Icon icon={X} />
-              </button>
+            </form>
+            {createTokenError && (
+              <p role="alert" data-testid="create-token-error">
+                {createTokenError}
+              </p>
+            )}
+          </section>
+
+          <section className="sz-panel sz-session" aria-label="会话">
+            <div>
+              <h2>会话</h2>
+              {logoutError ? <p role="alert">{logoutError}</p> : <p>这台浏览器已登录</p>}
             </div>
-          )}
-
-          {tokensError ? (
-            <ErrorState
-              compact
-              message={tokensError}
-              onRetry={() => setTokensReloadTick((prev) => prev + 1)}
-            />
-          ) : tokens.length > 0 ? (
-            <ul data-testid="token-list">
-              {tokens.map((token) => {
-                const revoked = token.revokedAt !== null;
-                return (
-                  <li
-                    key={token.id}
-                    data-testid={`token-row-${token.id}`}
-                    data-token-status={revoked ? 'revoked' : 'active'}
-                  >
-                    <b>{token.name}</b>
-                    <code>{token.tokenPrefix}…</code>
-                    <span>{revoked ? '已吊销' : scopeText(token.scopes)}</span>
-                    <time className="tabular-nums">
-                      {formatTimestampLabel(token.lastUsedAt, '还没用过')}
-                    </time>
-                    {revoked ? (
-                      <span />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRevokeError(null);
-                          setRevokeTarget(token);
-                        }}
-                        data-testid={`revoke-token-btn-${token.id}`}
-                        data-tone="danger"
-                        className="sz-btn"
-                      >
-                        吊销
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : !tokensLoading ? (
-            <p>还没有 Token。手机收图和整理助手都靠它登录。</p>
-          ) : null}
-
-          <form onSubmit={handleCreateToken} data-testid="create-token-form">
-            <input
-              type="text"
-              value={tokenName}
-              onChange={(e) => setTokenName(e.target.value)}
-              placeholder="新 Token 的名称"
-              aria-label="Token 名称"
-              maxLength={80}
-              required
-              data-testid="token-name-input"
-            />
-            <div role="group" aria-label="权限" className="sz-segments">
-              <button
-                type="button"
-                aria-pressed={!writable}
-                onClick={() => setSelectedScopes(['read'])}
-                data-testid="token-scope-read"
-              >
-                只读
-              </button>
-              <button
-                type="button"
-                aria-pressed={writable}
-                onClick={() => setSelectedScopes(['read', 'write'])}
-                data-testid="token-scope-write"
-              >
-                读写
-              </button>
-            </div>
-            <button
-              type="submit"
-              disabled={creatingToken || tokenName.trim().length === 0}
-              data-testid="create-token-submit"
-              className="sz-btn"
-            >
-              <Icon icon={Plus} />
-              {creatingToken ? '创建中…' : '新建'}
-            </button>
-          </form>
-          {createTokenError && (
-            <p role="alert" data-testid="create-token-error">
-              {createTokenError}
-            </p>
-          )}
-
-          <h1>会话</h1>
-          <div className="sz-session">
-            {logoutError ? <p role="alert">{logoutError}</p> : <span>这台浏览器已登录</span>}
             <button
               type="button"
               onClick={handleLogout}
@@ -356,7 +367,7 @@ export function LibrarySettingsPage() {
               <Icon icon={LogOut} />
               退出登录
             </button>
-          </div>
+          </section>
         </div>
       </LibraryShell>
 

@@ -108,12 +108,86 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     'guard-search-keeps-collections-and-counts',
     search.names >= 3 &&
       search.namesWidth > 200 &&
-      search.fieldWidth === 320 &&
+      search.fieldWidth === 340 &&
       search.text === '' &&
       search.pressed === 1 &&
       search.tiles > 0 &&
       search.count === `${search.tiles} 张`,
     search,
+  );
+  // With the tag panel open, the first click on a picture folds the panel, lets go of the field and opens that
+  // picture: nothing is swallowed. A click on bare top bar only folds the panel.
+  const outside = await page.evaluate(() => {
+    // The last picture with a part on screen, clear of the panel and the bar: click the middle of what shows
+    const panel = document.querySelector('[data-testid="public-search-panel"]').getBoundingClientRect();
+    const barBottom = document.querySelector('.sz-top').getBoundingClientRect().bottom;
+    const seen = [...document.querySelectorAll('[data-testid^="media-tile-"]')]
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        const top = Math.max(r.top, barBottom);
+        const bottom = Math.min(r.bottom, window.innerHeight);
+        const clear = r.right < panel.left || r.left > panel.right || top > panel.bottom;
+        return { el, clear, at: [r.left + r.width / 2, (top + bottom) / 2], shows: bottom - top };
+      })
+      .filter((tile) => tile.clear && tile.shows > 40);
+    const pick = seen.at(-1);
+    return { id: pick.el.dataset.testid.replace('media-tile-', ''), at: pick.at };
+  });
+  await page.mouse.click(outside.at[0], outside.at[1], { label: 'click a picture beside the search' });
+  await page.waitForTimeout(500);
+  const folded = await page.evaluate(() => ({
+    panel: Boolean(document.querySelector('[data-testid="public-search-panel"]')),
+    field: Boolean(document.querySelector('[data-testid="public-search-form"]')),
+    focused: document.activeElement?.getAttribute('data-testid') ?? '',
+    opened: document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId ?? null,
+  }));
+  await page.press('body', 'Escape');
+  await page.waitForFunction(() => !document.querySelector('[data-testid="media-lightbox"]'), {}, { timeout: 5_000 });
+  await page.waitForTimeout(300);
+  await page.click('[data-testid="public-search-input"]', { label: 'click the field again' });
+  await page.waitForTimeout(500);
+  const reopened = await has(page, '[data-testid="public-search-panel"]');
+  const blank = await page.evaluate(() => {
+    const bar = document.querySelector('.sz-top').getBoundingClientRect();
+    const names = document.querySelector('.sz-names').getBoundingClientRect();
+    const field = document.querySelector('[data-testid="public-search-form"]').getBoundingClientRect();
+    return [(names.right + field.left) / 2, bar.top + bar.height / 2];
+  });
+  await page.mouse.click(blank[0], blank[1], { label: 'click bare top bar' });
+  await page.waitForTimeout(500);
+  const blankFold = await page.evaluate(() => ({
+    panel: Boolean(document.querySelector('[data-testid="public-search-panel"]')),
+    focused: document.activeElement?.getAttribute('data-testid') ?? '',
+    lightbox: Boolean(document.querySelector('[data-testid="media-lightbox"]')),
+  }));
+  recordCheck(
+    checks,
+    'guard-search-first-click-on-a-picture-opens-it',
+    !folded.panel &&
+      folded.field &&
+      folded.focused !== 'public-search-input' &&
+      folded.opened === outside.id &&
+      reopened &&
+      !blankFold.panel &&
+      blankFold.focused !== 'public-search-input' &&
+      !blankFold.lightbox,
+    { folded, picture: outside.id, reopened, blankFold },
+  );
+  // Plain words search pictures, even when they are a tag's own name, and the tags stay out of the results' way;
+  // an empty field or a `#` brings them back
+  await page.fill('[data-testid="public-search-input"]', seed.publicTag);
+  await page.waitForTimeout(700);
+  const plainWordsPanel = await has(page, '[data-testid="public-search-panel"]');
+  await page.fill('[data-testid="public-search-input"]', `#${seed.publicTag.slice(0, 2)}`);
+  await page.waitForTimeout(500);
+  const hashPanel = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="public-search-panel"] .sz-tags button')].map((el) => el.textContent),
+  );
+  recordCheck(
+    checks,
+    'guard-search-plain-words-keep-tags-out-of-the-way',
+    !plainWordsPanel && hashPanel.some((tag) => tag.includes(seed.publicTag.slice(0, 2))),
+    { plainWordsPanel, hashPanel },
   );
   await page.click('[data-testid="public-search-clear"]', { label: 'close the search' });
 
@@ -235,13 +309,45 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
         el.dataset.testid.replace('library-card-', ''),
       ),
     );
+  // A filter lives in the address: it survives a reload and Back takes it off again
+  const shown = () =>
+    page.evaluate(() => ({
+      search: window.location.search,
+      seen: [...new Set([...document.querySelectorAll('[data-media-visibility]')].map((el) => el.dataset.mediaVisibility))],
+    }));
+  await page.click('[data-testid="library-visibility-pill-public"]', { label: 'show only public pictures' });
+  await page.waitForTimeout(800);
+  const filtered = await shown();
+  await page.reload();
+  await page.waitForSelector('[data-testid="library-masonry"]', { state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(800);
+  const reloaded = await shown();
+  await page.evaluate(() => window.history.back());
+  await page.waitForTimeout(1_000);
+  const unfiltered = await shown();
+  recordCheck(
+    checks,
+    'guard-library-filter-in-the-address',
+    filtered.search.includes('visibility=public') &&
+      filtered.seen.join() === 'public' &&
+      reloaded.search === filtered.search &&
+      reloaded.seen.join() === 'public' &&
+      !unfiltered.search.includes('visibility') &&
+      unfiltered.seen.includes('private'),
+    { filtered, reloaded, unfiltered },
+  );
+
   const ids = await cards();
-  /** The middle of the last picture: well away from every menu, and a picture for sure. */
+  /**
+   * The middle of the third picture: top row, not one of the two that get chosen, and clear of every popup (the
+   * filter menu drops from the top-right corner, the batch popovers rise from the bottom bar, where the seed's last
+   * picture, a 9:1 panorama, would sit under them).
+   */
   const onPicture = () =>
     page.evaluate((id) => {
       const r = document.querySelector(`[data-testid="library-card-${id}"]`).getBoundingClientRect();
       return [r.left + r.width / 2, r.top + r.height / 2];
-    }, ids.at(-1));
+    }, ids[2]);
 
   // A click beside an open menu closes the menu, and that is all it does
   await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter menu' });
@@ -295,7 +401,14 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
   await page.waitForTimeout(700);
   const toast = await page.evaluate(() => {
     const el = document.querySelector('[data-testid="toast"]');
-    return { role: el.getAttribute('role'), text: el.textContent };
+    const r = el.getBoundingClientRect();
+    const page = document.body.getBoundingClientRect();
+    return {
+      role: el.getAttribute('role'),
+      text: el.textContent,
+      // Centred on the page (the scrollbar gutter is not part of it)
+      offCentre: Math.round(Math.abs((r.left + r.right) / 2 - (page.left + page.right) / 2)),
+    };
   });
   const after = await heights();
   screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-undo.png')));
@@ -313,6 +426,7 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     'guard-delete-says-so-and-can-be-undone',
     toast.role === 'status' &&
       toast.text === '2 张已移入回收站撤销' &&
+      toast.offCentre <= 2 &&
       left.length === ids.length - 2 &&
       String(back) === String(ids) &&
       !(await has(page, '[data-testid="toast-action"]')),
@@ -450,17 +564,34 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
     );
     await page.click('[data-testid="batch-clear-btn"]', { label: 'stop choosing' });
 
-    // One arrow per line in the filter menu
-    await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter menu' });
-    await page.waitForTimeout(400);
-    const arrows = await page.evaluate(
-      () =>
-        [...document.querySelectorAll('[data-testid="filter-parent-collections"] > span')].filter(
-          (el) => el.querySelector('svg') && el.getBoundingClientRect().width > 0,
-        ).length,
+    // Phones filter in a bottom sheet: everything one thumb away, nothing cascading off the screen
+    await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter sheet' });
+    await page.waitForTimeout(600);
+    const sheet = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="library-filter-menu"]');
+      if (!el) {
+        return null;
+      }
+      const r = el.getBoundingClientRect();
+      return {
+        bottomGap: Math.round(window.innerHeight - r.bottom),
+        width: Math.round(r.width),
+        chips: el.querySelectorAll('.sz-choice').length,
+        cascading: el.querySelectorAll('[data-testid^="filter-parent-"]').length,
+      };
+    });
+    recordCheck(
+      checks,
+      'guard-phone-filter-is-a-bottom-sheet',
+      sheet !== null &&
+        Math.abs(sheet.bottomGap) <= 1 &&
+        sheet.width === (await page.evaluate(() => window.innerWidth)) &&
+        sheet.chips >= 2 &&
+        sheet.cascading === 0,
+      { sheet },
     );
-    recordCheck(checks, 'guard-phone-filter-menu-has-one-arrow-per-line', arrows === 1, { arrows });
     await page.press('body', 'Escape');
+    await page.waitForTimeout(500);
   } finally {
     await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.cdp('Emulation.setEmulatedMedia', { features: [] });

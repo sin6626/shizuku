@@ -12,14 +12,14 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { parseTagInput } from '../lib/admin-helpers';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
-import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
-import { ClickAway } from './ClickAway';
+import { SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
-import { Toast } from './Toast';
+import { Popover } from './ui/popover';
+import { TagInput, withDraft } from './ui/tag-input';
+import { notify } from './ui/toaster';
 
 const UNDO_MS = 6000;
 
@@ -58,15 +58,13 @@ export function BatchSelectionBar({
   onError,
 }: BatchSelectionBarProps) {
   const reducedMotion = useReducedMotionFlag();
-  const panelTransition = createPanelTransition(reducedMotion);
 
   const [busy, setBusy] = useState(false);
   const [activePopover, setActivePopover] = useState<ActivePopover>(null);
+  const [tagChips, setTagChips] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState('');
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
-  /** Pictures that just went to the trash and can still come straight back. */
-  const [trashed, setTrashed] = useState<readonly string[] | null>(null);
 
   const tagInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,20 +79,12 @@ export function BatchSelectionBar({
       setActivePopover(null);
       setPurgeConfirmOpen(false);
       setPurgeError(null);
+      setTagChips([]);
       setTagDraft('');
     }
   }, [visible]);
 
-  useEffect(() => {
-    if (!trashed) {
-      return;
-    }
-    const timer = window.setTimeout(() => setTrashed(null), UNDO_MS);
-    return () => window.clearTimeout(timer);
-  }, [trashed]);
-
   const undoTrash = async (ids: readonly string[]) => {
-    setTrashed(null);
     try {
       await apiClient.library.batchMedia({ ids: [...ids], action: 'restore' });
       dispatchLibraryMutated();
@@ -103,28 +93,7 @@ export function BatchSelectionBar({
     }
   };
 
-  useEffect(() => {
-    if (activePopover === 'tag') {
-      requestAnimationFrame(() => tagInputRef.current?.focus({ preventScroll: true }));
-    }
-  }, [activePopover]);
-
-  useEffect(() => {
-    if (!activePopover) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setActivePopover(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [activePopover]);
-
-  const executeBatch = async (input: BatchActionInput) => {
+  const executeBatch = async (input: BatchActionInput, doneMessage?: string) => {
     if (busy || selectedIds.length === 0) {
       return;
     }
@@ -178,8 +147,20 @@ export function BatchSelectionBar({
           request = { ids: [...selectedIds], action: 'purge' };
           break;
       }
+      const thumbUrl = stack[stack.length - 1]?.thumbUrl;
       await apiClient.library.batchMedia(request);
-      setTrashed(input.action === 'trash' ? request.ids : null);
+      if (input.action === 'trash') {
+        const ids = request.ids;
+        notify({
+          id: 'batch-trash',
+          message: `${ids.length} 张已移入回收站`,
+          thumbUrl,
+          duration: UNDO_MS,
+          action: { label: '撤销', onClick: () => void undoTrash(ids) },
+        });
+      } else if (doneMessage) {
+        notify({ kind: 'done', message: doneMessage, thumbUrl });
+      }
       onBatchCompleted();
     } catch (err: unknown) {
       onError(formatApiErrorMessage(err, '批量操作失败，请稍后重试'));
@@ -188,13 +169,18 @@ export function BatchSelectionBar({
     }
   };
 
+  const pendingTags = withDraft(tagChips, tagDraft);
+
   const handleSubmitBatchTags = async (event: React.FormEvent) => {
     event.preventDefault();
-    const parsed = parseTagInput(tagDraft);
-    if (parsed.length === 0) {
+    if (pendingTags.length === 0) {
       return;
     }
-    await executeBatch({ action: 'add_tags', payload: { tags: parsed } });
+    await executeBatch(
+      { action: 'add_tags', payload: { tags: pendingTags } },
+      `${count} 张加上了 ${pendingTags.map((tag) => `#${tag}`).join(' ')}`,
+    );
+    setTagChips([]);
     setTagDraft('');
   };
 
@@ -218,37 +204,100 @@ export function BatchSelectionBar({
     }
   };
 
+  const toggle = (which: Exclude<ActivePopover, null>) => (open: boolean) =>
+    setActivePopover(open ? which : null);
+
   return (
     <>
-      {activePopover && <ClickAway onClick={() => setActivePopover(null)} />}
       <AnimatePresence>
         {visible && (
           <motion.div
             role="toolbar"
             aria-label="批量图片操作"
             data-testid="batch-selection-bar"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.96 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 28, scale: 0.92 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.96 }}
-            transition={panelTransition}
+            exit={
+              reducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 20, scale: 0.96, transition: { duration: 0.16, ease: 'easeIn' } }
+            }
+            transition={springOrFade(SPRINGS.dialog, reducedMotion)}
             data-batch-bar=""
-            style={{ x: '-50%' }}
             className="sz-batch"
           >
-            {/* Add to collection */}
-            <AnimatePresence>
-              {activePopover === 'collection' && (
-                <motion.div
-                  data-testid="batch-collection-popover"
-                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-                  transition={panelTransition}
-                  className="absolute bottom-[calc(100%+8px)] left-0 z-50 max-h-[260px] w-[240px] overflow-y-auto rounded-menu bg-surface p-2 shadow-float"
+            <span className="sz-stack" aria-hidden="true">
+              {stack.map((item, index) => (
+                <img
+                  key={item.id}
+                  src={item.thumbUrl}
+                  alt=""
+                  style={{ rotate: `${(index - (stack.length - 1) / 2) * 8}deg` }}
+                />
+              ))}
+            </span>
+            <b data-testid="batch-selected-count" className="tabular-nums">
+              <motion.span
+                key={count}
+                initial={reducedMotion ? false : { y: -8, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={springOrFade(SPRINGS.pop, reducedMotion)}
+              >
+                {count}
+              </motion.span>{' '}
+              张
+            </b>
+
+            {isTrashView ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void executeBatch({ action: 'restore' }, `${count} 张放回了图库`)}
+                  data-testid="batch-restore-btn"
+                  data-tone="quiet"
+                  className="sz-btn"
                 >
-                  <div className="px-2 py-1 text-[12px] font-medium text-ink-tertiary">
-                    选择目标合集
-                  </div>
+                  <Icon icon={RotateCcw} />
+                  <span>放回</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setPurgeError(null);
+                    setPurgeConfirmOpen(true);
+                  }}
+                  data-testid="batch-purge-btn"
+                  data-tone="danger"
+                  className="sz-btn"
+                >
+                  <Icon icon={Trash2} />
+                  <span>彻底删除</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Popover
+                  open={activePopover === 'collection'}
+                  onOpenChange={toggle('collection')}
+                  label="选择目标合集"
+                  testId="batch-collection-popover"
+                  className="w-[248px]"
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid="batch-add-collection-btn"
+                      data-tone="quiet"
+                      className="sz-btn"
+                    >
+                      <Icon icon={FolderPlus} />
+                      <span>加入合集</span>
+                    </button>
+                  }
+                >
+                  <div className="sz-menu-heading">加入合集</div>
                   {collections.length > 0 ? (
                     collections.map((col) => (
                       <button
@@ -256,127 +305,39 @@ export function BatchSelectionBar({
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          void executeBatch({
-                            action: 'add_collections',
-                            payload: { collectionIds: [col.id] },
-                          })
+                          void executeBatch(
+                            { action: 'add_collections', payload: { collectionIds: [col.id] } },
+                            `${count} 张加入了「${col.name}」`,
+                          )
                         }
                         data-testid={`batch-collection-option-${col.id}`}
-                        className="flex h-9 w-full items-center justify-between gap-2 rounded-control px-3 text-left text-[14px] text-ink hover:bg-mist"
+                        className="sz-menu-item sz-menu-button"
                       >
-                        <span className="truncate">{col.name}</span>
-                        <span className="shrink-0 tabular-nums text-[12px] text-ink-tertiary">
-                          {col.mediaCount}
-                        </span>
+                        {col.coverThumbUrl ? (
+                          <img src={col.coverThumbUrl} alt="" className="sz-menu-thumb" />
+                        ) : (
+                          <span className="sz-menu-thumb" />
+                        )}
+                        <span className="sz-menu-label">{col.name}</span>
+                        <span className="sz-menu-meta tabular-nums">{col.mediaCount}</span>
                       </button>
                     ))
                   ) : (
-                    <div className="px-3 py-2 text-[14px] text-ink-tertiary">暂无合集</div>
+                    <div className="sz-menu-heading">还没有合集</div>
                   )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Batch add tags */}
-            <AnimatePresence>
-              {activePopover === 'tag' && (
-                <motion.form
-                  onSubmit={handleSubmitBatchTags}
-                  data-testid="batch-tag-popover"
-                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
-                  transition={panelTransition}
-                  className="absolute bottom-[calc(100%+8px)] left-1/2 z-50 flex w-[280px] -translate-x-1/2 items-center gap-2 rounded-menu bg-surface p-3 shadow-float"
-                >
-                  <input
-                    ref={tagInputRef}
-                    type="text"
-                    value={tagDraft}
-                    onChange={(e) => setTagDraft(e.target.value)}
-                    placeholder="输入标签，逗号或空格分隔"
-                    data-testid="batch-tag-input"
-                    className="h-9 min-w-0 flex-1 rounded-control bg-mist px-3 text-[14px] text-ink placeholder:text-ink-tertiary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-accent"
-                  />
-                  <button
-                    type="submit"
-                    disabled={busy || parseTagInput(tagDraft).length === 0}
-                    data-testid="batch-tag-submit"
-                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-control bg-accent px-3 text-[14px] font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
-                  >
-                    添加
-                  </button>
-                </motion.form>
-              )}
-            </AnimatePresence>
-
-            <span className="sz-stack" aria-hidden="true">
-              {stack.map((item, index) => (
-                <img
-                  key={item.id}
-                  src={item.thumbUrl}
-                  alt=""
-                  style={{ rotate: `${(index - (stack.length - 1) / 2) * 7}deg` }}
-                />
-              ))}
-            </span>
-            <b data-testid="batch-selected-count" className="tabular-nums">
-              {count} 张
-            </b>
-
-            {isTrashView ? (
-              <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void executeBatch({ action: 'restore' })}
-                    data-testid="batch-restore-btn"
-                    data-tone="quiet"
-                    className="sz-btn"
-                  >
-                    <Icon icon={RotateCcw} />
-                    <span>放回</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setPurgeError(null);
-                      setPurgeConfirmOpen(true);
-                    }}
-                    data-testid="batch-purge-btn"
-                    data-tone="danger"
-                    className="sz-btn"
-                  >
-                    <Icon icon={Trash2} />
-                    <span>彻底删除</span>
-                  </button>
-              </>
-            ) : (
-              <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      setActivePopover((prev) => (prev === 'collection' ? null : 'collection'))
-                    }
-                    data-testid="batch-add-collection-btn"
-                    data-tone="quiet"
-                    aria-expanded={activePopover === 'collection'}
-                    className="sz-btn"
-                  >
-                    <Icon icon={FolderPlus} />
-                    <span>加入合集</span>
-                  </button>
+                </Popover>
                 {currentCollectionId && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      void executeBatch({
-                        action: 'remove_collections',
-                        payload: { collectionIds: [currentCollectionId] },
-                      })
+                      void executeBatch(
+                        {
+                          action: 'remove_collections',
+                          payload: { collectionIds: [currentCollectionId] },
+                        },
+                        `${count} 张移出了这个合集`,
+                      )
                     }
                     data-testid="batch-remove-collection-btn"
                     data-tone="quiet"
@@ -386,61 +347,93 @@ export function BatchSelectionBar({
                     <span>移出合集</span>
                   </button>
                 )}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setActivePopover((prev) => (prev === 'tag' ? null : 'tag'))}
-                    data-testid="batch-tag-btn"
-                    data-tone="quiet"
-                    aria-expanded={activePopover === 'tag'}
-                    className="sz-btn"
-                  >
-                    <Icon icon={Tag} />
-                    <span>标签</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void executeBatch({
-                        action: 'set_visibility',
-                        payload: { visibility: 'public' },
-                      })
-                    }
-                    data-testid="batch-set-public-btn"
-                    data-tone="quiet"
-                    className="sz-btn"
-                  >
-                    <Icon icon={Eye} />
-                    <span>公开</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void executeBatch({
-                        action: 'set_visibility',
-                        payload: { visibility: 'private' },
-                      })
-                    }
-                    data-testid="batch-set-private-btn"
-                    data-tone="quiet"
-                    className="sz-btn"
-                  >
-                    <Icon icon={Lock} />
-                    <span>私密</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void executeBatch({ action: 'trash' })}
-                    data-testid="batch-trash-btn"
-                    data-tone="danger"
-                    className="sz-btn"
-                  >
-                    <Icon icon={Trash2} />
-                    <span>删除</span>
-                  </button>
+                <Popover
+                  open={activePopover === 'tag'}
+                  onOpenChange={toggle('tag')}
+                  label="加标签"
+                  testId="batch-tag-popover"
+                  className="sz-tag-pop"
+                  initialFocus={tagInputRef}
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid="batch-tag-btn"
+                      data-tone="quiet"
+                      className="sz-btn"
+                    >
+                      <Icon icon={Tag} />
+                      <span>标签</span>
+                    </button>
+                  }
+                >
+                  <form onSubmit={handleSubmitBatchTags} className="grid gap-3 p-2">
+                    <TagInput
+                      ref={tagInputRef}
+                      tags={tagChips}
+                      draft={tagDraft}
+                      onChange={(tags, draft) => {
+                        setTagChips(tags);
+                        setTagDraft(draft);
+                      }}
+                      label="要加的标签"
+                      placeholder="输入标签，回车或逗号隔开"
+                      testId="batch-tag-input"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || pendingTags.length === 0}
+                      data-testid="batch-tag-submit"
+                      data-tone="primary"
+                      className="sz-btn justify-self-end"
+                    >
+                      给 {count} 张加上
+                    </button>
+                  </form>
+                </Popover>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void executeBatch(
+                      { action: 'set_visibility', payload: { visibility: 'public' } },
+                      `${count} 张挂上了公开图墙`,
+                    )
+                  }
+                  data-testid="batch-set-public-btn"
+                  data-tone="quiet"
+                  className="sz-btn"
+                >
+                  <Icon icon={Eye} />
+                  <span>公开</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void executeBatch(
+                      { action: 'set_visibility', payload: { visibility: 'private' } },
+                      `${count} 张收回了私库`,
+                    )
+                  }
+                  data-testid="batch-set-private-btn"
+                  data-tone="quiet"
+                  className="sz-btn"
+                >
+                  <Icon icon={Lock} />
+                  <span>私密</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void executeBatch({ action: 'trash' })}
+                  data-testid="batch-trash-btn"
+                  data-tone="danger"
+                  className="sz-btn"
+                >
+                  <Icon icon={Trash2} />
+                  <span>删除</span>
+                </button>
               </>
             )}
 
@@ -457,11 +450,6 @@ export function BatchSelectionBar({
           </motion.div>
         )}
       </AnimatePresence>
-
-      <Toast
-        message={trashed && `${trashed.length} 张已移入回收站`}
-        action={trashed && { label: '撤销', onClick: () => void undoTrash(trashed) }}
-      />
 
       <ConfirmDialog
         open={purgeConfirmOpen}

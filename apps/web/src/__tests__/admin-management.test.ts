@@ -7,6 +7,7 @@ import {
   computeShiftSelectionRange,
   formatTimestampLabel,
   parseTagInput,
+  shownByCollections,
 } from '../lib/admin-helpers';
 import { apiClient } from '../lib/api';
 
@@ -22,6 +23,17 @@ describe('T12 admin management helpers & API contract', () => {
   it('parses and deduplicates tag input with mixed separators and # prefixes', () => {
     expect(parseTagInput(' #设计, 建筑，#设计   UI ')).toEqual(['设计', '建筑', 'UI']);
     expect(parseTagInput('   ###  ')).toEqual([]);
+  });
+
+  it('says a private picture in a public collection is seen by visitors, in one set of words', () => {
+    const open = { name: '久遠真', visibility: 'public' } as const;
+    const shut = { name: '私藏草稿', visibility: 'private' } as const;
+    expect(shownByCollections('private', [shut])).toBeNull();
+    expect(shownByCollections('private', [shut, open])).toBe('随公开合集「久遠真」对外可见');
+    expect(shownByCollections('private', [open, { ...open, name: '日常拾遗' }])).toBe(
+      '随公开合集「久遠真」等 2 个对外可见',
+    );
+    expect(shownByCollections('public', [open])).toBeNull();
   });
 
   it('formats timestamps gracefully with empty fallback', () => {

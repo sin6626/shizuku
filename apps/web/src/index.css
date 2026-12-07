@@ -4,8 +4,13 @@
 @import "./styles/gallery.css";
 @import "./styles/notice.css";
 @import "./styles/lightbox.css";
+@import "./styles/ui.css";
 
-/* Single source of design tokens (DESIGN.md §3). Every token is also a Tailwind utility. */
+/*
+ * Single source of design tokens (DESIGN.md). Every token is also a Tailwind utility.
+ * Clear sky over still water: white paper, ice mist, one clear blue that runs from pale to deep.
+ * The first block keeps the values the login page was finished against; the sky scale is everything else.
+ */
 @theme static {
   /* Surfaces: a white wall, one mist tone, no dark mode */
   --color-bg: #ffffff;
@@ -34,17 +39,46 @@
   --color-danger-soft: #fbeef1;
   --color-success: #14724a;
 
+  /* The sky: canvas → mist → fills → clear blue → deep water */
+  --color-sky-25: #f8fbff;
+  --color-sky-50: #f1f7fe;
+  --color-sky-100: #e5f0fd;
+  --color-sky-200: #d2e5fb;
+  --color-sky-300: #aecdf5;
+  --color-sky-400: #77aded;
+  --color-sky-500: #3c88e5;
+  --color-sky-600: #1d6dd6;
+  --color-sky-700: #0a53be;
+  --color-sky-800: #08429a;
+  --color-sky-900: #0b2b5c;
+  --color-line: rgba(29, 99, 196, 0.1);
+  --color-line-strong: rgba(29, 99, 196, 0.2);
+  --color-glass: rgba(248, 251, 255, 0.74);
+
   --font-sans: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
   --font-display: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
 
   --radius-print: 3px;
+  --radius-photo: 6px;
   --radius-control: 8px;
+  --radius-field: 12px;
   --radius-menu: 12px;
+  --radius-pop: 16px;
   --radius-dialog: 20px;
+  --radius-sheet: 28px;
 
   --shadow-float: 0 0 0 1px rgba(8, 48, 92, 0.08), 0 2px 6px rgba(8, 48, 92, 0.05),
     0 16px 48px -12px rgba(8, 48, 92, 0.22);
   --shadow-print: 0 1px 2px rgba(8, 48, 92, 0.1), 0 24px 64px -24px rgba(8, 48, 92, 0.34);
+
+  /* Shadows are blue water, never grey smoke */
+  --shadow-hair: 0 0 0 1px var(--color-line);
+  --shadow-lift: 0 0 0 1px rgba(29, 99, 196, 0.08), 0 1px 2px rgba(14, 62, 138, 0.08),
+    0 4px 12px -4px rgba(14, 62, 138, 0.12);
+  --shadow-pop: 0 0 0 1px rgba(29, 99, 196, 0.09), 0 2px 6px -1px rgba(14, 62, 138, 0.08),
+    0 18px 44px -12px rgba(14, 62, 138, 0.3);
+  --shadow-glow: 0 8px 22px -8px rgba(29, 109, 214, 0.62);
+  --shadow-focus: 0 0 0 4px rgba(60, 136, 229, 0.18);
 }
 
 :root {
@@ -55,6 +89,13 @@
   --motion-quick: 160ms;
   --motion-move: 360ms;
   --motion-develop: 900ms;
+  /* A drop of water: clear on top, deeper where it gathers */
+  --gradient-drop: linear-gradient(180deg, #4290ea 0%, #1d6dd6 48%, #0a53be 100%);
+  --gradient-drop-hover: linear-gradient(180deg, #3584e3 0%, #135fc9 48%, #08479f 100%);
+  /* Morning light from above the wall; fades to the canvas long before the pictures end */
+  --gradient-sky: radial-gradient(120% 360px at 50% -140px, #e6f1fe 0%, rgba(230, 241, 254, 0) 100%),
+    radial-gradient(48% 320px at 100% -100px, rgba(119, 173, 237, 0.14) 0%, rgba(119, 173, 237, 0) 100%);
+  --canvas: var(--color-sky-25);
 }
 
 @media (max-width: 699px) {
@@ -139,33 +180,43 @@
   display: none;
 }
 
-/* ---- Controls ---- */
+/* ---- Controls: soft drops of blue on white ---- */
 .sz-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-control);
-  background: var(--color-fill);
-  color: var(--color-text);
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--color-sky-100);
+  color: var(--color-sky-900);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
   transition:
     background-color var(--motion-quick) var(--motion-curve),
+    box-shadow var(--motion-quick) var(--motion-curve),
     color var(--motion-quick) var(--motion-curve),
-    transform var(--motion-quick) var(--motion-curve);
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.sz-btn:hover {
-  background: var(--color-ice);
+@media (hover: hover) {
+  .sz-btn:hover {
+    background: var(--color-sky-200);
+  }
+
+  .sz-icon-btn:hover {
+    background: var(--color-sky-100);
+    color: var(--color-sky-800);
+  }
 }
 
 .sz-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.96);
+  transition-duration: 80ms;
 }
 
 .sz-btn:disabled {
@@ -174,20 +225,40 @@
 }
 
 .sz-btn[data-tone="primary"] {
-  background: var(--color-accent);
+  background: var(--gradient-drop);
   color: var(--color-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(4, 38, 96, 0.18),
+    var(--shadow-glow);
+  text-shadow: 0 1px 0 rgba(4, 38, 96, 0.18);
 }
 
 .sz-btn[data-tone="primary"]:hover {
-  background: var(--color-accent-hover);
+  background: var(--gradient-drop-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(4, 38, 96, 0.2),
+    0 10px 26px -8px rgba(29, 109, 214, 0.72);
+}
+
+/* Not yet possible: a flat outline, never a faded drop that still looks pressable */
+.sz-btn[data-tone="primary"]:disabled {
+  background: var(--color-sky-25);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-sky-400);
+  text-shadow: none;
+  opacity: 1;
 }
 
 .sz-btn[data-tone="quiet"] {
   background: transparent;
+  color: var(--color-text-secondary);
 }
 
 .sz-btn[data-tone="quiet"]:hover {
-  background: var(--color-fill);
+  background: var(--color-sky-100);
+  color: var(--color-sky-800);
 }
 
 .sz-btn[data-tone="danger"] {
@@ -199,103 +270,85 @@
   background: var(--color-danger-soft);
 }
 
+.sz-btn[data-tone="solid-danger"] {
+  background: linear-gradient(180deg, #cf3a57 0%, #b4233f 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 8px 20px -8px rgba(180, 35, 63, 0.6);
+}
+
+.sz-btn[data-tone="solid-danger"]:hover {
+  background: linear-gradient(180deg, #c2304d 0%, #9e1d36 100%);
+}
+
 .sz-icon-btn {
   display: inline-grid;
   place-items: center;
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
   color: var(--color-text-secondary);
   transition:
     background-color var(--motion-quick) var(--motion-curve),
-    color var(--motion-quick) var(--motion-curve);
+    color var(--motion-quick) var(--motion-curve),
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.sz-icon-btn:hover {
+.sz-icon-btn:active {
+  background: var(--color-sky-200);
+  transform: scale(0.92);
+  transition-duration: 80ms;
+}
+
+.sz-icon-btn[aria-expanded="true"],
+.sz-icon-btn[data-popup-open] {
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
+}
+
+/* The login page was finished against the first controls; its one shared button keeps that look */
+.sz-login .sz-btn {
+  padding: 0 14px;
+  border-radius: var(--radius-control);
   background: var(--color-fill);
   color: var(--color-text);
 }
 
-.sz-icon-btn:active {
+.sz-login .sz-btn:hover {
   background: var(--color-ice);
 }
 
-.sz-switch {
-  position: relative;
-  flex: none;
-  width: 38px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--color-edge);
-  transition: background-color var(--motion-quick) var(--motion-curve);
+.sz-login .sz-btn:active {
+  transform: scale(0.98);
 }
 
-.sz-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(8, 48, 92, 0.25);
-  transition: transform var(--motion-quick) var(--motion-curve);
+/* Everywhere else, focus and selection are clear sky */
+:is(.sz-page, .sz-library, .sz-layer, .sz-dialog, .sz-sheet, .sz-lightbox) :focus-visible {
+  outline-color: var(--color-sky-500);
 }
 
-.sz-switch[aria-checked="true"] {
-  background: var(--color-accent);
+:is(.sz-page, .sz-library, .sz-dialog, .sz-sheet, .sz-lightbox) ::selection {
+  background: var(--color-sky-200);
+  color: var(--color-sky-900);
 }
 
-.sz-switch[aria-checked="true"]::after {
-  transform: translateX(16px);
-}
-
-.sz-switch:disabled {
-  opacity: 0.6;
-}
-
-/* Transient confirmation with the picture it is about */
-.sz-toast {
-  position: fixed;
-  bottom: calc(28px + env(safe-area-inset-bottom));
-  left: 50%;
-  z-index: 90;
-  display: flex;
+.sz-kbd {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
   background: #ffffff;
-  box-shadow: var(--shadow-float);
-  font-size: 13px;
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 1px 0 var(--color-line-strong);
+  color: var(--color-text-tertiary);
+  font-family: inherit;
+  font-size: 11px;
   font-weight: 500;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.sz-toast img {
-  width: 32px;
-  height: 32px;
-  margin-left: -8px;
-  border-radius: 7px;
-  object-fit: cover;
-}
-
-.sz-toast button {
-  height: 36px;
-  margin-right: -12px;
-  padding: 0 12px;
-  border-radius: var(--radius-control);
-  color: var(--color-accent);
-  pointer-events: auto;
-}
-
-.sz-toast button:hover {
-  background: var(--color-fill);
+  line-height: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {

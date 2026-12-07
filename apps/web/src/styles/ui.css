@@ -1,0 +1,754 @@
+/* ---- Primitives (components/ui): every floating thing is opaque white with blue-water shadows ---- */
+.sz-layer {
+  z-index: 70;
+  outline: none;
+}
+
+/* Menus and popovers */
+.sz-menu {
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(420px, var(--available-height, 420px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: var(--radius-pop);
+  background: #ffffff;
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.sz-menu-heading {
+  padding: 8px 10px 4px;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.sz-menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 8px 0 10px;
+  border-radius: 10px;
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 20px;
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.sz-menu-item > :not(.sz-menu-highlight) {
+  position: relative;
+}
+
+.sz-menu-item[data-disabled] {
+  opacity: 0.45;
+}
+
+.sz-menu-highlight {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-sky-100);
+}
+
+.sz-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sz-menu-meta {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.sz-menu-glyph {
+  display: inline-grid;
+  margin-right: 8px;
+  color: var(--color-sky-600);
+  vertical-align: middle;
+}
+
+.sz-menu-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--color-sky-600);
+}
+
+.sz-menu-item[data-checked],
+.sz-menu-item[data-active="true"] {
+  color: var(--color-sky-800);
+  font-weight: 500;
+}
+
+.sz-menu-item[data-popup-open]:not([data-highlighted]) {
+  background: var(--color-sky-100);
+}
+
+.sz-menu-item[data-popup-open] .sz-menu-check,
+.sz-menu-item[data-highlighted] .sz-menu-check {
+  color: var(--color-sky-700);
+}
+
+.sz-menu-separator {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--color-line);
+}
+
+/* Dialogs */
+.sz-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(16, 52, 104, 0.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+}
+
+.sz-dialog-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.sz-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 24px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(29, 99, 196, 0.08),
+    0 2px 6px rgba(14, 62, 138, 0.06),
+    0 32px 72px -20px rgba(14, 62, 138, 0.38);
+  outline: none;
+}
+
+.sz-dialog[data-size="md"] {
+  max-width: 480px;
+}
+
+.sz-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -4px -8px 12px 0;
+}
+
+.sz-dialog-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.015em;
+}
+
+.sz-dialog-text {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.sz-dialog [role="alert"] {
+  margin-top: 12px;
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.sz-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.sz-dialog-actions .sz-btn {
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+/* Fields: mist wells that clear to white with a ring of light when focused */
+.sz-field {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-field);
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-text);
+  caret-color: var(--color-sky-600);
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    box-shadow var(--motion-quick) var(--motion-curve);
+}
+
+textarea.sz-field {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 14px;
+  resize: vertical;
+}
+
+.sz-field::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.sz-field:hover {
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+
+.sz-field:focus {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-sky-500),
+    var(--shadow-focus);
+}
+
+.sz-label-text {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Tooltip */
+.sz-tip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--color-sky-900);
+  box-shadow: 0 6px 16px -6px rgba(11, 43, 92, 0.5);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 140ms var(--motion-curve),
+    transform 200ms var(--motion-curve);
+}
+
+.sz-tip[data-starting-style],
+.sz-tip[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.9) translateY(2px);
+}
+
+.sz-tip[data-instant] {
+  transition: none;
+}
+
+/* Segmented: a mist track, one white thumb */
+.sz-seg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-sky-100);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+.sz-seg-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-seg[data-size="sm"] .sz-seg-item {
+  height: 26px;
+  padding: 0 12px;
+}
+
+.sz-seg[data-icons] .sz-seg-item {
+  width: 34px;
+  padding: 0;
+}
+
+.sz-seg-item:hover {
+  color: var(--color-sky-800);
+}
+
+.sz-seg-item[aria-pressed="true"] {
+  color: var(--color-sky-800);
+}
+
+.sz-seg-item:focus-visible {
+  outline-offset: 0;
+}
+
+.sz-seg-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(29, 99, 196, 0.08),
+    0 1px 2px rgba(14, 62, 138, 0.12),
+    0 4px 10px -4px rgba(14, 62, 138, 0.2);
+}
+
+.sz-seg-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Switch */
+.sz-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--color-sky-200);
+  box-shadow: inset 0 1px 2px rgba(14, 62, 138, 0.12);
+  transition: background-color 220ms var(--motion-curve);
+}
+
+.sz-switch[data-checked] {
+  background: var(--color-sky-600);
+}
+
+.sz-switch[data-disabled] {
+  opacity: 0.6;
+}
+
+.sz-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(11, 43, 92, 0.24),
+    0 2px 6px -2px rgba(11, 43, 92, 0.2);
+  transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.sz-switch-thumb[data-checked] {
+  transform: translateX(16px);
+}
+
+/* Toasts (Sonner places them; this is the card) */
+/* Unstyled toasts get no width from Sonner; the slot spans the stack so the card can centre in it */
+[data-sonner-toaster] [data-sonner-toast] {
+  width: 100%;
+}
+
+.sz-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px 8px 6px 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: var(--shadow-pop);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.sz-toast > img {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-left: -6px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+.sz-toast-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
+}
+
+.sz-toast-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sz-toast[data-kind="busy"] .sz-toast-icon svg {
+  animation: sz-spin 900ms linear infinite;
+}
+
+.sz-toast[data-kind="error"] .sz-toast-icon {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.sz-toast-text {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+}
+
+.sz-toast button {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
+  font-weight: 600;
+  transition: background-color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-toast button:hover {
+  background: var(--color-sky-200);
+}
+
+.sz-toast-level {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-sky-400), var(--color-sky-600));
+  transform-origin: left;
+  transition: transform 500ms var(--motion-curve);
+}
+
+@keyframes sz-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Phone sheets (Vaul) */
+.sz-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(16, 52, 104, 0.24);
+}
+
+.sz-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  max-height: 86svh;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: #ffffff;
+  box-shadow: 0 -12px 40px -12px rgba(14, 62, 138, 0.3);
+  outline: none;
+}
+
+/* Below the sheet: Vaul pulls it up past the edge, and the overscroll stays white */
+.sz-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 200px;
+  background: #ffffff;
+}
+
+.sz-sheet-grip {
+  flex: none;
+  width: 40px;
+  height: 5px;
+  margin: 10px auto 6px;
+  border-radius: 999px;
+  background: var(--color-sky-200);
+}
+
+.sz-sheet-title {
+  padding: 6px 20px 8px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.sz-sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
+}
+
+/* Drop zone: the window becomes still water while files hang over it */
+.sz-dropzone {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--color-mist);
+  pointer-events: none;
+}
+
+.sz-dropzone-well {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 880px);
+  height: min(100%, 560px);
+  border-radius: 40px;
+  background: radial-gradient(60% 70% at 50% 45%, #ffffff 0%, rgba(255, 255, 255, 0.6) 60%, rgba(255, 255, 255, 0) 100%),
+    var(--color-sky-100);
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-sky-300),
+    inset 0 0 80px rgba(60, 136, 229, 0.12);
+  overflow: hidden;
+  text-align: center;
+}
+
+.sz-dropzone-drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 28px;
+  border-radius: 50%;
+  background: var(--gradient-drop);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.32),
+    0 18px 40px -12px rgba(29, 109, 214, 0.7);
+  color: #ffffff;
+}
+
+.sz-dropzone-drop > svg {
+  animation: sz-bob 2.4s ease-in-out infinite;
+}
+
+.sz-dropzone p {
+  position: relative;
+  color: var(--color-sky-900);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.sz-dropzone small {
+  position: relative;
+  margin-top: 8px;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+
+.sz-ripple {
+  position: absolute;
+  inset: 0;
+}
+
+.sz-ripple i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(60, 136, 229, 0.4);
+  animation: sz-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+.sz-ripple i:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.sz-ripple i:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes sz-ripple {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(5.2);
+  }
+}
+
+@keyframes sz-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* Choice chips: one pressed state for filters, collections and anything picked from a few */
+.sz-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve),
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sz-choice:active {
+  transform: scale(0.95);
+}
+
+.sz-choice i {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.sz-choice[aria-pressed="true"] {
+  background: var(--color-sky-600);
+  box-shadow: 0 6px 14px -6px rgba(29, 109, 214, 0.6);
+  color: #ffffff;
+}
+
+.sz-choice[aria-pressed="true"] i {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* Chips and the tag field */
+.sz-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  background: var(--color-sky-100);
+  color: var(--color-sky-800);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sz-chip button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--color-sky-600);
+}
+
+.sz-chip button:hover {
+  background: var(--color-sky-200);
+}
+
+.sz-tag-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    box-shadow var(--motion-quick) var(--motion-curve);
+}
+
+.sz-tag-field:focus-within {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-sky-500),
+    var(--shadow-focus);
+}
+
+.sz-tag-field input {
+  flex: 1;
+  min-width: 96px;
+  height: 26px;
+  background: none;
+  caret-color: var(--color-sky-600);
+}
+
+.sz-tag-field input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.sz-copy-glyph {
+  display: grid;
+  width: 16px;
+  height: 16px;
+}
+
+.sz-copy-glyph > span {
+  grid-area: 1 / 1;
+  display: grid;
+}
+
+@media (max-width: 699px) {
+  .sz-dialog-viewport {
+    align-items: end;
+    padding: 8px;
+  }
+
+  .sz-dialog {
+    padding: 20px;
+    border-radius: 24px;
+  }
+
+  .sz-dropzone-well {
+    border-radius: 28px;
+  }
+}
+
+.sz-seg.sz-seg-fill {
+  display: flex;
+  width: 100%;
+}
+
+.sz-seg-fill .sz-seg-item {
+  flex: 1;
+  height: 36px;
+}

@@ -30,6 +30,8 @@ export interface LibraryTileProps extends LibraryTileActions {
   readonly selectionMode: boolean;
   /** Say who can see it. Only the rarer kind says so; the rest go without saying. */
   readonly marked: boolean;
+  /** Private, yet shown by a public collection: the words for that (see `shownByCollections`). */
+  readonly carried: string | null;
 }
 
 type CopyState = 'idle' | 'busy' | 'copied';
@@ -40,6 +42,7 @@ export function LibraryTile({
   selected,
   selectionMode,
   marked,
+  carried,
   onOpenLightbox,
   onActionError,
   onToggleSelect,
@@ -52,6 +55,7 @@ export function LibraryTile({
   const link = useTileLink((rect) => onOpenLightbox(item, rect));
   const hold = useHold(() => onToggleSelect(item, false));
   const isPublic = item.visibility === 'public';
+  const seenBy = isPublic ? '已公开' : (carried ?? '只有自己');
   const trashed = item.deletedAt !== null;
   const gifPlaying = item.mediaType === 'gif' && active && !selectionMode && !trashed;
 
@@ -102,7 +106,7 @@ export function LibraryTile({
         item={item}
         renderedWidth={renderedWidth}
         gifPlaying={gifPlaying}
-        keepMono={selectionMode || trashed}
+        keepMono={trashed}
       >
         <Link
           {...hold.props}
@@ -166,11 +170,11 @@ export function LibraryTile({
             {marked && (
               <span
                 data-testid={`library-visibility-mark-${item.id}`}
-                title={isPublic ? '已公开' : '只有自己'}
+                title={seenBy}
                 className="sz-notch sz-seen-by"
               >
-                {isPublic ? <Drop /> : <Lock size={11} strokeWidth={2} />}
-                <span className="sr-only">{isPublic ? '已公开' : '只有自己'}</span>
+                {isPublic || carried ? <Drop /> : <Lock size={11} strokeWidth={2} />}
+                <span className="sr-only">{seenBy}</span>
               </span>
             )}
             {renderedWidth >= NARROW_TILE_PX && (

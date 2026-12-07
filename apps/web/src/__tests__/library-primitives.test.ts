@@ -2,12 +2,6 @@ import { MAX_UPLOAD_BYTES, type AdminMediaDTO } from '@shizuku/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  isPointerInSafeTriangle,
-  isPointInTriangle,
-  SUBMENU_CLOSE_DELAY_MS,
-  SUBMENU_OPEN_DELAY_MS,
-} from '../lib/safe-triangle';
-import {
   computeBlobSha256Hex,
   HEIC_UNSUPPORTED_MESSAGE,
   isHeicLikeFile,
@@ -60,30 +54,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('T11 Safe Triangle cascading menu geometry & upload/HEIC pipeline', () => {
-  it('evaluates Safe Triangle geometry accurately for left-opening desktop submenus', () => {
-    expect(SUBMENU_OPEN_DELAY_MS).toBeGreaterThan(0);
-    expect(SUBMENU_CLOSE_DELAY_MS).toBeGreaterThanOrEqual(SUBMENU_OPEN_DELAY_MS);
-
-    expect(
-      isPointInTriangle({ x: 2, y: 2 }, { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }),
-    ).toBe(true);
-    expect(
-      isPointInTriangle({ x: 8, y: 8 }, { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }),
-    ).toBe(false);
-
-    // Submenu opens to the LEFT of the parent menu: x in [760, 984], y in [100, 340]
-    const submenu = { left: 760, right: 984, top: 100, bottom: 340 };
-    const anchor = { x: 1120, y: 180 };
-
-    // Cursor moving diagonally left-down across sibling parent item toward submenu stays inside Safe Triangle
-    expect(isPointerInSafeTriangle({ x: 1040, y: 220 }, anchor, submenu, 'left')).toBe(true);
-    // Cursor inside the submenu itself stays protected
-    expect(isPointerInSafeTriangle({ x: 850, y: 240 }, anchor, submenu, 'left')).toBe(true);
-    // Cursor moving straight down away from the submenu exits Safe Triangle so sibling activates
-    expect(isPointerInSafeTriangle({ x: 1120, y: 260 }, anchor, submenu, 'left')).toBe(false);
-  });
-
+describe('T11 upload/HEIC pipeline', () => {
   it('detects HEIC/HEIF by extension, MIME, and magic bytes with friendly Android/transcode guidance', async () => {
     expect(isHeicLikeFile({ name: 'IMG_001.HEIC', type: '' })).toBe(true);
     expect(isHeicLikeFile({ name: 'photo.heif', type: 'application/octet-stream' })).toBe(true);

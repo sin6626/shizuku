@@ -7,8 +7,8 @@
 .sz-library-main:has(> .sz-notice) {
   display: flex;
   flex-direction: column;
-  min-height: calc(100svh - 64px);
-  padding-bottom: 0;
+  min-height: calc(100svh - 68px);
+  padding-block: 0;
 }
 
 .sz-notice {
@@ -31,9 +31,11 @@
 }
 
 .sz-notice h2 {
+  color: var(--color-sky-900);
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 32px;
+  letter-spacing: -0.015em;
 }
 
 .sz-notice-body > h2 {
@@ -55,9 +57,12 @@
 
 .sz-notice kbd {
   margin: 0 2px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--color-fill);
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 1px 0 var(--color-line-strong);
   color: var(--color-text-secondary);
   font-family: inherit;
   font-size: 13px;
@@ -77,7 +82,16 @@
   position: relative;
   width: clamp(116px, 15svh, 168px);
   aspect-ratio: 4 / 5;
-  margin-bottom: 40px;
+  margin-bottom: 44px;
+}
+
+/* A pool of light the paper rests in */
+.sz-blank-print::before {
+  content: "";
+  position: absolute;
+  inset: -45% -60%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(119, 173, 237, 0.26), rgba(119, 173, 237, 0));
 }
 
 .sz-blank-print i {
@@ -85,22 +99,28 @@
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-print);
-  background: var(--color-fill);
-  color: var(--color-accent);
+  border-radius: 8px;
+  background: linear-gradient(160deg, #e9f2fd 0%, #d4e6fa 100%);
+  color: var(--color-sky-600);
 }
 
 .sz-blank-print i:first-child {
-  transform: rotate(-8deg);
+  border: 7px solid #f7fbff;
+  background: linear-gradient(160deg, #dbe9fb 0%, #bcd6f6 100%) padding-box;
+  box-shadow:
+    0 0 0 1px rgba(29, 99, 196, 0.08),
+    0 12px 28px -16px rgba(14, 62, 138, 0.42);
+  transform: translate(-22%, 6%) rotate(-12deg);
 }
 
 .sz-blank-print i:last-child {
   border: 9px solid #ffffff;
-  background: var(--color-ice) padding-box;
+  background: linear-gradient(165deg, #e6f0fd 0%, #c9def8 100%) padding-box;
   box-shadow:
-    0 0 0 1px rgba(8, 48, 92, 0.05),
-    0 1px 2px rgba(8, 48, 92, 0.08),
-    0 18px 36px -18px rgba(8, 48, 92, 0.3);
+    0 0 0 1px rgba(29, 99, 196, 0.08),
+    0 2px 4px rgba(14, 62, 138, 0.08),
+    0 24px 44px -20px rgba(14, 62, 138, 0.42);
+  transform: rotate(3deg);
 }
 
 /* On the public wall: white frames with a wide mat, hung on one centre line */
@@ -147,10 +167,10 @@
   content: "";
   display: block;
   height: 100%;
-  background: var(--color-mist);
+  background: linear-gradient(170deg, #eef5fe 0%, #dbe9fa 100%);
   box-shadow:
-    inset 0 2px 4px rgba(8, 48, 92, 0.2),
-    inset 0 0 0 1px rgba(8, 48, 92, 0.08);
+    inset 0 2px 4px rgba(14, 62, 138, 0.18),
+    inset 0 0 0 1px rgba(14, 62, 138, 0.08);
 }
 
 .sz-frames i:nth-child(1) {
@@ -172,8 +192,10 @@
 
 /* One blue button per screen: the one in the middle is the one to press */
 .sz-library:has(.sz-notice [data-tone="primary"]) .sz-upload-btn {
-  background: var(--color-fill);
-  color: var(--color-text);
+  background: var(--color-sky-100);
+  box-shadow: none;
+  color: var(--color-sky-800);
+  text-shadow: none;
 }
 
 @media (max-width: 767px) {

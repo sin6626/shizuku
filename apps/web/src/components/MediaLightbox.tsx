@@ -32,7 +32,7 @@ import { useViewport } from '../lib/use-viewport';
 import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
 import { Icon } from './Icon';
 import { LightboxInspector } from './LightboxInspector';
-import { Toast } from './Toast';
+import { notify } from './ui/toaster';
 
 export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
@@ -187,6 +187,18 @@ export function MediaLightbox({
   const reducedMotion = useReducedMotionFlag();
   const { setHiddenMediaId, requestFocusOnReveal } = useLightboxVisibility();
   const copyImage = useCopyImage(media.id, copyUrl);
+  const copyFailed = copyImage.state === 'error';
+  useEffect(() => {
+    if (copyImage.notice) {
+      notify({
+        id: 'copy-image',
+        kind: copyFailed ? 'error' : 'done',
+        message: copyImage.notice,
+        thumbUrl: media.thumbUrl,
+        duration: copyFailed ? 5000 : 1800,
+      });
+    }
+  }, [copyFailed, copyImage.notice, media.thumbUrl]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport(rootRef);
@@ -805,8 +817,6 @@ export function MediaLightbox({
           </Link>
         )}
       </div>
-
-      <Toast message={copyImage.notice} thumbUrl={media.thumbUrl} />
     </div>
   );
 }

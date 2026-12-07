@@ -13,11 +13,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { LayoutGroup } from 'motion/react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { createPanelTransition, useReducedMotionFlag } from '../lib/motion';
+import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
 import {
@@ -26,12 +26,17 @@ import {
   type LibraryFilterState,
   type LibraryVisibilityChoice,
 } from './LibraryFilterMenu';
+import { Glide } from './ui/glide';
+import { Segmented } from './ui/segmented';
+import { Sheet } from './ui/sheet';
+import { Tip } from './ui/tooltip';
 
 import '../styles/library.css';
+import '../styles/library-manage.css';
 
 export type LibraryNav = 'all' | 'unorganized' | 'trash' | 'collection' | 'settings';
 
-export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 188 } as const;
+export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 236 } as const;
 
 export interface LibraryShellProps {
   readonly collections: readonly AdminCollectionDTO[];
@@ -68,6 +73,7 @@ function LibraryToolbar({
   readonly toolbar: LibraryToolbarProps;
 }) {
   const { search, visibility, filter, rowHeight, onRowHeightChange, onFilesChosen } = toolbar;
+  const phone = useMedia(PHONE_QUERY);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -108,7 +114,7 @@ function LibraryToolbar({
               }
             }}
             data-testid="library-search-input"
-            placeholder="标题、标签、备注、图内文字"
+            placeholder={phone ? '标题、标签、备注' : '标题、标签、备注、图内文字'}
             aria-label="搜索私库"
           />
           {search.value ? (
@@ -124,30 +130,35 @@ function LibraryToolbar({
               <Icon icon={X} />
             </button>
           ) : (
-            <kbd>⌘K</kbd>
+            <kbd className="sz-kbd">⌘K</kbd>
           )}
         </form>
       )}
 
       {visibility && (
-        <div role="group" aria-label="可见范围" className="sz-segments">
-          {VISIBILITY_OPTIONS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={visibility.value === key}
-              data-testid={`library-visibility-pill-${key}`}
-              onClick={() => visibility.onChange(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="可见范围"
+          value={visibility.value}
+          onChange={visibility.onChange}
+          className="sz-visibility"
+          options={VISIBILITY_OPTIONS.map(([key, label]) => ({
+            value: key,
+            label,
+            testId: `library-visibility-pill-${key}`,
+          }))}
+        />
       )}
 
       <span className="flex-1" />
 
-      <label className="sz-density" title="图片大小">
+      <label
+        className="sz-density"
+        style={
+          {
+            '--fill': `${((rowHeight - ROW_HEIGHT_RANGE.min) / (ROW_HEIGHT_RANGE.max - ROW_HEIGHT_RANGE.min)) * 100}%`,
+          } as React.CSSProperties
+        }
+      >
         <Grid2x2 size={15} strokeWidth={1.6} aria-hidden="true" />
         <input
           type="range"
@@ -171,17 +182,18 @@ function LibraryToolbar({
       )}
 
       {onFilesChosen && (
-        <FilePickButton
-          onFiles={onFilesChosen}
-          inputTestId="upload-file-input"
-          data-testid="library-upload-btn"
-          data-tone="primary"
-          className="sz-btn sz-upload-btn"
-          title="收图：也可以直接拖进来，或按 ⌘V 粘贴"
-        >
-          <Icon icon={Plus} />
-          <span>收图</span>
-        </FilePickButton>
+        <Tip label="也可以直接拖进来，或按 ⌘V 粘贴">
+          <FilePickButton
+            onFiles={onFilesChosen}
+            inputTestId="upload-file-input"
+            data-testid="library-upload-btn"
+            data-tone="primary"
+            className="sz-btn sz-upload-btn"
+          >
+            <Icon icon={Plus} />
+            <span>收图</span>
+          </FilePickButton>
+        </Tip>
       )}
     </>
   );
@@ -198,6 +210,11 @@ const NAV_ITEMS: ReadonlyArray<{
   { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash2 },
 ];
 
+/** The soft white tile under the current place; it glides when the place changes. */
+function Here({ on }: { readonly on: boolean }) {
+  return on ? <Glide layoutId="sz-side-here" className="sz-side-here" /> : null;
+}
+
 export function LibraryShell({
   collections,
   activeNav,
@@ -206,42 +223,21 @@ export function LibraryShell({
   toolbar,
   children,
 }: LibraryShellProps) {
-  const reducedMotion = useReducedMotionFlag();
-  const transition = createPanelTransition(reducedMotion);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const menuRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
+  const group = useId();
 
-  const closeDrawer = () => {
-    setDrawerOpen(false);
-    requestAnimationFrame(() => menuRef.current?.focus({ preventScroll: true }));
-  };
-
-  useEffect(() => {
-    if (!drawerOpen) {
-      return;
-    }
-    drawerRef.current?.querySelector('a')?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeDrawer();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen]);
-
-  const sidebar = (
-    <>
+  const sidebar = (inSheet: boolean) => (
+    <LayoutGroup id={`${group}-${inSheet ? 'sheet' : 'side'}`}>
       <div className="sz-side-head">
-        <Link to="/library" aria-label="私库首页">
-          <img src="/icon-light.svg" alt="" width={28} height={28} />
+        <Link to="/library" aria-label="私库首页" className="sz-side-brand">
+          <img src="/icon-light.svg" alt="" width={30} height={30} />
           Shizuku
         </Link>
-        <Link to="/" aria-label="看公开图墙" title="看公开图墙" className="sz-icon-btn">
-          <Icon icon={Globe} />
-        </Link>
+        <Tip label="看公开图墙">
+          <Link to="/" aria-label="看公开图墙" className="sz-icon-btn">
+            <Icon icon={Globe} />
+          </Link>
+        </Tip>
       </div>
 
       <nav aria-label="图库视图">
@@ -253,6 +249,7 @@ export function LibraryShell({
             aria-current={activeNav === item.key ? 'page' : undefined}
             data-testid={`library-nav-${item.key}`}
           >
+            <Here on={activeNav === item.key} />
             <Icon icon={item.icon} className="sz-side-icon" />
             <span>{item.label}</span>
           </Link>
@@ -261,40 +258,51 @@ export function LibraryShell({
 
       <div className="sz-side-title">
         合集
-        <button
-          type="button"
-          onClick={() => {
-            setDrawerOpen(false);
-            onOpenCreateCollection();
-          }}
-          aria-label="新建合集"
-          title="新建合集"
-          data-testid="create-collection-trigger"
-          className="sz-icon-btn"
-        >
-          <Icon icon={Plus} />
-        </button>
+        <Tip label="新建合集" side="right">
+          <button
+            type="button"
+            onClick={() => {
+              setDrawerOpen(false);
+              onOpenCreateCollection();
+            }}
+            aria-label="新建合集"
+            data-testid="create-collection-trigger"
+            className="sz-icon-btn"
+          >
+            <Icon icon={Plus} />
+          </button>
+        </Tip>
       </div>
       <nav aria-label="私库合集">
-        {collections.map((col) => (
-          <Link
-            key={col.id}
-            to={`/library/collections/${encodeURIComponent(col.slug)}`}
-            title={col.visibility === 'public' ? '公开合集' : undefined}
-            onClick={() => setDrawerOpen(false)}
-            aria-current={
-              activeNav === 'collection' && activeCollectionSlug === col.slug ? 'page' : undefined
-            }
-          >
-            {col.coverThumbUrl ? (
-              <img src={col.coverThumbUrl} alt="" />
-            ) : (
-              <Icon icon={Folder} className="sz-side-icon" />
-            )}
-            <span>{col.name}</span>
-            <i className="tabular-nums">{col.mediaCount}</i>
-          </Link>
-        ))}
+        {collections.map((col) => {
+          const here = activeNav === 'collection' && activeCollectionSlug === col.slug;
+          const link = (
+            <Link
+              key={col.id}
+              to={`/library/collections/${encodeURIComponent(col.slug)}`}
+              onClick={() => setDrawerOpen(false)}
+              aria-current={here ? 'page' : undefined}
+              data-public={col.visibility === 'public' || undefined}
+            >
+              <Here on={here} />
+              {col.coverThumbUrl ? (
+                <img src={col.coverThumbUrl} alt="" />
+              ) : (
+                <Icon icon={Folder} className="sz-side-icon" />
+              )}
+              <span>{col.name}</span>
+              <i className="tabular-nums">{col.mediaCount}</i>
+            </Link>
+          );
+          // The blue dot by the count says the collection is public; the tip says what that means
+          return col.visibility === 'public' ? (
+            <Tip key={col.id} side="right" label="公开合集：里面的图访客都能看到">
+              {link}
+            </Tip>
+          ) : (
+            link
+          );
+        })}
       </nav>
 
       <nav aria-label="设置" className="sz-side-foot">
@@ -303,54 +311,32 @@ export function LibraryShell({
           onClick={() => setDrawerOpen(false)}
           aria-current={activeNav === 'settings' ? 'page' : undefined}
         >
+          <Here on={activeNav === 'settings'} />
           <Icon icon={Settings} className="sz-side-icon" />
           <span>设置</span>
         </Link>
       </nav>
-    </>
+    </LayoutGroup>
   );
 
   return (
     <div className="sz-library">
       <aside data-testid="library-sidebar" className="sz-side no-scrollbar">
-        {sidebar}
+        {sidebar(false)}
       </aside>
 
-      <AnimatePresence>
-        {drawerOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <motion.button
-              type="button"
-              aria-label="关闭侧栏"
-              onClick={closeDrawer}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={transition}
-              className="absolute inset-0 bg-scrim"
-            />
-            <motion.aside
-              ref={drawerRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label="图库导航"
-              data-testid="library-mobile-drawer"
-              initial={reducedMotion ? { opacity: 0 } : { x: '-100%' }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { x: '-100%' }}
-              transition={transition}
-              className="sz-side sz-drawer no-scrollbar"
-            >
-              {sidebar}
-            </motion.aside>
-          </div>
-        )}
-      </AnimatePresence>
+      <Sheet
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        title="图库导航"
+        testId="library-mobile-drawer"
+      >
+        <div className="sz-side sz-drawer">{sidebar(true)}</div>
+      </Sheet>
 
-      <div className="min-w-0">
+      <div className="sz-library-body">
         <header data-testid="library-topbar" className="sz-library-top" data-bare={!toolbar}>
           <button
-            ref={menuRef}
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="打开侧栏"

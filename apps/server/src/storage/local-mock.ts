@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import { copyFile, mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 
 import { MAX_UPLOAD_BYTES, PRIVATE_CACHE_CONTROL } from '@shizuku/shared';
 import { Hono, type Context } from 'hono';
@@ -46,6 +46,39 @@ interface StoredObjectMeta {
   readonly contentType: string;
   readonly contentLength: number;
   readonly cacheControl: string;
+}
+
+interface OpenedObjectStream extends ObjectStreamResult {
+  readonly closeHandle: () => Promise<void>;
+}
+
+function toUint8Array(chunk: unknown): Uint8Array {
+  if (Buffer.isBuffer(chunk)) {
+    return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  }
+  if (chunk instanceof Uint8Array) {
+    return chunk;
+  }
+  if (typeof chunk === 'string') {
+    return Buffer.from(chunk, 'utf8');
+  }
+  throw new TypeError(`Unexpected stream chunk type: ${typeof chunk}`);
+}
+
+function closeReadableAndHandle(
+  stream: Readable,
+  closeHandle: () => Promise<void>,
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (stream.closed) {
+      void closeHandle().finally(resolve);
+      return;
+    }
+    stream.once('close', () => {
+      void closeHandle().finally(resolve);
+    });
+    destroyReadableSafely(stream);
+  });
 }
 
 function isErrnoNotFound(err: unknown): boolean {
@@ -269,7 +302,10 @@ export class LocalS3MockAdapter implements StorageAdapter {
     return `${this.baseUrl}/_mock-s3/private/${encodedKey}?${query.toString()}`;
   }
 
-  async getObjectStream(bucket: StorageBucket, key: string): Promise<ObjectStreamResult> {
+  private async openObjectStream(
+    bucket: StorageBucket,
+    key: string,
+  ): Promise<OpenedObjectStream> {
     const filePath = this.resolveBucketFilePath(bucket, key);
     let handle;
     try {
@@ -286,18 +322,23 @@ export class LocalS3MockAdapter implements StorageAdapter {
       const meta = await this.readMeta(bucket, key);
       const stream = handle.createReadStream({ autoClose: true, emitClose: true });
 
-      let handleClosed = false;
-      const closeHandleOnce = () => {
-        if (handleClosed) {
-          return;
+      let closePromise: Promise<void> | undefined;
+      const closeHandle = (): Promise<void> => {
+        if (!closePromise) {
+          closePromise = handle.close().catch(() => undefined);
         }
-        handleClosed = true;
-        void handle.close().catch(() => undefined);
+        return closePromise;
       };
-      stream.once('close', closeHandleOnce);
+      const triggerClose = (): void => {
+        void closeHandle();
+      };
+      stream.once('close', triggerClose);
+      stream.once('end', triggerClose);
+      stream.once('error', triggerClose);
 
       return {
         stream,
+        closeHandle,
         contentLength: meta?.contentLength ?? fileStat.size,
         contentType: meta?.contentType ?? inferContentTypeFromKey(key),
         cacheControl:
@@ -308,6 +349,19 @@ export class LocalS3MockAdapter implements StorageAdapter {
       await handle.close().catch(() => undefined);
       throw err;
     }
+  }
+
+  async getObjectStream(bucket: StorageBucket, key: string): Promise<ObjectStreamResult> {
+    const { stream, contentLength, contentType, cacheControl } = await this.openObjectStream(
+      bucket,
+      key,
+    );
+    return {
+      stream,
+      contentLength,
+      contentType,
+      cacheControl,
+    };
   }
 
   async getObjectBuffer(
@@ -638,7 +692,119 @@ export class LocalS3MockAdapter implements StorageAdapter {
     }
   }
 
+  private createResponseBodyStream(
+    bucket: StorageBucket,
+    key: string,
+    signal: AbortSignal,
+  ): ReadableStream<Uint8Array> {
+    let activeStream: Readable | null = null;
+    let activeCloseHandle: (() => Promise<void>) | null = null;
+    let openingPromise: Promise<OpenedObjectStream> | null = null;
+    let iterator: AsyncIterator<unknown> | null = null;
+    let closed = false;
+    let cleanupPromise: Promise<void> | null = null;
+
+    const cleanup = (): Promise<void> => {
+      closed = true;
+      signal.removeEventListener('abort', onAbort);
+      if (cleanupPromise) {
+        return cleanupPromise;
+      }
+      cleanupPromise = (async () => {
+        const pendingOpen = openingPromise;
+        if (pendingOpen) {
+          const opened = await pendingOpen.catch(() => null);
+          if (opened && opened.stream !== activeStream) {
+            await closeReadableAndHandle(opened.stream, opened.closeHandle);
+          }
+        }
+        const streamToDestroy = activeStream;
+        const closeHandle = activeCloseHandle;
+        activeStream = null;
+        activeCloseHandle = null;
+        iterator = null;
+        if (streamToDestroy && closeHandle) {
+          await closeReadableAndHandle(streamToDestroy, closeHandle);
+        } else if (closeHandle) {
+          await closeHandle();
+        }
+      })();
+      return cleanupPromise;
+    };
+
+    const onAbort = (): void => {
+      void cleanup();
+    };
+
+    return new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          if (closed || signal.aborted) {
+            await cleanup();
+            try {
+              controller.close();
+            } catch {
+              // Controller may already be closed/cancelled when client aborts concurrently.
+            }
+            return;
+          }
+
+          try {
+            if (!iterator) {
+              const pendingOpen = this.openObjectStream(bucket, key);
+              openingPromise = pendingOpen;
+              const opened = await pendingOpen;
+              if (openingPromise === pendingOpen) {
+                openingPromise = null;
+              }
+              if (closed || signal.aborted) {
+                await closeReadableAndHandle(opened.stream, opened.closeHandle);
+                await cleanup();
+                try {
+                  controller.close();
+                } catch {
+                  // Ignore already-closed controller on concurrent abort.
+                }
+                return;
+              }
+              activeStream = opened.stream;
+              activeCloseHandle = opened.closeHandle;
+              signal.addEventListener('abort', onAbort, { once: true });
+              iterator = opened.stream[Symbol.asyncIterator]();
+            }
+
+            const next = await iterator.next();
+            if (closed || signal.aborted) {
+              await cleanup();
+              return;
+            }
+            if (next.done) {
+              await cleanup();
+              controller.close();
+              return;
+            }
+            controller.enqueue(toUint8Array(next.value));
+          } catch (err) {
+            const wasClosed = closed || signal.aborted;
+            await cleanup();
+            if (wasClosed) {
+              return;
+            }
+            controller.error(err);
+          }
+        },
+        cancel: async () => {
+          await cleanup();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+  }
+
   private async handleReadRequest(c: Context, headOnly: boolean): Promise<Response> {
+    // Touch request signal before any await so @hono/node-server attaches its AbortController
+    // to outgoing socket close events and propagates early client disconnects.
+    const { signal } = c.req.raw;
     const extracted = this.extractBucketAndKey(c);
     if (extracted instanceof Response) {
       return extracted;
@@ -681,12 +847,11 @@ export class LocalS3MockAdapter implements StorageAdapter {
       c.header('Content-Disposition', buildContentDispositionHeader(downloadFilename));
     }
 
-    if (headOnly) {
+    if (headOnly || signal.aborted) {
       return c.body(null, 200);
     }
 
-    const { stream } = await this.getObjectStream(bucket, key);
-    const webStream = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+    const webStream = this.createResponseBodyStream(bucket, key, signal);
     return c.body(webStream, 200);
   }
 }

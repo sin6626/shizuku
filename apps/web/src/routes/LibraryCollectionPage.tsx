@@ -14,7 +14,10 @@ import { LibraryGrid } from '../components/LibraryGrid';
 import { AddPicturesNotice } from '../components/LibraryNotice';
 import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
-import { DropOverlay, UploadTray } from '../components/UploadTray';
+import { UploadTray } from '../components/UploadTray';
+import { DropZone } from '../components/ui/dropzone';
+import { Switch } from '../components/ui/switch';
+import { Tip } from '../components/ui/tooltip';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -194,7 +197,6 @@ export function LibraryCollectionPage() {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
-        hasMore: more.hasMore,
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
         originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
@@ -202,7 +204,7 @@ export function LibraryCollectionPage() {
       };
       navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
     },
-    [items, location, more.hasMore, navigate],
+    [items, location, navigate],
   );
 
   const handleToggleSelect = useCallback(
@@ -320,22 +322,20 @@ export function LibraryCollectionPage() {
           <div data-testid="collection-manage-bar" className="sz-collection-head">
             <div>
               <h1>{current.name}</h1>
-              {current.description && <p>{current.description}</p>}
+              <p className="sz-collection-meta">
+                <span className="tabular-nums">{current.mediaCount} 张</span>
+                {current.description && <span>{current.description}</span>}
+              </p>
             </div>
-            <label className="flex items-center gap-3 text-[13px] font-medium">
-              <span className="flex items-center gap-2">
-                <Drop size={9} />
-                {isPublic ? '已公开' : '只有自己'}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isPublic}
-                aria-label="公开合集"
+            <label className="sz-public-toggle" data-public={isPublic}>
+              <Drop size={10} />
+              <span>{isPublic ? '已公开' : '只有自己'}</span>
+              <Switch
+                checked={isPublic}
+                onCheckedChange={() => void handleToggleVisibility()}
                 disabled={visibilityBusy}
-                onClick={() => void handleToggleVisibility()}
-                data-testid="collection-visibility-toggle"
-                className="sz-switch"
+                label="公开合集"
+                testId="collection-visibility-toggle"
               />
             </label>
             {isPublic && (
@@ -358,20 +358,20 @@ export function LibraryCollectionPage() {
               <Icon icon={Pencil} />
               编辑
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteConfirmOpen(true);
-              }}
-              data-testid="collection-delete-btn"
-              data-tone="danger"
-              aria-label="删除合集"
-              title="删除合集"
-              className="sz-btn"
-            >
-              <Icon icon={Trash2} />
-            </button>
+            <Tip label="删除合集">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteConfirmOpen(true);
+                }}
+                data-testid="collection-delete-btn"
+                aria-label="删除合集"
+                className="sz-icon-btn sz-icon-danger"
+              >
+                <Icon icon={Trash2} />
+              </button>
+            </Tip>
           </div>
         )}
 
@@ -396,6 +396,7 @@ export function LibraryCollectionPage() {
           <>
             <LibraryGrid
               items={items}
+              collections={collections}
               arrangement="flat"
               rowHeight={rowHeight}
               selectedIds={selectedSet}
@@ -425,7 +426,7 @@ export function LibraryCollectionPage() {
         onError={setActionError}
       />
 
-      <DropOverlay active={uploads.dragActive} target={`「${current?.name ?? slug}」`} />
+      <DropZone active={uploads.dragActive} target={`「${current?.name ?? slug}」`} />
 
       <CreateCollectionModal
         open={createColOpen}

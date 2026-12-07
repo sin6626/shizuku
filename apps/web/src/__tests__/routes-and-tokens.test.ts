@@ -41,7 +41,7 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     ]);
   });
 
-  it('defines DESIGN.md light-only blue-and-white CSS tokens with zero dark mode or gradients', () => {
+  it('defines DESIGN.md light-only blue-and-white CSS tokens with no dark mode', () => {
     const css = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
     const styleDir = path.join(WEB_ROOT, 'src/styles');
     const allCss = [css, ...readdirSync(styleDir).map((name) => readFileSync(path.join(styleDir, name), 'utf8'))].join('\n');
@@ -54,8 +54,11 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     expect(css).toContain('--motion-curve: cubic-bezier(0.32, 0.72, 0, 1);');
     expect(css).toContain('color-scheme: only light;');
     expect(css).toContain('prefers-reduced-motion: reduce');
-    // No painted gradients. A mask paints nothing; it only lets the end of a scrolling list fade out.
-    expect(allCss.replace(/mask-image:[^;]+;/g, '')).not.toMatch(/(linear|radial|conic)-gradient/);
+    // The sky scale and the water-drop gradient are the colour of the whole site, not of one component
+    expect(css).toContain('--color-sky-500: #3c88e5;');
+    expect(css).toContain('--gradient-drop:');
+    // No grey ink: a mask's black only means opaque
+    expect(allCss.replace(/mask-image:[^;]+;/g, '')).not.toMatch(/#(?:000|111|222|333)(?:000)?\b/);
     expect(allCss).not.toContain('prefers-color-scheme: dark');
   });
 

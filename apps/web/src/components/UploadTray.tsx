@@ -1,8 +1,10 @@
 import { Check, X } from 'lucide-react';
+import { useEffect } from 'react';
 
 import type { UploadItemStage } from '../lib/upload';
 import type { UploadEntry, Uploads } from '../lib/use-uploads';
 import { Icon } from './Icon';
+import { dismissToast, notify } from './ui/toaster';
 
 /** How far colour has risen. Stages are real steps of the upload, not a guessed percentage. */
 const STAGES: Record<UploadItemStage, { readonly level: number; readonly label: string }> = {
@@ -25,16 +27,50 @@ export interface UploadTrayProps {
   readonly onSelect: (mediaIds: string[]) => void;
 }
 
+const UPLOAD_TOAST = 'uploads';
+
 /** Incoming pictures: blue and white, with colour rising like water until they are in the library. */
 export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
   const { entries, retry, clear } = uploads;
-  if (entries.length === 0) {
-    return null;
-  }
   const finished = entries.filter(isFinished).length;
   // The same picture sent twice is one picture in the library
   const received = [...new Set(entries.flatMap((entry) => entry.mediaId ?? []))];
   const done = finished === entries.length;
+  const thumbUrl = entries.find((entry) => entry.previewUrl)?.previewUrl ?? undefined;
+  const receivedKey = received.join(',');
+
+  useEffect(() => () => dismissToast(UPLOAD_TOAST), []);
+
+  // The same progress, small and wherever the page is scrolled to
+  useEffect(() => {
+    if (entries.length === 0) {
+      dismissToast(UPLOAD_TOAST);
+      return;
+    }
+    const level = entries.reduce((sum, entry) => sum + STAGES[entry.stage].level, 0);
+    notify(
+      done
+        ? {
+            id: UPLOAD_TOAST,
+            kind: received.length > 0 ? 'done' : 'error',
+            message: received.length > 0 ? `收进来 ${received.length} 张` : '没收进来',
+            thumbUrl,
+            duration: 4000,
+          }
+        : {
+            id: UPLOAD_TOAST,
+            kind: 'busy',
+            message: `正在收进来 ${finished} / ${entries.length}`,
+            thumbUrl,
+            progress: level / (entries.length * 100),
+          },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, entries, finished, receivedKey, thumbUrl]);
+
+  if (entries.length === 0) {
+    return null;
+  }
 
   return (
     <section data-testid="upload-tray" aria-label="正在收进来的图" className="sz-tray">
@@ -114,18 +150,5 @@ export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
         })}
       </ul>
     </section>
-  );
-}
-
-/** Covers the canvas while files hang over it; solid, so nothing shows through. */
-export function DropOverlay({ active, target }: { readonly active: boolean; readonly target: string }) {
-  if (!active) {
-    return null;
-  }
-  return (
-    <div data-testid="library-page-drop-overlay" className="sz-drop-overlay">
-      <img src="/icon-light.svg" alt="" width={112} height={112} />
-      <p>松手，收进{target}</p>
-    </div>
   );
 }

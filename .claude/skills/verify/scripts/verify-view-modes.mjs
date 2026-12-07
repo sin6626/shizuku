@@ -8,7 +8,10 @@ const MODES = [
 
 async function chooseMode(page, mode, mobile) {
   if (mobile) {
-    await page.selectOption('[data-testid="view-mode-select"]', mode);
+    // Phones: one icon opens a small menu of the three ways to hang the wall
+    await page.click('[data-testid="view-mode-select"]', { label: 'open the hanging menu' });
+    await page.waitForSelector(`[data-testid="view-mode-option-${mode}"]`, { state: 'visible', timeout: 3_000 });
+    await page.click(`[data-testid="view-mode-option-${mode}"]`, { label: `hang the wall as ${mode}` });
   } else {
     await page.click(`[data-testid="view-mode-${mode}"]`, { label: `hang the wall as ${mode}` });
   }

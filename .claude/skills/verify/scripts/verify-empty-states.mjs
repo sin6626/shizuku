@@ -113,6 +113,9 @@ async function checkState({ page, cfg, checks, screenshots, dir }, viewport, sta
       if (viewport.mobile) {
         await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter menu' });
         await page.click('[data-testid="filter-visibility-public"]', { label: 'only public pictures' });
+        // The sheet stays up while choosing; put it away to look at the wall
+        await page.click('[data-testid="filter-sheet-done"]', { label: 'done filtering' });
+        await page.waitForFunction(() => !document.querySelector('[data-testid="library-filter-menu"]'), {}, { timeout: 3_000 });
       } else {
         await page.click('[data-testid="library-visibility-pill-public"]', { label: 'only public pictures' });
       }

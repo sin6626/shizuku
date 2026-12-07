@@ -1,0 +1,87 @@
+import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
+import { Toaster as SonnerToaster, toast } from 'sonner';
+
+import { Icon } from '../Icon';
+
+/** Lives once at the root. Toasts stack at the bottom, can be swiped away and pause under the pointer. */
+export function Toaster() {
+  return (
+    <SonnerToaster
+      position="bottom-center"
+      offset={24}
+      mobileOffset={16}
+      gap={10}
+      visibleToasts={3}
+      toastOptions={{ unstyled: true }}
+      style={{ '--width': '440px' } as React.CSSProperties}
+    />
+  );
+}
+
+export type ToastKind = 'done' | 'busy' | 'error' | 'plain';
+
+export interface NotifyOptions {
+  /** The same id updates a toast in place, e.g. an upload going from busy to done. */
+  readonly id?: string | number;
+  readonly kind?: ToastKind;
+  readonly message: string;
+  /** The picture it is about. */
+  readonly thumbUrl?: string;
+  /** 0..1, drawn as water rising along the bottom edge. */
+  readonly progress?: number;
+  /** One thing that can still be done about it. */
+  readonly action?: { readonly label: string; readonly onClick: () => void };
+  readonly duration?: number;
+}
+
+const KIND_ICON = { done: Check, busy: LoaderCircle, error: CircleAlert } as const;
+
+/** Sonner positions, stacks and times the toast; what it looks like is ours. */
+export function notify({
+  id,
+  kind = 'plain',
+  message,
+  thumbUrl,
+  progress,
+  action,
+  duration,
+}: NotifyOptions): string | number {
+  return toast.custom(
+    (toastId) => (
+      <div role="status" data-testid="toast" data-kind={kind} className="sz-toast">
+        {thumbUrl ? (
+          <img src={thumbUrl} alt="" />
+        ) : kind !== 'plain' ? (
+          <span className="sz-toast-icon">
+            <Icon icon={KIND_ICON[kind]} />
+          </span>
+        ) : null}
+        <span className="sz-toast-text">{message}</span>
+        {action && (
+          <button
+            type="button"
+            data-testid="toast-action"
+            onClick={() => {
+              toast.dismiss(toastId);
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
+        {progress !== undefined && (
+          <span
+            aria-hidden="true"
+            className="sz-toast-level"
+            style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, progress))})` }}
+          />
+        )}
+      </div>
+    ),
+    { id, duration: kind === 'busy' ? Number.POSITIVE_INFINITY : (duration ?? 3200) },
+  );
+}
+
+export function dismissToast(id: string | number): void {
+  toast.dismiss(id);
+}

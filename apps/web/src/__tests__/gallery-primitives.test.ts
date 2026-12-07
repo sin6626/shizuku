@@ -142,6 +142,28 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
     expect(days.tiles[2]!.y).toBeGreaterThan(days.headings[1]!.y);
   });
 
+  it('lets short days share a row instead of leaving most of it empty', () => {
+    const now = new Date(2026, 11, 10, 12).getTime();
+    const day = 86_400_000;
+    // Five days of two pictures each, then one long day
+    const dated = makeFeed(22).map((item, i) => ({ ...item, createdAt: now - Math.min(5, Math.floor(i / 2)) * day }));
+    const days = computeDayLayout(dated, 1168, { gap: 4, rowHeight: 188, now });
+    expectSoundLayout(days, 1168);
+    expect(days.headings.length).toBe(6);
+    // The short days start side by side on the same band
+    expect(days.headings[1]!.y).toBe(days.headings[0]!.y);
+    expect(days.headings[1]!.x).toBeGreaterThan(0);
+    // Each heading sits over its own pictures, and nothing hangs under another day's heading
+    for (const [i, heading] of days.headings.entries()) {
+      const own = days.tiles.filter((tile) => (tile.item as { createdAt: number }).createdAt === dated[i * 2]!.createdAt);
+      expect(Math.min(...own.map((tile) => tile.x))).toBeCloseTo(heading.x, 6);
+    }
+    // The long day still starts a band of its own, under all the short ones
+    const long = days.headings[days.headings.length - 1]!;
+    expect(long.x).toBe(0);
+    expect(long.y).toBeGreaterThan(days.headings[0]!.y);
+  });
+
   it('shows where a library search matched, with the words around it', () => {
     const item = { ocrText: '停雲館', title: '灯笼', note: '茶馆门口', tags: ['字', '店招'] };
     expect(findSearchHit(item, '雲')).toEqual({

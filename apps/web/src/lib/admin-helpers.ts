@@ -56,3 +56,20 @@ export function formatTimestampLabel(epochMs: number | null | undefined, emptyLa
   const mi = String(date.getMinutes()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
 }
+
+/**
+ * A public collection shows everything in it, whatever the picture's own switch says. For a private picture in
+ * one or more of `collections`, the honest words; otherwise null. The viewer's details and the library's tiles
+ * both say it this way.
+ */
+export function shownByCollections(
+  visibility: 'public' | 'private',
+  collections: readonly { readonly name: string; readonly visibility: 'public' | 'private' }[],
+): string | null {
+  const carriers = collections.filter((col) => col.visibility === 'public');
+  if (visibility === 'public' || carriers.length === 0) {
+    return null;
+  }
+  const more = carriers.length > 1 ? `等 ${carriers.length} 个` : '';
+  return `随公开合集「${carriers[0]!.name}」${more}对外可见`;
+}

@@ -157,6 +157,8 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
       state: 'visible',
       timeout: 3_000,
     });
+    // It fades in; read it once the fade has landed
+    await page.waitForTimeout(320);
     const dropOverlayStyle = await page.evaluate(() => {
       const cs = getComputedStyle(document.querySelector('[data-testid="library-page-drop-overlay"]'));
       return { bg: cs.backgroundColor, backdropFilter: cs.backdropFilter, opacity: cs.opacity };

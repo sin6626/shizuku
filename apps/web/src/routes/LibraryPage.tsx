@@ -1,4 +1,10 @@
-import type { AdminCollectionDTO, AdminMediaDTO, PublicMediaDTO, TagSummary } from '@shizuku/shared';
+import {
+  MediaTypeSchema,
+  type AdminCollectionDTO,
+  type AdminMediaDTO,
+  type PublicMediaDTO,
+  type TagSummary,
+} from '@shizuku/shared';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -12,7 +18,8 @@ import { LibraryGrid } from '../components/LibraryGrid';
 import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
 import { LibraryShell, ROW_HEIGHT_RANGE } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
-import { DropOverlay, UploadTray } from '../components/UploadTray';
+import { UploadTray } from '../components/UploadTray';
+import { DropZone } from '../components/ui/dropzone';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
@@ -54,10 +61,51 @@ export function LibraryPage() {
   const urlQuery = searchParams.get('q') ?? '';
   const isTrashView = view === 'trash';
 
-  const [visibilityFilter, setVisibilityFilter] = useState<LibraryVisibilityFilter>('all');
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(urlQuery);
-  const [filter, setFilter] = useState<LibraryFilterState>({});
+
+  // Filters live in the address, so a refresh keeps them and Back takes the last one off
+  const visibilityParam = searchParams.get('visibility');
+  const visibilityFilter: LibraryVisibilityFilter =
+    visibilityParam === 'public' || visibilityParam === 'private' ? visibilityParam : 'all';
+  const typeParam = MediaTypeSchema.safeParse(searchParams.get('type'));
+  const collectionParam = searchParams.get('collection') ?? undefined;
+  const tagParam = searchParams.get('tag') ?? undefined;
+  const filter = useMemo<LibraryFilterState>(
+    () => ({
+      mediaType: typeParam.success ? typeParam.data : undefined,
+      collectionSlug: collectionParam,
+      tag: tagParam,
+    }),
+    [typeParam.success, typeParam.data, collectionParam, tagParam],
+  );
+  const writeFilters = useCallback(
+    (patch: Readonly<Record<string, string | undefined>>, replace = false) =>
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(patch)) {
+            if (value) {
+              next.set(key, value);
+            } else {
+              next.delete(key);
+            }
+          }
+          return next;
+        },
+        { replace },
+      ),
+    [setSearchParams],
+  );
+  const setVisibilityFilter = useCallback(
+    (next: LibraryVisibilityFilter) => writeFilters({ visibility: next === 'all' ? undefined : next }),
+    [writeFilters],
+  );
+  const setFilter = useCallback(
+    (next: LibraryFilterState) =>
+      writeFilters({ type: next.mediaType, collection: next.collectionSlug, tag: next.tag }),
+    [writeFilters],
+  );
 
   const [collections, setCollections] = useState<AdminCollectionDTO[]>([]);
   const [tags, setTags] = useState<TagSummary[]>([]);
@@ -180,12 +228,11 @@ export function LibraryPage() {
   const resetSearch = useCallback(() => {
     setSearchInput('');
     setDebouncedQuery('');
-    setFilter({});
-    setVisibilityFilter('all');
-    const next = new URLSearchParams(searchParams);
-    next.delete('q');
-    setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+    writeFilters(
+      { q: undefined, visibility: undefined, type: undefined, collection: undefined, tag: undefined },
+      true,
+    );
+  }, [writeFilters]);
 
   // Load collections & tags for sidebar + cascading filter menu
   useEffect(() => {
@@ -292,7 +339,6 @@ export function LibraryPage() {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: items.map(projectToLightboxMedia),
-        hasMore: more.hasMore,
         initialIndex: initialIndex >= 0 ? initialIndex : 0,
         originRect: originRect ?? undefined,
         triggerMediaId: selectedItem.id,
@@ -300,7 +346,7 @@ export function LibraryPage() {
       };
       navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
     },
-    [items, location, more.hasMore, navigate],
+    [items, location, navigate],
   );
 
   const handleToggleSelect = useCallback(
@@ -435,15 +481,16 @@ export function LibraryPage() {
         {hasActiveFilterChips && !mediaError && (
           <div className="sz-filters">
             {activeFilters.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilter((prev) => ({ ...prev, [key]: undefined }))}
-                aria-label={`清除筛选 ${label}`}
-              >
+              <span key={key} className="sz-chip">
                 {label}
-                <X size={13} strokeWidth={2} />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter({ ...filter, [key]: undefined })}
+                  aria-label={`清除筛选 ${label}`}
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              </span>
             ))}
           </div>
         )}
@@ -454,6 +501,7 @@ export function LibraryPage() {
           <>
             <LibraryGrid
               items={items}
+              collections={collections}
               arrangement={debouncedQuery ? 'search' : isTrashView ? 'flat' : 'days'}
               query={debouncedQuery}
               rowHeight={rowHeight}
@@ -492,7 +540,7 @@ export function LibraryPage() {
         onError={setActionError}
       />
 
-      <DropOverlay active={uploads.dragActive} target="图库" />
+      <DropZone active={uploads.dragActive} target="图库" />
 
       <CreateCollectionModal
         open={createColOpen}

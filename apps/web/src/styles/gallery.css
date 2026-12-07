@@ -1,4 +1,4 @@
-/* ---- Top bar: collection names are the headline ---- */
+/* ---- Top bar: frosted glass; collection names are the headline ---- */
 .sz-top {
   position: sticky;
   top: 0;
@@ -6,21 +6,32 @@
   display: flex;
   align-items: center;
   flex: none;
+  gap: 4px;
   height: 68px;
-  padding: 0 calc(var(--edge) - 8px) 0 var(--edge);
-  background: var(--color-bg);
+  padding: 0 calc(var(--edge) - 4px) 0 var(--edge);
+  background: var(--color-glass);
+  backdrop-filter: blur(20px) saturate(1.7);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  box-shadow: 0 1px 0 var(--color-line);
 }
 
 .sz-brand {
   flex: none;
-  margin-right: 24px;
-  border-radius: 9px;
+  margin-right: 16px;
+  border-radius: 10px;
 }
 
 .sz-brand img {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 6px 14px -6px rgba(14, 62, 138, 0.4);
+  transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sz-brand:hover img {
+  transform: rotate(-6deg) scale(1.05);
 }
 
 /* Without collections there is nothing to list, and the rest keeps to the right */
@@ -33,7 +44,7 @@
   --fade-end: 0px;
   display: flex;
   flex: 1 1 auto;
-  gap: 26px;
+  gap: 4px;
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -46,16 +57,35 @@
 }
 
 .sz-names a {
+  position: relative;
   display: flex;
   flex: none;
-  padding: 8px 0;
-  border-radius: 4px;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
   color: var(--color-text-tertiary);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 500;
   line-height: 24px;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   transition: color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-names a > :not(.sz-name-here) {
+  position: relative;
+}
+
+.sz-name-here {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(29, 99, 196, 0.09),
+    0 1px 2px rgba(14, 62, 138, 0.08),
+    0 6px 16px -8px rgba(14, 62, 138, 0.3);
 }
 
 .sz-names a:focus-visible {
@@ -63,73 +93,64 @@
 }
 
 .sz-names sup {
-  top: 0;
-  margin-left: 3px;
+  top: -0.45em;
+  margin-left: 4px;
+  color: var(--color-sky-500);
   font-size: 11px;
+  font-weight: 600;
   line-height: 14px;
   font-variant-numeric: tabular-nums;
 }
 
 .sz-names a:hover {
-  color: var(--color-accent);
+  color: var(--color-sky-700);
 }
 
 .sz-names a[aria-current] {
-  color: var(--color-text);
+  color: var(--color-sky-900);
+  font-weight: 600;
 }
 
 .sz-names a[aria-current] sup {
-  color: var(--color-accent);
+  color: var(--color-sky-600);
 }
 
-.sz-tags {
+/* ---- Search: an icon that opens into a field, with a white panel of tags below ---- */
+.sz-search-slot {
+  position: relative;
   display: flex;
-  flex: 0 1000 auto;
-  gap: 16px;
-  min-width: 0;
-  margin: 0 16px;
-  overflow-x: auto;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-}
-
-.sz-tags button {
   flex: none;
-  line-height: 36px;
+  justify-content: flex-end;
+  margin-left: 8px;
 }
 
-.sz-tags button:hover {
-  color: var(--color-accent);
+.sz-search-icon {
+  display: inline-flex;
 }
 
-.sz-tags button[aria-pressed="true"] {
-  color: var(--color-accent);
-  font-weight: 500;
-}
-
-/* Opens leftwards from where its icon was */
 .sz-find {
   display: flex;
-  flex: none;
   align-items: center;
   gap: 4px;
-  width: 320px;
-  height: 36px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--radius-control);
-  background: var(--color-fill);
+  height: 40px;
+  padding: 0 4px 0 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 2px 8px -4px rgba(14, 62, 138, 0.18);
   color: var(--color-text-tertiary);
-  animation: sz-unfold 260ms var(--motion-curve);
-}
-
-@keyframes sz-unfold {
-  from {
-    clip-path: inset(0 0 0 calc(100% - 36px) round 8px);
-  }
+  transition:
+    box-shadow var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve);
 }
 
 .sz-find:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+  color: var(--color-sky-600);
+  box-shadow:
+    0 0 0 1.5px var(--color-sky-500),
+    var(--shadow-focus);
 }
 
 .sz-find input {
@@ -137,7 +158,7 @@
   min-width: 0;
   background: none;
   color: var(--color-text);
-  caret-color: var(--color-accent);
+  caret-color: var(--color-sky-600);
 }
 
 .sz-find input::placeholder {
@@ -146,44 +167,166 @@
 
 .sz-find output {
   flex: none;
-  font-size: 13px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+  white-space: nowrap;
 }
 
 .sz-find .sz-icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+}
+
+.sz-find-token {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  background: var(--color-sky-600);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The tag reads as `#tag`; the mark is drawn, so the token's text is the tag alone */
+.sz-find-token::before {
+  content: "#";
+  /* Sits against the tag like typed text, not one flex gap away */
+  margin-right: -3px;
+}
+
+.sz-find-token:hover {
+  background: var(--color-sky-700);
+}
+
+.sz-search-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 2;
+  width: 340px;
+  padding: 12px;
+  border-radius: var(--radius-pop);
+  background: #ffffff;
+  box-shadow: var(--shadow-pop);
+  transform-origin: top right;
+}
+
+.sz-search-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 8px 2px;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.sz-search-panel-title .inline-flex {
+  width: 18px;
+  color: var(--color-sky-500);
+}
+
+.sz-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 168px;
+  overflow-y: auto;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.sz-tags button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font-weight: 500;
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve),
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sz-tags button::before {
+  content: "#";
+  margin-right: 1px;
+  color: var(--color-sky-400);
+}
+
+.sz-tags button:hover {
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
+}
+
+.sz-tags button:active {
+  transform: scale(0.94);
+}
+
+.sz-tags button[aria-pressed="true"] {
+  background: var(--color-sky-600);
+  box-shadow: 0 6px 14px -6px rgba(29, 109, 214, 0.6);
+  color: #ffffff;
+}
+
+.sz-tags button[aria-pressed="true"]::before {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .sz-acts {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 4px;
+}
+
+.sz-top .sz-icon-btn {
+  width: 40px;
+  height: 40px;
 }
 
 .sz-views {
-  display: flex;
-  margin: 0 8px;
+  margin: 0 6px 0 8px;
 }
 
-.sz-views [aria-pressed="true"] {
-  color: var(--color-accent);
+/* Phones: which hanging is on show, said in two characters */
+.sz-view-pick {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: 36px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-sky-800);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  transition: background-color var(--motion-quick) var(--motion-curve);
 }
 
-.sz-acts .sz-views-mobile {
-  position: relative;
-  display: none;
+.sz-view-pick[data-popup-open],
+.sz-view-pick:hover {
+  background: var(--color-sky-100);
 }
 
-.sz-views-mobile select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  font-size: 16px;
-}
-
-.sz-views-mobile:focus-within {
-  outline: 2px solid var(--color-accent);
+.sz-view-pick svg:last-child {
+  color: var(--color-sky-500);
 }
 
 .sz-wall {
@@ -404,33 +547,10 @@ html:has(.sz-page[data-view="hall"]) {
   font-size: 112px;
 }
 
-/* Too narrow for names, tags and the search in one line: the tags get a line of their own */
-@media (max-width: 1199px) {
-  .sz-top[data-searching="true"] {
-    flex-wrap: wrap;
-    height: auto;
-    padding-block: 16px 8px;
-  }
-
-  .sz-tags {
-    flex: 1 0 100%;
-    order: 1;
-    margin: 4px 0 0;
-  }
-
-  .sz-top[data-searching="true"] .sz-names {
-    flex: 1 1 0;
-  }
-}
-
 @media (max-width: 699px) {
   .sz-top {
     height: 60px;
     padding: 0 0 0 var(--edge);
-  }
-
-  .sz-top[data-searching="true"] {
-    padding-block: 8px;
   }
 
   .sz-brand {
@@ -442,12 +562,23 @@ html:has(.sz-page[data-view="hall"]) {
     height: 30px;
   }
 
+  /* Names stop on a whole pill, and whatever runs past the edge fades out before a character is cut */
   .sz-names {
-    gap: 18px;
+    gap: 0;
+    scroll-snap-type: x proximity;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 calc(var(--fade-start) * 1.75) calc(100% - var(--fade-end) * 1.75),
+      transparent
+    );
   }
 
   .sz-names a {
-    font-size: 17px;
+    height: 36px;
+    padding: 0 11px;
+    font-size: 16px;
+    scroll-snap-align: start;
   }
 
   .sz-top > .sz-icon-btn,
@@ -456,20 +587,30 @@ html:has(.sz-page[data-view="hall"]) {
     height: 44px;
   }
 
-  .sz-views {
-    display: none;
+  /* The open field lies over the whole bar, from the search icon to the left edge */
+  .sz-search-slot {
+    position: static;
+    margin-left: 0;
   }
 
-  .sz-acts .sz-views-mobile {
-    display: inline-grid;
-  }
-
-  .sz-find {
-    flex: 1 0 calc(100% - 8px);
-    order: 1;
+  .sz-search-slot .sz-find {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
     height: 44px;
-    margin: 8px 8px 0 0;
-    animation: none;
+  }
+
+  /* Whatever the open field lies over steps out, so no corner of it shows past the field's round ends */
+  .sz-top:has(.sz-search-slot .sz-find) > :not(.sz-search-slot) {
+    visibility: hidden;
+  }
+
+  .sz-search-panel {
+    top: 60px;
+    right: 8px;
+    left: 8px;
+    width: auto;
   }
 
   /* Anything smaller makes iOS zoom into the page */
@@ -482,9 +623,9 @@ html:has(.sz-page[data-view="hall"]) {
     height: 40px;
   }
 
-  .sz-tags {
-    order: 2;
-    margin-right: 8px;
+  .sz-top .sz-icon-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .sz-opening {

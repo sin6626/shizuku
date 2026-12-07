@@ -1,11 +1,24 @@
 import { existsSync, mkdtempSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 
+import { serve } from '@hono/node-server';
 import { MAX_UPLOAD_BYTES, PUBLIC_CACHE_CONTROL } from '@shizuku/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LocalS3MockAdapter, StorageKeyError, destroyReadableSafely } from '../index.js';
+
+v8.setFlagsFromString('--expose_gc');
+
+function forceGarbageCollection(): void {
+  const gcCandidate: unknown = vm.runInNewContext('gc');
+  if (typeof gcCandidate === 'function') {
+    Reflect.apply(gcCandidate, undefined, []);
+  }
+}
 
 const tempDirs: string[] = [];
 
@@ -276,6 +289,140 @@ describe('LocalS3MockAdapter HTTP routes, HMAC signatures, 25MB abort, and CORS'
       expect((await adapter.headObject('private', 'staging/race_0')).exists).toBe(false);
       expect((await adapter.headObject('private', 'staging/race_49')).exists).toBe(false);
     } finally {
+      process.off('uncaughtException', onUncaught);
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('closes FileHandles cleanly without GC warnings when clients cancel response streams mid-read or disconnect early', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-mock-cancel-'));
+    tempDirs.push(rootDir);
+
+    const adapter = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'cancel-regression-secret',
+      allowedOrigins: ['http://127.0.0.1:4191'],
+    });
+    const app = adapter.createRoutes();
+
+    const payload = Buffer.alloc(1024 * 1024);
+    for (let i = 0; i < payload.byteLength; i += 4096) {
+      payload[i] = (i / 4096) & 0xff;
+    }
+    const key = 'thumbs/2026/12/cancel_large.webp';
+    await adapter.putObject('public', key, payload, 'image/webp');
+
+    const fileHandleWarnings: string[] = [];
+    const uncaughtErrors: unknown[] = [];
+    const unhandledRejections: unknown[] = [];
+    const onWarning = (warning: Error & { code?: string }) => {
+      if (
+        warning.code === 'DEP0137' ||
+        warning.message.includes('FileHandle') ||
+        warning.message.includes('Closing file descriptor')
+      ) {
+        fileHandleWarnings.push(`${warning.name}[${warning.code ?? ''}]: ${warning.message}`);
+      }
+    };
+    const onUncaught = (err: unknown) => {
+      uncaughtErrors.push(err);
+    };
+    const onUnhandled = (reason: unknown) => {
+      unhandledRejections.push(reason);
+    };
+
+    process.on('warning', onWarning);
+    process.on('uncaughtException', onUncaught);
+    process.on('unhandledRejection', onUnhandled);
+
+    const server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' });
+    try {
+      await new Promise<void>((resolve) => {
+        server.once('listening', () => resolve());
+      });
+      const address = server.address();
+      if (address === null || typeof address === 'string') {
+        throw new Error('Expected TCP address from local mock server');
+      }
+
+      // 1. Mid-stream cancel via Web ReadableStream reader (plus repeated cancel idempotency).
+      for (let i = 0; i < 10; i += 1) {
+        const res = await app.request(`/_mock-s3/public/${key}`, {
+          headers: { Origin: 'http://127.0.0.1:4191' },
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
+        expect(res.body).not.toBeNull();
+        if (!res.body) {
+          throw new Error('Expected readable response body');
+        }
+
+        const reader = res.body.getReader();
+        const firstChunk = await reader.read();
+        expect(firstChunk.done).toBe(false);
+        expect(firstChunk.value?.byteLength ?? 0).toBeGreaterThan(0);
+        expect(firstChunk.value?.byteLength ?? 0).toBeLessThan(payload.byteLength);
+
+        await reader.cancel('client aborted mid-stream');
+        await reader.cancel('duplicate cancel should stay idempotent');
+        reader.releaseLock();
+      }
+
+      // 2. Rapid HTTP client disconnects before/during streaming (reproduces Node DEP0137 leak).
+      const disconnectJobs: Promise<void>[] = [];
+      for (let i = 0; i < 40; i += 1) {
+        disconnectJobs.push(
+          new Promise<void>((resolve) => {
+            const socket = net.connect(address.port, '127.0.0.1', () => {
+              socket.write(
+                `GET /_mock-s3/public/${key} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`,
+                () => {
+                  if (i % 3 === 0) {
+                    socket.destroy();
+                    resolve();
+                  } else if (i % 3 === 1) {
+                    socket.once('data', () => {
+                      socket.destroy();
+                      resolve();
+                    });
+                  } else {
+                    setTimeout(() => {
+                      socket.destroy();
+                      resolve();
+                    }, i % 3);
+                  }
+                },
+              );
+            });
+            socket.once('error', () => resolve());
+            socket.once('close', () => resolve());
+          }),
+        );
+      }
+      await Promise.all(disconnectJobs);
+
+      // 3. Complete read and CORS headers remain intact after cancellations.
+      const fullRes = await app.request(`/_mock-s3/public/${key}`, {
+        headers: { Origin: 'http://127.0.0.1:4191' },
+      });
+      expect(fullRes.status).toBe(200);
+      expect(fullRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:4191');
+      expect(fullRes.headers.get('content-length')).toBe(String(payload.byteLength));
+      expect(Buffer.from(await fullRes.arrayBuffer())).toEqual(payload);
+
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      forceGarbageCollection();
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      forceGarbageCollection();
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+
+      expect(fileHandleWarnings).toEqual([]);
+      expect(uncaughtErrors).toEqual([]);
+      expect(unhandledRejections).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      process.off('warning', onWarning);
       process.off('uncaughtException', onUncaught);
       process.off('unhandledRejection', onUnhandled);
     }

@@ -370,9 +370,10 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
       return {
         pathname: window.location.pathname,
         sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
-        sidebarBg: sidebar ? getComputedStyle(sidebar).backgroundColor : '',
+        sidebarSky: sidebar ? getComputedStyle(sidebar).backgroundImage.startsWith('linear-gradient(') : false,
         topbarHeight: topbar ? Math.round(topbar.getBoundingClientRect().height) : 0,
         topbarBg: topbar ? getComputedStyle(topbar).backgroundColor : '',
+        topbarBlur: topbar ? getComputedStyle(topbar).backdropFilter : '',
         // Most pictures here are public, so only the private ones say who can see them
         marks: [...document.querySelectorAll('[data-testid^="library-visibility-mark-"]')].map(
           (el) => `${el.dataset.testid.replace('library-visibility-mark-', '')}:${el.title}`,
@@ -388,10 +389,12 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     checks,
     'private-desktop-1440-library-default',
     libDefaultInspect.pathname === '/library' &&
+      // Ice-blue sidebar fading to mist; a frosted glass top bar the pictures scroll under
       libDefaultInspect.sidebarWidth === 232 &&
-      libDefaultInspect.sidebarBg === 'rgb(242, 247, 252)' &&
-      libDefaultInspect.topbarHeight === 64 &&
-      libDefaultInspect.topbarBg === 'rgb(255, 255, 255)' &&
+      libDefaultInspect.sidebarSky === true &&
+      libDefaultInspect.topbarHeight === 68 &&
+      libDefaultInspect.topbarBg === 'rgba(248, 251, 255, 0.74)' &&
+      libDefaultInspect.topbarBlur.includes('blur(20px)') &&
       libDefaultInspect.marks.length === 1 &&
       libDefaultInspect.marks[0] === `${seed.privateMediaId}:只有自己` &&
       libDefaultInspect.actionOpacityAtRest === 0 &&
