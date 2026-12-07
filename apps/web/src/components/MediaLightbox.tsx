@@ -111,9 +111,11 @@ interface PlateProps {
   /** 0 is the picture on show. The ones next to it show a slice at the edges, the ones after wait off screen. */
   readonly side: Side;
   readonly zoom: number;
+  /** How far the picture on show is pulled down; the ones around it fade as it goes. */
+  readonly pull: number;
 }
 
-function Plate({ item, rect, side, zoom }: PlateProps) {
+function Plate({ item, rect, side, zoom, pull }: PlateProps) {
   const onShow = side === 0;
   const look = lookOf(side);
   const displayRef = useRef<HTMLImageElement>(null);
@@ -136,7 +138,7 @@ function Plate({ item, rect, side, zoom }: PlateProps) {
       className="sz-near"
       style={{
         ...rect,
-        opacity: look.opacity,
+        opacity: onShow ? look.opacity : look.opacity * (1 - pull),
         backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
       }}
     >
@@ -661,7 +663,7 @@ export function MediaLightbox({
           }}
         >
           {plates.map(({ item, side, rect }) => (
-            <Plate key={item.id} item={item} side={side} rect={rect} zoom={lens.zoom} />
+            <Plate key={item.id} item={item} side={side} rect={rect} zoom={lens.zoom} pull={pull} />
           ))}
         </div>
       </div>
