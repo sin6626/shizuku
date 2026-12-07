@@ -282,8 +282,9 @@
     height: 42px;
   }
 
+  /* Words start at the picture's left edge; the fields reach only 4px past them, clear of the slice at the edge */
   .sz-label-area {
-    inset: var(--frame-bottom) var(--side-room) 0;
+    inset: var(--frame-bottom) var(--side-room) 0 calc(var(--frame-left) - 4px);
     width: auto;
     max-height: none;
   }
@@ -293,6 +294,12 @@
   }
 
   .sz-info {
-    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 0;
+    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 4px;
+  }
+
+  .sz-owner textarea {
+    width: calc(100% + 8px);
+    margin: 0 -4px;
+    padding: 1px 4px;
   }
 }

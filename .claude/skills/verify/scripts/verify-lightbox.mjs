@@ -891,7 +891,8 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox.png')));
 
-  // On a phone the details hang under the picture, between the slices at the edges, and stay inside the screen
+  // On a phone the details hang under the picture, their words starting at its left edge, clear of the slices at the
+  // edges and inside the screen
   await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open the details on mobile' });
   await page.waitForTimeout(520);
   const labelledStrip = await readStrip(page);
@@ -904,7 +905,9 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
       top: Math.round(rect.top),
       bottom: Math.round(rect.bottom),
       left: Math.round(rect.left),
-      width: Math.round(rect.width),
+      right: Math.round(rect.right),
+      wordsLeft: Math.round(document.querySelector('[data-testid="lightbox-tech-meta"]').getBoundingClientRect().left),
+      frameLeft: Math.round(frame.left),
       frameTop: Math.round(frame.top),
       frameBottom: Math.round(frame.bottom),
       viewport: [document.documentElement.clientWidth, window.innerHeight],
@@ -916,8 +919,9 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
     'mobile-390-lightbox-label-under-picture',
     labelledProblems.length === 0 &&
       label.bottom === label.viewport[1] &&
-      label.left === 24 &&
-      label.width === label.viewport[0] - 48 &&
+      label.wordsLeft === label.frameLeft &&
+      label.left > phone.peek &&
+      label.right <= label.viewport[0] - 24 &&
       label.frameTop >= 0 &&
       Math.abs(label.frameBottom - label.top) <= 1,
     { labelledProblems, ...label },
