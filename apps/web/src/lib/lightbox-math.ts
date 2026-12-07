@@ -53,6 +53,36 @@ export function peekOf(viewport: Viewport): { readonly peek: number; readonly ro
   return viewport.width >= LABEL_BESIDE_MIN_WIDTH ? { peek: 64, room: 96 } : { peek: 16, room: 24 };
 }
 
+/** Where the wall label hangs, and whether it has room for the title. */
+export interface SignPlace {
+  /** On the white wall just under the picture, which is too low or too narrow to give up a corner. */
+  readonly below: boolean;
+  readonly left: number;
+  /** How wide the label may get with its title in it; null when the picture is too narrow for a title. */
+  readonly maxWidth: number | null;
+}
+
+/** A title squeezed narrower than this says nothing; the details have it anyway. */
+const TITLE_MIN_WIDTH = 80;
+
+/**
+ * The picture gives up its bottom-left corner to the wall label only when the label stays small on it: 20px short of
+ * its right edge and at most a third of its height. Otherwise the label hangs just under it, where the bottom margin
+ * has room for it, and never reaches the picture peeking in on the right.
+ */
+export function placeSign(frame: RectBox, viewport: Viewport, count: string): SignPlace {
+  // As lightbox.css draws it: three buttons, the 2px gaps, its padding, and the count at most 8px a character.
+  const [button, height] = viewport.width >= LABEL_BESIDE_MIN_WIDTH ? [34, 40] : [42, 46];
+  const controls = 3 * button + 4 + 6 + (count ? 2 + 12 + 8 * count.length : 0);
+  const below = frame.width < controls + 40 || frame.height < 3 * height;
+  const room = below ? frame.width : frame.width - 20;
+  return {
+    below,
+    left: Math.min(frame.left, viewport.width - peekOf(viewport).room - controls),
+    maxWidth: room >= controls + TITLE_MIN_WIDTH ? room : null,
+  };
+}
+
 /** Where a picture stands: whole, in the middle, as large as the room around it allows. */
 export function standAt(picture: Picture, viewport: Viewport, labelled: boolean): RectBox {
   const beside = viewport.width >= LABEL_BESIDE_MIN_WIDTH;

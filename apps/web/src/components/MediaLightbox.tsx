@@ -21,6 +21,7 @@ import {
   LABEL_WIDTH,
   LIGHTBOX_MIN_ZOOM,
   peekOf,
+  placeSign,
   type RectBox,
   type Side,
 } from '../lib/lightbox-math';
@@ -212,6 +213,9 @@ export function MediaLightbox({
     const plate = plates.find((p) => p.side === side);
     return plate ? [{ ...plate, side }] : [];
   });
+  const count =
+    items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${items.length}${hasMore ? '+' : ''}` : '';
+  const sign = placeSign(frame, viewport, count);
 
   const plateNodes = () => [
     ...(stripRef.current?.querySelectorAll<HTMLElement>('[data-plate]') ?? []),
@@ -684,15 +688,15 @@ export function MediaLightbox({
         ref={signRef}
         data-chrome
         data-idle={signIdle && !infoOpen}
+        data-below={sign.below}
         data-testid="lightbox-wall-label"
         className="sz-notch sz-sign"
-        style={dragged}
+        style={{ ...dragged, left: sign.left, maxWidth: sign.maxWidth ?? undefined }}
       >
-        {media.title && !infoOpen && <span>{media.title}</span>}
-        {items.length > 1 && activeIndex >= 0 && (
+        {media.title && sign.maxWidth !== null && !infoOpen && <span>{media.title}</span>}
+        {count && (
           <i data-testid="lightbox-count" className="tabular-nums">
-            {activeIndex + 1} / {items.length}
-            {hasMore && '+'}
+            {count}
           </i>
         )}
         <button

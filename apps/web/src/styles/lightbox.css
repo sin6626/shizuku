@@ -79,18 +79,25 @@
   outline-offset: -3px;
 }
 
-/* ---- Wall label: the corner the picture gives up to the wall ---- */
+/* ---- Wall label: the corner the picture gives up to the wall, or the wall just under a picture too small for that ---- */
 .sz-sign {
   right: auto;
   bottom: auto;
   top: var(--frame-bottom);
-  left: var(--frame-left);
   gap: 2px;
-  max-width: max(160px, calc(var(--frame-right) - var(--frame-left) - 20px));
   min-height: 40px;
   padding: 4px 4px 0 2px;
   transform: translateY(-100%);
   transition: opacity var(--motion-quick) var(--motion-curve);
+}
+
+.sz-sign[data-below="true"] {
+  transform: none;
+}
+
+.sz-sign[data-below="true"]::before,
+.sz-sign[data-below="true"]::after {
+  content: none;
 }
 
 .sz-sign[data-idle="true"]:not(:hover, :has(:focus-visible)) {
@@ -279,6 +286,10 @@
     inset: var(--frame-bottom) var(--side-room) 0;
     width: auto;
     max-height: none;
+  }
+
+  .sz-lightbox:has(.sz-sign[data-below="true"]) .sz-label-area {
+    top: calc(var(--frame-bottom) + 46px);
   }
 
   .sz-info {

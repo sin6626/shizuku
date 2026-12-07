@@ -13,6 +13,7 @@ import {
   hangAround,
   isRectWithinViewport,
   LABEL_WIDTH,
+  placeSign,
   sanitizeExternalUrl,
   standAt,
   type RectBox,
@@ -117,6 +118,37 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
     // At the ends of the wall that side is bare.
     expect(hangAround(wall[0]!, wall, 0, viewport, false).map((h) => h.side)).toEqual([0, 1, 2]);
     expect(hangAround(wall[0]!, [], -1, viewport, false).map((h) => h.side)).toEqual([0]);
+  });
+
+  it.each([
+    ['desktop', { width: 1440, height: 900 }],
+    ['phone', { width: 390, height: 844 }],
+  ])('gives the wall label a small corner of the picture, or the wall under it, on a %s screen', (screen, viewport) => {
+    const place = (width: number, height: number) => {
+      const frame = standAt({ width, height }, viewport, false);
+      return { frame, ...placeSign(frame, viewport, '15 / 16') };
+    };
+    const photo = place(1200, 900);
+    expect(photo.below).toBe(false);
+    expect(photo.left).toBe(photo.frame.left);
+    expect(photo.maxWidth).toBeLessThanOrEqual(photo.frame.width - 20);
+
+    // A panorama keeps its title. On a phone it is too low to give up a corner and its label hangs under it.
+    const panorama = place(2700, 300);
+    expect(panorama.below).toBe(screen === 'phone');
+    expect(panorama.left).toBe(panorama.frame.left);
+    expect(panorama.maxWidth).toBeGreaterThan(0);
+    expect(panorama.maxWidth).toBeLessThanOrEqual(panorama.frame.width);
+
+    // A long screenshot is too narrow for the label: it hangs under it, without the title.
+    const screenshot = place(540, 3240);
+    expect(screenshot).toMatchObject({ below: true, left: screenshot.frame.left, maxWidth: null });
+
+    // On a phone an even longer one moves its label left rather than into the picture peeking in on the right.
+    const scroll = place(300, 6000);
+    expect(scroll.below).toBe(true);
+    expect(scroll.left < scroll.frame.left).toBe(screen === 'phone');
+    expect(scroll.left).toBeGreaterThan(0);
   });
 
   it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {
