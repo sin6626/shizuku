@@ -40,14 +40,23 @@ export const LABEL_BESIDE_MIN_WIDTH = 860;
 export const LABEL_WIDTH = 304;
 const LABEL_BELOW_SHARE = 0.36;
 
+interface Picture {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * The pictures before and after show `peek` pixels at the screen's left and right edges. The picture on show keeps
+ * `room` clear on both sides, so white wall always stands between it and them.
+ */
+export function peekOf(viewport: Viewport): { readonly peek: number; readonly room: number } {
+  return viewport.width >= LABEL_BESIDE_MIN_WIDTH ? { peek: 64, room: 96 } : { peek: 16, room: 24 };
+}
+
 /** Where a picture stands: whole, in the middle, as large as the room around it allows. */
-export function standAt(
-  picture: { readonly width: number; readonly height: number },
-  viewport: Viewport,
-  labelled: boolean,
-): RectBox {
+export function standAt(picture: Picture, viewport: Viewport, labelled: boolean): RectBox {
   const beside = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
-  const marginX = beside ? 48 : 12;
+  const marginX = peekOf(viewport).room;
   const marginY = beside ? 48 : 60;
   // Picture and label are centred together, so the label always stands right next to it.
   const right = labelled && beside ? LABEL_WIDTH : 0;
@@ -64,6 +73,45 @@ export function standAt(
     width,
     height,
   };
+}
+
+/** How far a picture hangs from the one on show, in the order of the wall. */
+export type Side = -2 | -1 | 0 | 1 | 2;
+
+export interface Hung<T> {
+  readonly item: T;
+  readonly side: Side;
+  readonly rect: RectBox;
+}
+
+/**
+ * The picture on show where `standAt` puts it, first, then the ones around it in the order of the wall. The nearest
+ * one on each side shows only `peek` at the screen's edge; the one after it waits just beyond, ready to come in.
+ */
+export function hangAround<T extends Picture>(
+  shown: T,
+  items: readonly T[],
+  index: number,
+  viewport: Viewport,
+  labelled: boolean,
+): Hung<T>[] {
+  const { peek, room } = peekOf(viewport);
+  const hung: Hung<T>[] = [{ item: shown, side: 0, rect: standAt(shown, viewport, labelled) }];
+  for (const way of [-1, 1] as const) {
+    // The edge the next picture out starts from, on its side nearest the picture on show.
+    let edge = way < 0 ? peek : viewport.width - peek;
+    for (const side of way < 0 ? ([-1, -2] as const) : ([1, 2] as const)) {
+      const item = index >= 0 ? items[index + side] : undefined;
+      if (!item) {
+        break;
+      }
+      const rect = standAt(item, viewport, labelled);
+      const left = way < 0 ? edge - rect.width : edge;
+      hung.push({ item, side, rect: { ...rect, left } });
+      edge = way < 0 ? left - (room - peek) : left + rect.width + (room - peek);
+    }
+  }
+  return hung;
 }
 
 /**

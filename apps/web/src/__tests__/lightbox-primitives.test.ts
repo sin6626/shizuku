@@ -10,10 +10,12 @@ import {
   clampZoom,
   computeFlipDelta,
   formatFileSize,
+  hangAround,
   isRectWithinViewport,
   LABEL_WIDTH,
   sanitizeExternalUrl,
   standAt,
+  type RectBox,
 } from '../lib/lightbox-math';
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -50,9 +52,9 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
   });
 
   it.each([
-    ['desktop', { width: 1440, height: 900 }, 48, 48],
-    ['2K', { width: 2560, height: 1300 }, 48, 48],
-    ['phone', { width: 390, height: 844 }, 12, 60],
+    ['desktop', { width: 1440, height: 900 }, 96, 48],
+    ['2K', { width: 2560, height: 1300 }, 96, 48],
+    ['phone', { width: 390, height: 844 }, 24, 60],
   ])('stands every picture whole in the middle of a %s screen', (_, viewport, marginX, marginY) => {
     for (const picture of [
       { width: 1200, height: 1500 },
@@ -76,6 +78,45 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
         expect(labelled.top + labelled.height).toBeLessThanOrEqual(viewport.height * 0.65);
       }
     }
+  });
+
+  it.each([
+    ['desktop', { width: 1440, height: 900 }, 64],
+    ['phone', { width: 390, height: 844 }, 16],
+  ])('shows a slice of the pictures before and after at the edges of a %s screen', (_, viewport, peek) => {
+    const wall = [
+      { width: 1200, height: 1500 },
+      { width: 3000, height: 600 },
+      { width: 440, height: 1024 },
+      { width: 1500, height: 1000 },
+      { width: 1254, height: 1254 },
+    ];
+    const overlap = (a: RectBox, b: RectBox) =>
+      a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+    for (const labelled of [false, true]) {
+      const bySide = new Map(hangAround(wall[2]!, wall, 2, viewport, labelled).map((h) => [h.side, h.rect]));
+      // Only the nearest picture on each side is on screen, and only `peek` of it.
+      expect(bySide.get(-1)!.left + bySide.get(-1)!.width).toBeCloseTo(peek, 5);
+      expect(bySide.get(1)!.left).toBeCloseTo(viewport.width - peek, 5);
+      expect(bySide.get(-2)!.left + bySide.get(-2)!.width).toBeLessThan(0);
+      expect(bySide.get(2)!.left).toBeGreaterThan(viewport.width);
+
+      for (const [index, picture] of wall.entries()) {
+        const [shown, ...around] = hangAround(picture, wall, index, viewport, labelled);
+        expect(shown).toEqual({ item: picture, side: 0, rect: standAt(picture, viewport, labelled) });
+        // Nothing reaches the picture on show, nor the details written beside it.
+        const taken =
+          labelled && viewport.width >= 860
+            ? { ...shown!.rect, width: shown!.rect.width + LABEL_WIDTH }
+            : shown!.rect;
+        for (const { side, rect } of around) {
+          expect(overlap(rect, taken), `${index} side ${side}`).toBe(false);
+        }
+      }
+    }
+    // At the ends of the wall that side is bare.
+    expect(hangAround(wall[0]!, wall, 0, viewport, false).map((h) => h.side)).toEqual([0, 1, 2]);
+    expect(hangAround(wall[0]!, [], -1, viewport, false).map((h) => h.side)).toEqual([0]);
   });
 
   it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {
