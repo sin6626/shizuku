@@ -1,5 +1,116 @@
 import path from 'node:path';
 
+/** Where the picture on show, the ones peeking in, the wall label and the details are, and how each looks. */
+const readStrip = (page) =>
+  page.evaluate(() => {
+    const root = document.querySelector('[data-lightbox-mode]');
+    const box = (el) => {
+      if (!el) {
+        return null;
+      }
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        shown: style.visibility === 'visible' && Number(style.opacity) > 0,
+      };
+    };
+    const plate = (side) => {
+      const el = root.querySelector(`[data-plate][data-side="${side}"]`);
+      const shade = el?.querySelector('.sz-shade');
+      return (
+        el && {
+          ...box(el),
+          id: el.dataset.plate,
+          opacity: Number(getComputedStyle(el).opacity),
+          shade: shade ? Number(getComputedStyle(shade).opacity) : null,
+        }
+      );
+    };
+    const sign = root.querySelector('[data-testid="lightbox-wall-label"]');
+    return {
+      // Without the room the page keeps for its scrollbar, which nothing can cover
+      screen: [root.clientWidth, window.innerHeight],
+      info: root.dataset.info,
+      shown: plate(0),
+      before: plate(-1),
+      after: plate(1),
+      sign: box(sign),
+      signTitle: sign?.querySelector(':scope > span')?.textContent ?? null,
+      signControls: ['lightbox-info-toggle', 'lightbox-copy-image-btn', 'lightbox-back-btn'].filter((id) =>
+        sign?.querySelector(`[data-testid="${id}"]`),
+      ).length,
+      count: sign?.querySelector('[data-testid="lightbox-count"]')?.textContent ?? '',
+      details: box(root.querySelector('[data-testid="lightbox-inspector"]')),
+      focus: document.activeElement?.dataset.testid ?? null,
+      ring: root.querySelector(':focus-visible') !== null,
+    };
+  });
+
+/**
+ * Everything wrong with a settled viewer, one line each: the picture on show must be centred (with the details closed)
+ * and in colour, with its wall label in its bottom-left corner. The pictures before and after, where the wall has
+ * them, show exactly `peek` at the screen's edges in blue and white, and nothing overlaps anything else.
+ */
+export function stripProblems(strip, { peek, before, after, title, labelled = false }) {
+  const problems = [];
+  const [width, height] = strip.screen;
+  const { shown, sign, details } = strip;
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  const overlap = (a, b) =>
+    a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  if (!labelled && !(near(shown.left + shown.right, width) && near(shown.top + shown.bottom, height))) {
+    problems.push('picture on show is not centred');
+  }
+  if (shown.opacity !== 1 || shown.shade !== 0) {
+    problems.push('picture on show is not in colour');
+  }
+  for (const [name, plate, expected] of [
+    ['before', strip.before, before],
+    ['after', strip.after, after],
+  ]) {
+    if (!expected) {
+      if (plate) {
+        problems.push(`${name}: a picture hangs past the end of the wall`);
+      }
+      continue;
+    }
+    if (!plate) {
+      problems.push(`${name}: missing`);
+      continue;
+    }
+    const slice = name === 'before' ? plate.right : width - plate.left;
+    if (!near(slice, peek) || !(name === 'before' ? plate.left < 0 : plate.right > width)) {
+      problems.push(`${name}: shows ${Math.round(slice)}px instead of a ${peek}px slice`);
+    }
+    if (!(plate.opacity > 0 && plate.opacity < 1 && plate.shade === 1)) {
+      problems.push(`${name}: not blue and white (opacity ${plate.opacity}, shade ${plate.shade})`);
+    }
+    if (overlap(plate, shown) || overlap(plate, sign) || (details?.shown && overlap(plate, details))) {
+      problems.push(`${name}: overlaps the picture on show or its words`);
+    }
+  }
+  if (
+    !sign ||
+    !near(sign.left, shown.left) ||
+    !near(sign.bottom, shown.bottom) ||
+    sign.right > shown.right ||
+    sign.top < shown.top
+  ) {
+    problems.push('wall label is not in the bottom-left corner of the picture');
+  }
+  if (strip.signControls !== 3 || (!labelled && title !== undefined && strip.signTitle !== title)) {
+    problems.push(`wall label holds ${strip.signControls} controls and title ${strip.signTitle}`);
+  }
+  if (labelled ? !details?.shown || overlap(details, shown) || overlap(details, sign) : details?.shown) {
+    problems.push(`details are ${labelled ? 'missing or in the way' : 'open'}`);
+  }
+  return problems;
+}
+
 export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots, helpers }) {
   const { evidenceDir, seed } = cfg;
   const { capturePng, collectDiagnostics, hasZeroErrors, recordCheck, waitForPageSettled } =
@@ -199,87 +310,50 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox.png')));
 
-  // 1b. The picture stands in the middle of a quiet wall, as large as the margins allow. Nothing else is in sight but
-  //     a way out, a way on and the page number; details are closed until asked for, and then stand beside it.
-  const readStage = () =>
-    page.evaluate(() => {
-      const box = (selector) => {
-        const el = document.querySelector(selector);
-        const r = el.getBoundingClientRect();
-        return {
-          left: r.left,
-          top: r.top,
-          right: r.right,
-          bottom: r.bottom,
-          width: r.width,
-          height: r.height,
-          shown: getComputedStyle(el).visibility === 'visible' && Number(getComputedStyle(el).opacity) === 1,
-        };
-      };
-      return {
-        // Without the room the page keeps for its scrollbar, which nothing can cover
-        screen: [document.querySelector('[data-testid="media-lightbox"]').clientWidth, window.innerHeight],
-        frame: box('[data-testid="lightbox-stage-frame"]'),
-        close: box('[data-testid="lightbox-close-btn"]'),
-        inspector: box('[data-testid="lightbox-inspector"]'),
-        info: document.querySelector('[data-testid="media-lightbox"]').dataset.info,
-        count: document.querySelector('[data-testid="lightbox-count"]').textContent,
-        neighboursInSight: [...document.querySelectorAll('[data-plate]:not([data-side="0"])')].filter(
-          (el) => Number(getComputedStyle(el).opacity) > 0,
-        ).length,
-        ringOnClose: document
-          .querySelector('[data-testid="lightbox-close-btn"]')
-          .matches(':focus-visible'),
-      };
-    });
-  const arrowOpacity = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('.sz-turn')].map((el) => [
-        Number(getComputedStyle(el).opacity),
-        el.offsetWidth,
-      ]),
-    );
+  // 1b. Walking up to the wall: the picture stands in the middle in colour, the ones before and after peek in at the
+  //     screen's edges in blue and white, and its wall label sits in its bottom-left corner, resting with the
+  //     mouse. Nothing looks selected. Details are closed until asked for, and then stand beside the picture.
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="public-masonry"] [data-masonry-item]')].map(
+      (el) => el.dataset.masonryItem,
+    ),
+  );
+  const around = (id) => ({ before: order.indexOf(id) > 0, after: order.indexOf(id) < order.length - 1 });
+  const desktop = { peek: 64, ...around(gifMediaId) };
+  await page.mouse.move(700, 460, { label: 'move, then let the mouse rest' });
   await page.waitForTimeout(2600);
-  const arrowsAtRest = await arrowOpacity();
-  const closed = await readStage();
-  await page.mouse.move(720, 440, { label: 'wake the arrows' });
+  const resting = await readStrip(page);
+  await page.mouse.move(720, 440, { label: 'wake the wall label' });
   await page.waitForTimeout(300);
-  const arrowsAwake = await arrowOpacity();
+  const awake = await readStrip(page);
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-hover.png')));
   await page.press('body', 'i');
-  await page.waitForTimeout(400);
-  const labelled = await readStage();
+  await page.waitForTimeout(520);
+  const labelled = await readStrip(page);
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-info.png')));
   await page.press('body', 'i');
-  await page.waitForTimeout(400);
-  const restored = await readStage();
-  const [screenW, screenH] = closed.screen;
+  await page.waitForTimeout(520);
+  const restored = await readStrip(page);
+  const walkUpProblems = [
+    ...stripProblems(awake, { ...desktop, title: 'Cobalt Pulse Loop' }),
+    ...stripProblems(labelled, { ...desktop, labelled: true }).map((p) => `details open: ${p}`),
+    ...stripProblems(restored, { ...desktop, title: 'Cobalt Pulse Loop' }).map((p) => `details closed: ${p}`),
+  ];
   recordCheck(
     checks,
-    'desktop-1440-lightbox-centred-with-clear-controls',
-    Math.abs(closed.frame.left + closed.frame.right - screenW) <= 2 &&
-      Math.abs(closed.frame.top + closed.frame.bottom - screenH) <= 2 &&
-      (Math.abs(closed.frame.width - (screenW - 96)) <= 1 ||
-        Math.abs(closed.frame.height - (screenH - 96)) <= 1) &&
-      closed.neighboursInSight === 0 &&
-      closed.close.shown &&
-      closed.close.width === 40 &&
-      closed.close.height === 40 &&
-      screenW - closed.close.right <= 8 &&
-      closed.close.top <= 8 &&
-      !closed.ringOnClose &&
-      closed.count.endsWith(`/ ${totalPublicCount}`) &&
-      arrowsAtRest.length >= 1 &&
-      arrowsAtRest.every(([opacity]) => opacity === 0) &&
-      arrowsAwake.every(([opacity, width]) => opacity === 1 && width === 48) &&
-      closed.info === 'false' &&
-      !closed.inspector.shown &&
-      labelled.inspector.shown &&
-      labelled.inspector.left >= labelled.frame.right - 1 &&
-      labelled.inspector.right <= screenW &&
-      labelled.neighboursInSight === 0 &&
-      restored.frame.left === closed.frame.left,
-    { closed, labelled, restored, arrowsAtRest, arrowsAwake },
+    'desktop-1440-lightbox-walk-up',
+    walkUpProblems.length === 0 &&
+      // Only the active picture and the white wall's middle are taken: as large as the margins allow
+      (Math.abs(awake.shown.right - awake.shown.left - (awake.screen[0] - 192)) <= 1 ||
+        Math.abs(awake.shown.bottom - awake.shown.top - (awake.screen[1] - 96)) <= 1) &&
+      !resting.sign.shown &&
+      awake.sign.shown &&
+      awake.focus === 'media-lightbox' &&
+      !awake.ring &&
+      awake.count.endsWith(`/ ${totalPublicCount}`) &&
+      labelled.details.left >= labelled.shown.right - 1 &&
+      restored.shown.left === awake.shown.left,
+    { walkUpProblems, resting, awake, labelled, restored },
   );
 
   // 1c. The wheel comes closer. A click or Esc goes back to the whole picture first, not straight to the wall.
@@ -307,46 +381,53 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     { zooms },
   );
 
-  // 2. The arrow key, the arrow buttons and a drag all turn to the next picture in the order of the wall
+  // 2. The arrow key, a click on the slice of the picture before and a drag all turn to the next picture in the
+  //    order of the wall. Halfway through a turn the picture coming in is taking its colour and the one going out
+  //    is giving it up; once it has settled, the strip is whole again around the new picture.
   const activeId = () =>
     page.evaluate(
       () =>
         document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId ?? null,
     );
   await page.events();
-  const order = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="public-masonry"] [data-masonry-item]')].map(
-      (el) => el.dataset.masonryItem,
-    ),
-  );
   const start = order.indexOf(await activeId());
   const turns = {};
-  await page.press('body', 'ArrowRight');
+  turns.midway = await page.evaluate(async () => {
+    const shadeOf = (id) => {
+      const shade = document.querySelector(`[data-plate="${id}"] .sz-shade`);
+      return shade ? Number(getComputedStyle(shade).opacity) : null;
+    };
+    const leaving = document.querySelector('[data-plate][data-side="0"]').dataset.plate;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const coming = document.querySelector('[data-plate][data-side="0"]').dataset.plate;
+    return { leaving: shadeOf(leaving), coming: shadeOf(coming) };
+  });
   await page.waitForTimeout(500);
   turns.key = await activeId();
-  await page.mouse.move(700, 500, { label: 'wake the arrows' });
   await page.click('[data-testid="lightbox-prev-btn"]', { label: 'previous picture' });
-  await page.waitForTimeout(500);
-  turns.button = await activeId();
+  await page.waitForTimeout(600);
+  turns.slice = await activeId();
   await page.mouse.move(720, 450, { label: 'take hold of the picture' });
   await page.mouse.down();
   for (let x = 700; x >= 560; x -= 20) {
     await page.mouse.move(x, 452, { label: 'drag to the next' });
   }
-  await page.waitForTimeout(260);
-  turns.inSightWhileDragging = (await readStage()).neighboursInSight;
   await page.mouse.up();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(700);
   turns.drag = await activeId();
-  turns.inSightAfter = (await readStage()).neighboursInSight;
+  turns.problems = stripProblems(await readStrip(page), { peek: 64, ...around(turns.drag) });
   recordCheck(
     checks,
     'desktop-1440-lightbox-turns-in-wall-order',
     turns.key === order[start + 1] &&
-      turns.button === order[start] &&
+      turns.slice === order[start] &&
       turns.drag === order[start + 1] &&
-      turns.inSightWhileDragging >= 1 &&
-      turns.inSightAfter === 0,
+      turns.midway.leaving > 0 &&
+      turns.midway.leaving < 1 &&
+      turns.midway.coming > 0 &&
+      turns.midway.coming < 1 &&
+      turns.problems.length === 0,
     { order, start, turns },
   );
 
@@ -488,7 +569,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   });
   await waitForPageSettled(page, {
     requireImages: true,
-    selector: '[data-testid="lightbox-close-btn"]',
+    selector: '[data-testid="lightbox-back-btn"]',
   });
   const focusBeforeSpace = await page.evaluate(() => ({
     activeTestId: document.activeElement?.getAttribute('data-testid') ?? '',
@@ -723,25 +804,33 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
   });
 
   const mobileLightboxDiag = await collectDiagnostics(page);
-  const mobileInspect = await page.evaluate(() => ({
-    titleText: document.querySelector('[data-testid="lightbox-title"]')?.textContent?.trim() ?? '',
-    hasCopyImageBtn: Boolean(document.querySelector('[data-testid="lightbox-copy-image-btn"]')),
-  }));
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="public-masonry"] [data-masonry-item]')].map(
+      (el) => el.dataset.masonryItem,
+    ),
+  );
+  const phone = {
+    peek: 16,
+    before: order.indexOf(gifMediaId) > 0,
+    after: order.indexOf(gifMediaId) < order.length - 1,
+  };
+  const mobileStrip = await readStrip(page);
+  const mobileProblems = stripProblems(mobileStrip, { ...phone, title: 'Cobalt Pulse Loop' });
   recordCheck(
     checks,
     'mobile-390-lightbox',
-    mobileInspect.titleText === 'Cobalt Pulse Loop' &&
-      mobileInspect.hasCopyImageBtn &&
+    mobileProblems.length === 0 &&
       mobileLightboxDiag.scrollWidth <= mobileLightboxDiag.innerWidth &&
       mobileLightboxDiag.brokenImages.length === 0 &&
       hasZeroErrors(mobileLightboxDiag),
-    { ...mobileInspect, ...mobileLightboxDiag },
+    { mobileProblems, mobileStrip, ...mobileLightboxDiag },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox.png')));
 
-  // On a phone the details hang under the picture and stay inside the screen
+  // On a phone the details hang under the picture, between the slices at the edges, and stay inside the screen
   await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open the details on mobile' });
   await page.waitForTimeout(520);
+  const labelledStrip = await readStrip(page);
   const label = await page.evaluate(() => {
     const rect = document.querySelector('[data-testid="lightbox-inspector"]').getBoundingClientRect();
     const frame = document
@@ -750,26 +839,30 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
     return {
       top: Math.round(rect.top),
       bottom: Math.round(rect.bottom),
+      left: Math.round(rect.left),
       width: Math.round(rect.width),
       frameTop: Math.round(frame.top),
       frameBottom: Math.round(frame.bottom),
       viewport: [document.documentElement.clientWidth, window.innerHeight],
     };
   });
+  const labelledProblems = stripProblems(labelledStrip, { ...phone, labelled: true });
   recordCheck(
     checks,
     'mobile-390-lightbox-label-under-picture',
-    label.bottom === label.viewport[1] &&
-      label.width === label.viewport[0] &&
+    labelledProblems.length === 0 &&
+      label.bottom === label.viewport[1] &&
+      label.left === 24 &&
+      label.width === label.viewport[0] - 48 &&
       label.frameTop >= 0 &&
       Math.abs(label.frameBottom - label.top) <= 1,
-    label,
+    { labelledProblems, ...label },
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-info.png')));
 
   // Close mobile lightbox and verify return to `/`
   await page.events();
-  await page.click('[data-testid="lightbox-close-btn"]', { label: 'close mobile lightbox' });
+  await page.click('[data-testid="lightbox-back-btn"]', { label: 'close mobile lightbox' });
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="media-lightbox"]'),
     {},

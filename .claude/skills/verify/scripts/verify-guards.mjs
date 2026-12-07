@@ -166,18 +166,26 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     opening,
   );
 
-  // The viewer turns the pictures in the order they hang, starting with the cover
+  // The viewer turns the pictures in the order they hang, starting with the cover: nothing peeks in before it
   await page.click('.sz-opening-prints > :first-child [data-testid^="media-tile-"]', { label: 'open the cover' });
   await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
   await page.waitForTimeout(500);
-  const coverCount = await page.evaluate(
-    () => document.querySelector('[data-testid="lightbox-count"]').textContent,
-  );
+  const cover = await page.evaluate(() => ({
+    count: document.querySelector('[data-testid="lightbox-count"]').textContent,
+    sides: [...document.querySelectorAll('[data-plate]')].map((el) => Number(el.dataset.side)),
+    prevButton: document.querySelector('[data-testid="lightbox-prev-btn"]') !== null,
+  }));
   await page.press('body', 'Escape');
   await page.waitForTimeout(600);
-  recordCheck(checks, 'guard-viewer-follows-the-order-of-the-wall', coverCount.startsWith('1 / '), {
-    coverCount,
-  });
+  recordCheck(
+    checks,
+    'guard-viewer-follows-the-order-of-the-wall',
+    cover.count.startsWith('1 / ') &&
+      cover.sides.every((side) => side >= 0) &&
+      cover.sides.includes(1) &&
+      !cover.prevButton,
+    cover,
+  );
 
   // Names that do not fit fade out instead of being cut, and the current one is always in view
   await setViewport(page, PHONE);
