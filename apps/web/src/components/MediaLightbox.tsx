@@ -329,6 +329,30 @@ export function MediaLightbox({
     };
   }, [isModal]);
 
+  // The page behind is out of reach while the viewer is open, so Tab and a screen reader stay in here. It is given
+  // back before its picture takes the keyboard again.
+  const behindRef = useRef<HTMLElement[]>([]);
+  const reachBehind = () => {
+    for (const el of behindRef.current.splice(0)) {
+      el.inert = false;
+    }
+  };
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!isModal || !root?.parentElement) {
+      return;
+    }
+    behindRef.current = [...root.parentElement.children].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== root && !el.inert,
+    );
+    for (const el of behindRef.current) {
+      el.inert = true;
+    }
+    return reachBehind;
+    // reachBehind only reads the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isModal]);
+
   // Browser back takes the viewer away without closing it. The page must still show the picture last looked at.
   const lastShownRef = useRef(media.id);
   lastShownRef.current = media.id;
@@ -462,6 +486,7 @@ export function MediaLightbox({
     phaseRef.current = 'closing';
     const home = readElementRect(showOnPage(media.id));
     const finish = () => {
+      reachBehind();
       requestFocusOnReveal(media.id);
       setHiddenMediaId(null);
       onClose?.();

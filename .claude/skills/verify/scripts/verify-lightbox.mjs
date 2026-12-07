@@ -248,27 +248,43 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   );
 
   // 1c. The wheel comes closer. A click or Esc goes back to the whole picture first, not straight to the wall.
+  //     The closer look hides every control, and Tab must still not reach the wall behind (its buttons copy and
+  //     open other pictures).
   const readZoom = () =>
     page.evaluate(
       () => document.querySelector('[data-testid="lightbox-stage-frame"]')?.dataset.zoom ?? null,
     );
   const zooms = [];
-  for (const backOff of [
-    () => page.mouse.click(720, 450, { label: 'back off' }),
-    () => page.press('body', 'Escape'),
+  for (const [backOff, tab] of [
+    [() => page.mouse.click(720, 450, { label: 'back off' }), 'Shift+Tab'],
+    [() => page.press('body', 'Escape'), 'Tab'],
   ]) {
     await page.mouse.move(720, 450, { label: 'point at the picture' });
     await page.mouse.wheel(0, -400, { label: 'come closer' });
     await page.waitForTimeout(260);
     const closer = await readZoom();
+    await page.keyboard.press(tab);
+    const tabbedTo = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) {
+        return 'nothing';
+      }
+      return el.closest('[data-lightbox-mode]') ? 'viewer' : `wall: ${el.dataset.testid ?? el.tagName}`;
+    });
     await backOff();
     await page.waitForTimeout(520);
-    zooms.push({ closer, after: await readZoom() });
+    zooms.push({ closer, tab, tabbedTo, after: await readZoom() });
   }
   recordCheck(
     checks,
     'desktop-1440-lightbox-closer-look-ends-before-the-viewer',
     zooms.every(({ closer, after }) => Number(closer) >= 1.6 && after === '1.00'),
+    { zooms },
+  );
+  recordCheck(
+    checks,
+    'desktop-1440-lightbox-tab-stays-off-the-wall',
+    zooms.every(({ tabbedTo }) => !tabbedTo.startsWith('wall')),
     { zooms },
   );
 
@@ -418,6 +434,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     return {
       pathname: window.location.pathname,
       activeTestId: document.activeElement?.getAttribute('data-testid') ?? '',
+      inert: document.querySelectorAll('[inert]').length,
       scrollY: Math.round(window.scrollY),
       clientWidthAfter: document.documentElement.clientWidth,
       bodyClientWidthAfter: document.body.clientWidth,
@@ -437,6 +454,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       closeTileRectShift <= 0.5 &&
       closeInspect.pathname === '/' &&
       closeInspect.activeTestId === `media-tile-${secondMediaId}` &&
+      closeInspect.inert === 0 &&
       closeInspect.scrollY === scrollBefore &&
       hasZeroErrors(closeDiag),
     {
