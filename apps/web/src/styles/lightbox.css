@@ -1,4 +1,4 @@
-/* ---- Viewer: one picture in the middle of a quiet white wall ---- */
+/* ---- Viewer: one picture in the middle of a white wall, the ones before and after peeking in at the edges ---- */
 .sz-lightbox {
   position: fixed;
   inset: 0;
@@ -26,7 +26,7 @@
   cursor: default;
 }
 
-.sz-lightbox[data-lightbox-mode="page"][data-zoomed="false"] .sz-near {
+.sz-lightbox[data-lightbox-mode="page"][data-zoomed="false"] .sz-near[data-side="0"] {
   cursor: zoom-in;
 }
 
@@ -59,113 +59,89 @@
   pointer-events: none;
 }
 
-/* The pictures before and after only show themselves while the strip is being moved */
-.sz-near:not([data-side="0"]) {
-  opacity: 0;
-  transition: opacity 200ms var(--motion-curve);
+/* Blue and white laid over the colour, so a picture can lose and regain it */
+.sz-shade {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
 }
 
-.sz-strip[data-turning="true"] .sz-near {
-  opacity: 1;
-}
-
-/* ---- Everything else keeps to the white margin around the picture ---- */
-.sz-tools {
+/* The slices at the edges are the way to the pictures before and after */
+.sz-peek {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 2;
-  display: flex;
-}
-
-.sz-tools > *,
-.sz-turn {
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-control);
-  background: var(--color-bg);
-  color: var(--color-text-secondary);
-  transition:
-    opacity var(--motion-quick) var(--motion-curve),
-    background-color var(--motion-quick) var(--motion-curve),
-    color var(--motion-quick) var(--motion-curve);
-}
-
-.sz-tools > * {
-  width: 40px;
-  height: 40px;
-}
-
-.sz-tools > [aria-expanded="true"] {
-  color: var(--color-accent);
-}
-
-.sz-turn {
-  position: absolute;
-  top: calc(50% - 24px);
-  z-index: 2;
-  width: 48px;
-  height: 48px;
-  opacity: 0;
-}
-
-.sz-turn-back {
-  left: 0;
-}
-
-.sz-turn-on {
-  right: 0;
-}
-
-.sz-lightbox[data-awake="true"] .sz-turn,
-.sz-turn:is(:hover, :focus-visible) {
-  opacity: 1;
-}
-
-.sz-turn:focus-visible,
-.sz-tools > :focus-visible {
-  outline-offset: -2px;
-}
-
-@media (hover: hover) {
-  .sz-tools > :hover,
-  .sz-turn:hover {
-    background: var(--color-fill);
-    color: var(--color-text);
-  }
-}
-
-.sz-caption {
-  position: absolute;
-  inset: auto 0 0;
   z-index: 1;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: center;
-  height: 48px;
-  padding: 0 48px;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
-  pointer-events: none;
+  border-radius: var(--radius-print);
+  cursor: pointer;
 }
 
-.sz-caption span {
+.sz-peek:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+/* ---- Wall label: the corner the picture gives up to the wall ---- */
+.sz-sign {
+  right: auto;
+  bottom: auto;
+  top: var(--frame-bottom);
+  left: var(--frame-left);
+  gap: 2px;
+  max-width: max(160px, calc(var(--frame-right) - var(--frame-left) - 20px));
+  min-height: 40px;
+  padding: 4px 4px 0 2px;
+  transform: translateY(-100%);
+  transition: opacity var(--motion-quick) var(--motion-curve);
+}
+
+.sz-sign[data-idle="true"]:not(:hover, :has(:focus-visible)) {
+  opacity: 0;
+}
+
+.sz-sign > span {
   overflow: hidden;
+  padding: 0 6px 0 8px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sz-caption i {
+.sz-sign > i {
   flex: none;
+  padding: 0 6px;
   color: var(--color-text-tertiary);
   font-style: normal;
   font-weight: 400;
 }
 
-.sz-lightbox[data-zoomed="true"] :is(.sz-caption, .sz-label-area),
+.sz-sign > span + i {
+  padding-left: 0;
+}
+
+.sz-sign > :is(a, button) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .sz-sign > :is(a, button):hover {
+    background: var(--color-fill);
+    color: var(--color-accent);
+  }
+}
+
+.sz-sign > [aria-expanded="true"] {
+  color: var(--color-accent);
+}
+
+.sz-sign > [data-copy-state="error"] {
+  color: var(--color-danger);
+}
+
+.sz-lightbox[data-zoomed="true"] :is(.sz-sign, .sz-peek, .sz-label-area),
 .sz-lightbox[data-pulled="true"] [data-chrome] {
   visibility: hidden;
 }
@@ -288,41 +264,24 @@
   line-height: 20px;
 }
 
-/* On narrow screens the label hangs under the picture */
+/* On narrow screens the details hang under the picture, between the slices at the edges */
 @media (max-width: 859px) {
-  .sz-tools {
-    top: 8px;
+  .sz-sign {
+    min-height: 46px;
   }
 
-  .sz-tools > * {
-    width: 44px;
-    height: 44px;
-  }
-
-  .sz-caption {
-    height: calc(60px + env(safe-area-inset-bottom));
-    padding: 0 24px env(safe-area-inset-bottom);
-  }
-
-  .sz-lightbox[data-info="true"] .sz-caption {
-    display: none;
+  .sz-sign > :is(a, button) {
+    width: 42px;
+    height: 42px;
   }
 
   .sz-label-area {
-    inset: var(--frame-bottom) 0 0;
+    inset: var(--frame-bottom) var(--side-room) 0;
     width: auto;
     max-height: none;
   }
 
   .sz-info {
-    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 20px;
-  }
-}
-
-/* Touch turns pictures by swiping, and a narrow screen has no margin for arrows; they stay for the keyboard */
-@media (hover: none), (max-width: 859px) {
-  .sz-lightbox .sz-turn:not(:focus-visible) {
-    opacity: 0;
-    pointer-events: none;
+    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 0;
   }
 }

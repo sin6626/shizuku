@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { Check, ChevronLeft, ChevronRight, Copy, Info, LayoutGrid, X } from 'lucide-react';
+import { Check, Copy, Info, LayoutGrid } from 'lucide-react';
 import {
   useEffect,
   useLayoutEffect,
@@ -16,12 +16,13 @@ import { Link } from 'react-router';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import {
   computeFlipDelta,
+  hangAround,
   isRectWithinViewport,
-  LABEL_BESIDE_MIN_WIDTH,
   LABEL_WIDTH,
   LIGHTBOX_MIN_ZOOM,
-  standAt,
+  peekOf,
   type RectBox,
+  type Side,
 } from '../lib/lightbox-math';
 import { MOTION_CURVE_CSS, MOTION_DURATIONS, useReducedMotionFlag } from '../lib/motion';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
@@ -53,14 +54,23 @@ export interface MediaLightboxProps {
 
 type Phase = 'opening' | 'open' | 'closing';
 
-/** Where a picture is on screen right now, also halfway through a move, a drag or a closer look. */
-interface Pose {
-  readonly rect: RectBox;
+/** How a picture looks: its opacity, and how much blue and white lies over its colour. */
+interface Look {
   readonly opacity: number;
+  readonly shade: number;
+}
+
+/** Only the picture on show has its colour; the ones around it are blue and white. */
+const lookOf = (side: Side): Look =>
+  side === 0 ? { opacity: 1, shade: 0 } : { opacity: 0.46, shade: 1 };
+
+/** Where a picture is on screen right now and how it looks, also halfway through a move, a drag or a closer look. */
+interface Pose extends Look {
+  readonly rect: RectBox;
 }
 
 const CLICK_ZOOM = 2;
-const ARROWS_IDLE_MS = 2400;
+const SIGN_IDLE_MS = 2400;
 /** The second half of a double click must not undo, or go past, what the first half did. */
 const DOUBLE_CLICK_MS = 500;
 /** How small a picture gets while it is pulled down. */
@@ -97,13 +107,14 @@ function coveredByBar(): string {
 interface PlateProps {
   readonly item: PublicMediaDTO;
   readonly rect: RectBox;
-  /** 0 is the picture on show. The others wait on either side and stay invisible until they are needed. */
-  readonly side: -1 | 0 | 1;
+  /** 0 is the picture on show. The ones next to it show a slice at the edges, the ones after wait off screen. */
+  readonly side: Side;
   readonly zoom: number;
 }
 
 function Plate({ item, rect, side, zoom }: PlateProps) {
   const onShow = side === 0;
+  const look = lookOf(side);
   const displayRef = useRef<HTMLImageElement>(null);
   const [sharp, setSharp] = useState(false);
   const thumbhashUrl = useMemo(() => decodeThumbHashDataUrl(item.thumbhash), [item.thumbhash]);
@@ -119,14 +130,18 @@ function Plate({ item, rect, side, zoom }: PlateProps) {
     <div
       data-plate={item.id}
       data-side={side}
-      data-testid={onShow ? 'lightbox-stage-frame' : undefined}
+      data-testid={onShow ? 'lightbox-stage-frame' : `lightbox-neighbour-${item.id}`}
       data-zoom={onShow ? zoom.toFixed(2) : undefined}
       className="sz-near"
-      style={{ ...rect, backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined }}
+      style={{
+        ...rect,
+        opacity: look.opacity,
+        backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
+      }}
     >
       <img src={item.thumbUrl} alt="" draggable={false} />
       {/* The next still is fetched ahead, so it is sharp when its turn comes. GIFs are too heavy for that. */}
-      {(onShow || item.mediaType === 'image') && (
+      {(onShow || (Math.abs(side) === 1 && item.mediaType === 'image')) && (
         <img
           ref={displayRef}
           src={item.displayUrl}
@@ -139,6 +154,9 @@ function Plate({ item, rect, side, zoom }: PlateProps) {
           style={{ opacity: sharp ? 1 : 0 }}
         />
       )}
+      <span className="sz-shade sz-cyan" style={{ opacity: look.shade }}>
+        <img src={item.thumbUrl} alt="" draggable={false} className="sz-mono" />
+      </span>
     </div>
   );
 }
@@ -168,6 +186,7 @@ export function MediaLightbox({
   const backdropRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
+  const signRef = useRef<HTMLDivElement>(null);
 
   const phaseRef = useRef<Phase>(isModal ? 'opening' : 'open');
   const runningRef = useRef<Animation[]>([]);
@@ -180,28 +199,19 @@ export function MediaLightbox({
   const clickedAtRef = useRef(performance.now());
 
   const [infoOpen, setInfoOpen] = useState(false);
-  const [awake, setAwake] = useState(false);
+  const [signIdle, setSignIdle] = useState(false);
   const [view, setView] = useState({ id: media.id, lens: REST });
   // A new picture always starts at rest, in the same commit that shows it.
   const lens = view.id === media.id ? view.lens : REST;
   const setLens = (next: Lens) => setView({ id: media.id, lens: next });
 
-  const frame = standAt(media, viewport, infoOpen);
-  const beside = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
-
-  /** The picture on show with the ones before and after it, side by side like a strip of film. */
-  const plates = ([-1, 0, 1] as const).flatMap((side) => {
-    const item = side === 0 ? media : activeIndex >= 0 ? items[activeIndex + side] : undefined;
-    if (!item) {
-      return [];
-    }
-    const rect = side === 0 ? frame : standAt(item, viewport, infoOpen);
-    const gap = beside ? 96 + (infoOpen && side > 0 ? LABEL_WIDTH : 0) : 24;
-    const left = { '-1': frame.left - gap - rect.width, 0: rect.left, 1: frame.left + frame.width + gap };
-    return [{ item, side, rect: { ...rect, left: left[side] } }];
+  /** The picture on show, with the ones before and after it peeking in at the edges of the screen. */
+  const plates = hangAround(media, items, activeIndex, viewport, infoOpen);
+  const frame = plates[0]!.rect;
+  const peeks = ([-1, 1] as const).flatMap((side) => {
+    const plate = plates.find((p) => p.side === side);
+    return plate ? [{ ...plate, side }] : [];
   });
-  const hasPrevious = plates.some((plate) => plate.side < 0);
-  const hasNext = plates.some((plate) => plate.side > 0);
 
   const plateNodes = () => [
     ...(stripRef.current?.querySelectorAll<HTMLElement>('[data-plate]') ?? []),
@@ -212,7 +222,8 @@ export function MediaLightbox({
       plateNodes().flatMap((node) => {
         const rect = readElementRect(node);
         const opacity = Number(getComputedStyle(node).opacity);
-        return rect ? [[node.dataset.plate!, { rect, opacity }]] : [];
+        const shade = Number(getComputedStyle(node.querySelector('.sz-shade')!).opacity);
+        return rect ? [[node.dataset.plate!, { rect, opacity, shade }]] : [];
       }),
     );
 
@@ -235,17 +246,18 @@ export function MediaLightbox({
       if (!plate || !start) {
         return [];
       }
-      const end = to?.(plate.item.id) ?? { rect: plate.rect, opacity: plate.side === 0 ? 1 : 0 };
+      const end = to?.(plate.item.id) ?? { rect: plate.rect, ...lookOf(plate.side) };
       const keyframe = ({ rect, opacity }: Pose): Keyframe => ({
         transform: computeFlipDelta(rect, plate.rect)?.transform,
         opacity,
       });
+      const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
+      // The picture coming to the front takes its colour on the way; the one leaving gives it up.
       return [
-        node.animate([keyframe(start), keyframe(end)], {
-          duration,
-          easing: MOTION_CURVE_CSS,
-          fill: 'both',
-        }),
+        node.animate([keyframe(start), keyframe(end)], timing),
+        node
+          .querySelector('.sz-shade')!
+          .animate([{ opacity: start.shade }, { opacity: end.shade }], timing),
       ];
     });
 
@@ -337,8 +349,14 @@ export function MediaLightbox({
     const duration = MOTION_DURATIONS.desktop.lightboxMs;
     const timing = { duration, easing: MOTION_CURVE_CSS } as const;
     const origin = originRect ?? readElementRect(querySourceTileElement(media.id));
-    const start = { rect: origin ?? frame, opacity: origin ? 1 : 0 };
-    const animations = [...fly(new Map([[media.id, start]]), duration), ...appearAfter(duration, '[data-chrome]')];
+    // The picture comes over in colour; the ones around it appear where they hang, with the white wall.
+    const starts = new Map(
+      plates.map(({ item, side, rect }) => [
+        item.id,
+        side === 0 && origin ? { rect: origin, ...lookOf(0) } : { rect, ...lookOf(side), opacity: 0 },
+      ]),
+    );
+    const animations = [...fly(starts, duration), ...appearAfter(duration, '[data-chrome]')];
     // The white wall is on its own: turning to the next picture before it has arrived must not finish it early.
     backdropRef.current!.animate([{ opacity: 0 }, {}], timing);
     strip.animate([{ clipPath: coveredByBar() }, { clipPath: 'inset(0px)' }], timing);
@@ -362,7 +380,22 @@ export function MediaLightbox({
     const duration = turned
       ? MOTION_DURATIONS.desktop.lightboxMs
       : MOTION_DURATIONS.desktop.panelMs;
-    run([...fly(departure.poses, duration), ...(turned ? appearAfter(duration, '.sz-caption, .sz-label-area') : [])], settle);
+    const animations = fly(departure.poses, duration);
+    const was = departure.poses.get(media.id)?.rect;
+    if (turned) {
+      animations.push(...appearAfter(duration, '.sz-sign, .sz-label-area'));
+    } else if (was && signRef.current) {
+      // The label hangs on the picture's corner and moves with it.
+      const across = was.left - frame.left;
+      const down = was.top + was.height - (frame.top + frame.height);
+      animations.push(
+        signRef.current.animate([{ translate: `${across}px ${down}px` }, { translate: '0px 0px' }], {
+          duration,
+          easing: MOTION_CURVE_CSS,
+        }),
+      );
+    }
+    run(animations, settle);
   });
 
   // Keep the keyboard inside the viewer: on opening, and when the control that had it is gone.
@@ -425,9 +458,7 @@ export function MediaLightbox({
     const duration = MOTION_DURATIONS.desktop.lightboxMs - 40;
     const timing = { duration, easing: MOTION_CURVE_CSS, fill: 'both' } as const;
     const animations = fly(poses, duration, (id) =>
-      id === media.id && home
-        ? { rect: home, opacity: 1 }
-        : { rect: poses.get(id)!.rect, opacity: 0 },
+      id === media.id && home ? { rect: home, ...lookOf(0) } : { ...poses.get(id)!, opacity: 0 },
     );
     strip.animate([{ clipPath: 'inset(0px)' }, { clipPath: coveredByBar() }], timing);
     // Starts from what is on screen, so an interrupted fade never jumps.
@@ -544,16 +575,16 @@ export function MediaLightbox({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The arrows are there while the mouse moves, and leave the picture alone while it rests.
+  // The label leaves the picture alone while the mouse rests. Touch has no hover to bring it back, so it stays.
   useEffect(() => {
     let timer = 0;
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') {
         return;
       }
-      setAwake(true);
+      setSignIdle(false);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setAwake(false), ARROWS_IDLE_MS);
+      timer = window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
     };
     window.addEventListener('pointermove', onMove);
     return () => {
@@ -566,6 +597,8 @@ export function MediaLightbox({
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
   const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
   const scale = lens.zoom * (1 - pull * PULL_SHRINK);
+  // Label and details follow a sideways drag.
+  const dragged = lens.x !== 0 ? { translate: `${lens.x}px` } : undefined;
 
   return (
     <div
@@ -580,13 +613,14 @@ export function MediaLightbox({
       data-info={infoOpen}
       data-zoomed={zoomed}
       data-pulled={pull > 0}
-      data-awake={awake}
       onPointerDownCapture={handlePointerDownCapture}
       onClickCapture={handleClickCapture}
       className="sz-lightbox"
       style={
         {
           '--label-width': `${LABEL_WIDTH}px`,
+          '--side-room': `${peekOf(viewport).room}px`,
+          '--frame-left': `${frame.left}px`,
           '--frame-top': `${frame.top}px`,
           '--frame-right': `${frame.left + frame.width}px`,
           '--frame-bottom': `${frame.top + frame.height}px`,
@@ -603,7 +637,6 @@ export function MediaLightbox({
       <div {...pointerProps} className="sz-stage">
         <div
           ref={stripRef}
-          data-turning={!zoomed && lens.x !== 0}
           className="sz-strip"
           style={{
             transform: atRest
@@ -618,12 +651,27 @@ export function MediaLightbox({
         </div>
       </div>
 
-      <div
-        ref={labelRef}
-        data-chrome
-        className="sz-label-area"
-        style={lens.x !== 0 ? { translate: `${lens.x}px` } : undefined}
-      >
+      {onSelectIndex &&
+        peeks.map(({ side, rect }) => {
+          // Only the slice that is on screen.
+          const left = Math.max(0, rect.left);
+          const right = Math.min(viewport.width, rect.left + rect.width);
+          return (
+            <button
+              key={side}
+              type="button"
+              data-chrome
+              onClick={() => step(side)}
+              data-testid={side < 0 ? 'lightbox-prev-btn' : 'lightbox-next-btn'}
+              aria-label={side < 0 ? '上一张' : '下一张'}
+              title={side < 0 ? '上一张（←）' : '下一张（→）'}
+              className="sz-peek"
+              style={{ left, top: rect.top, width: right - left, height: rect.height }}
+            />
+          );
+        })}
+
+      <div ref={labelRef} data-chrome className="sz-label-area" style={dragged}>
         <LightboxInspector
           media={media}
           metaError={metaError}
@@ -632,7 +680,14 @@ export function MediaLightbox({
         />
       </div>
 
-      <p data-chrome className="sz-caption">
+      <div
+        ref={signRef}
+        data-chrome
+        data-idle={signIdle && !infoOpen}
+        data-testid="lightbox-wall-label"
+        className="sz-notch sz-sign"
+        style={dragged}
+      >
         {media.title && !infoOpen && <span>{media.title}</span>}
         {items.length > 1 && activeIndex >= 0 && (
           <i data-testid="lightbox-count" className="tabular-nums">
@@ -640,36 +695,6 @@ export function MediaLightbox({
             {hasMore && '+'}
           </i>
         )}
-      </p>
-
-      {hasPrevious && onSelectIndex && (
-        <button
-          type="button"
-          data-chrome
-          onClick={() => step(-1)}
-          data-testid="lightbox-prev-btn"
-          aria-label="上一张"
-          title="上一张（←）"
-          className="sz-turn sz-turn-back"
-        >
-          <Icon icon={ChevronLeft} />
-        </button>
-      )}
-      {hasNext && onSelectIndex && (
-        <button
-          type="button"
-          data-chrome
-          onClick={() => step(1)}
-          data-testid="lightbox-next-btn"
-          aria-label="下一张"
-          title="下一张（→）"
-          className="sz-turn sz-turn-on"
-        >
-          <Icon icon={ChevronRight} />
-        </button>
-      )}
-
-      <div data-chrome className="sz-tools">
         <button
           type="button"
           onClick={toggleInfo}
@@ -695,14 +720,14 @@ export function MediaLightbox({
           <button
             type="button"
             onClick={requestClose}
-            data-testid="lightbox-close-btn"
-            aria-label="关闭"
-            title="关闭（Esc）"
+            data-testid="lightbox-back-btn"
+            aria-label="退回图墙"
+            title="退回图墙（Esc）"
           >
-            <Icon icon={X} />
+            <Icon icon={LayoutGrid} />
           </button>
         ) : (
-          <Link to={backTo} data-testid="lightbox-close-btn" aria-label="去图墙" title="去图墙">
+          <Link to={backTo} data-testid="lightbox-back-btn" aria-label="去图墙" title="去图墙">
             <Icon icon={LayoutGrid} />
           </Link>
         )}
