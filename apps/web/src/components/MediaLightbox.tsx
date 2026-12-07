@@ -179,11 +179,11 @@ export function MediaLightbox({
 }: MediaLightboxProps) {
   const isModal = mode === 'modal';
   const reducedMotion = useReducedMotionFlag();
-  const viewport = useViewport();
   const { setHiddenMediaId, requestFocusOnReveal } = useLightboxVisibility();
   const copyImage = useCopyImage(media.id, copyUrl);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const viewport = useViewport(rootRef);
   const backdropRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);

@@ -1,18 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 
 import type { Viewport } from './lightbox-math';
 
-function readViewport(): Viewport {
-  return { width: document.documentElement.clientWidth, height: window.innerHeight };
-}
-
-/** Screen size without the scrollbar, known before the first paint. */
-export function useViewport(): Viewport {
-  const [viewport, setViewport] = useState(readViewport);
+/**
+ * The size of a full-screen element, known before the first paint. Measured on the element itself: once the page
+ * behind stops scrolling, the root element no longer reports the room kept for its scrollbar.
+ */
+export function useViewport(ref: RefObject<HTMLElement | null>): Viewport {
+  const [viewport, setViewport] = useState<Viewport>(() => ({
+    width: document.documentElement.clientWidth,
+    height: window.innerHeight,
+  }));
   useEffect(() => {
-    const sync = () => setViewport(readViewport());
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
-  }, []);
+    const el = ref.current;
+    if (!el) {
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      setViewport((was) =>
+        was.width === el.clientWidth && was.height === el.clientHeight
+          ? was
+          : { width: el.clientWidth, height: el.clientHeight },
+      ),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
   return viewport;
 }
