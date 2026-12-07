@@ -74,6 +74,13 @@
   cursor: pointer;
 }
 
+/* A finger goes through the slices to the wall, so a swipe can start on them; the keyboard still reaches them */
+@media (hover: none) {
+  .sz-peek {
+    pointer-events: none;
+  }
+}
+
 .sz-peek:focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: -3px;

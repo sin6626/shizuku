@@ -216,6 +216,8 @@ export function MediaLightbox({
   const count =
     items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${items.length}${hasMore ? '+' : ''}` : '';
   const sign = placeSign(frame, viewport, count);
+  const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
+  const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
 
   const plateNodes = () => [
     ...(stripRef.current?.querySelectorAll<HTMLElement>('[data-plate]') ?? []),
@@ -477,7 +479,7 @@ export function MediaLightbox({
   };
 
   /** One thing at a time: a closer look goes back to the whole picture before the picture goes back to the wall. */
-  const stepBack = () => (lens.zoom > LIGHTBOX_MIN_ZOOM ? backToRest() : requestClose());
+  const stepBack = () => (zoomed ? backToRest() : requestClose());
 
   const { zoomAt, pointerProps } = useWallGestures({
     rootRef,
@@ -501,7 +503,18 @@ export function MediaLightbox({
         return;
       }
       clickedAtRef.current = now;
-      if (isModal || lens.zoom > LIGHTBOX_MIN_ZOOM) {
+      // On touch screens a finger goes through the slices at the edges (lightbox.css); a tap on one still turns to it.
+      const tapped = peeks.find(
+        ({ rect }) =>
+          clientX >= rect.left &&
+          clientX <= rect.left + rect.width &&
+          clientY >= rect.top &&
+          clientY <= rect.top + rect.height,
+      );
+      if (!zoomed && tapped && step(tapped.side)) {
+        return;
+      }
+      if (isModal || zoomed) {
         stepBack();
       } else {
         const { transform } = getComputedStyle(strip);
@@ -598,8 +611,6 @@ export function MediaLightbox({
   }, []);
 
   const atRest = lens.zoom === LIGHTBOX_MIN_ZOOM && lens.x === 0 && lens.y === 0;
-  const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
-  const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
   const scale = lens.zoom * (1 - pull * PULL_SHRINK);
   // Label and details follow a sideways drag.
   const dragged = lens.x !== 0 ? { translate: `${lens.x}px` } : undefined;
