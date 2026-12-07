@@ -301,9 +301,14 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     const boxes = Array.from(document.querySelectorAll('[data-masonry-item]')).map((el) => {
       const rect = el.getBoundingClientRect();
       const img = el.querySelector('img.sz-color');
-      // Relative, so a half-pixel row on a 9:1 panorama is not counted as cropping
-      const ratio = rect.width / rect.height / (img.naturalWidth / img.naturalHeight);
-      return { rect, cropped: Math.abs(Math.log(ratio)) };
+      // Relative, so a half-pixel row on a 9:1 panorama is not counted as cropping. `sizes` scales the natural size
+      // down to the tile, and a tile 10px high has its natural height rounded by up to 5%: any ratio that rounding
+      // allows is the picture's own.
+      const shown = rect.width / rect.height;
+      const widest = img.naturalWidth / Math.max(0.5, img.naturalHeight - 0.5);
+      const narrowest = img.naturalWidth / (img.naturalHeight + 0.5);
+      const cropped = Math.max(0, Math.log(shown / widest), Math.log(narrowest / shown));
+      return { rect, cropped };
     });
     const firstSpread = boxes.filter((box) => Math.abs(box.rect.top - wallRect.top) < 1);
     // Share of the first screen that is picture, not interface
