@@ -92,9 +92,13 @@ const BACKGROUND_ARTWORKS = [
   ],
 }));
 
-/** The oldest two, at the end of the wall: shapes too wide or too narrow to give up a corner to the wall label. */
+/**
+ * The oldest three, at the end of the wall: shapes too wide or too narrow to give up a corner to the wall label, and a
+ * phone screenshot that gives one up until the details take room from it on a phone.
+ */
 const PANORAMA_ID = '01JSHIZUKUPUB0000000000030';
 const TALL_ID = '01JSHIZUKUPUB0000000000031';
+const PHONE_SHOT_ID = '01JSHIZUKUPUB0000000000032';
 const EXTREME_ARTWORKS = [
   {
     id: PANORAMA_ID,
@@ -121,6 +125,24 @@ const EXTREME_ARTWORKS = [
       rx: 24,
       fill: i % 2 ? 'accent' : 'accent2',
     })),
+  },
+  {
+    id: PHONE_SHOT_ID,
+    title: 'Phone Screenshot',
+    width: 1170,
+    height: 2532,
+    shapes: [
+      { kind: 'rect', x: 0, y: 0, w: 1170, h: 180, rx: 0, fill: 'accent2' },
+      ...Array.from({ length: 6 }, (_, i) => ({
+        kind: 'rect',
+        x: i % 2 ? 420 : 60,
+        y: 280 + i * 360,
+        w: 690,
+        h: 260,
+        rx: 40,
+        fill: i % 2 ? 'accent' : 'accent2',
+      })),
+    ],
   },
 ].map((art) => ({
   mediaType: 'image',
@@ -527,6 +549,7 @@ async function main() {
       gifMediaId: '01JSHIZUKUGIF0000000000007',
       panoramaMediaId: PANORAMA_ID,
       tallMediaId: TALL_ID,
+      phoneShotMediaId: PHONE_SHOT_ID,
       privateMediaId: '01JSHIZUKUPRV0000000000005',
       publicCollectionSlugs: ['cobalt-study', 'quiet-frames'],
       privateCollectionSlug: 'private-vault',

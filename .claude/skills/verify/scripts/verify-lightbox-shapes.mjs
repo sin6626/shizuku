@@ -121,8 +121,70 @@ export function stripProblems(strip, { peek, before, after, title, labelled = fa
 }
 
 /**
- * A 9:1 panorama and a 1:6 screenshot, with the details closed and open: the wall label fits each without covering
- * it, and a picture too narrow for its title leaves the title to the details.
+ * Presses I and follows the wall label frame by frame until it rests. Whether it stays on the picture's corner or moves
+ * between the corner and the wall under the picture, it starts from where it was, never steps away from where it is
+ * going, and ends where `placeSign` puts it: at its `left`, on the corner or just under the picture.
+ */
+async function followLabel(page) {
+  await page.evaluate(() => {
+    const frames = [];
+    const startedAt = performance.now();
+    window.__SHIZUKU_LABEL_FRAMES__ = { frames, done: false };
+    const tick = () => {
+      const root = document.querySelector('[data-lightbox-mode]');
+      const { left, top } = root.querySelector('[data-testid="lightbox-wall-label"]').getBoundingClientRect();
+      frames.push({ info: root.dataset.info, left, top });
+      if (performance.now() - startedAt < 1200) {
+        requestAnimationFrame(tick);
+      } else {
+        window.__SHIZUKU_LABEL_FRAMES__.done = true;
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.waitForFunction(() => window.__SHIZUKU_LABEL_FRAMES__.frames.length >= 3, undefined, { timeout: 2_000 });
+  await page.keyboard.press('i');
+  await page.waitForFunction(() => window.__SHIZUKU_LABEL_FRAMES__.done, undefined, { timeout: 5_000 });
+  return page.evaluate(() => {
+    const { frames } = window.__SHIZUKU_LABEL_FRAMES__;
+    const root = document.querySelector('[data-lightbox-mode]');
+    const sign = root.querySelector('[data-testid="lightbox-wall-label"]');
+    const rest = sign.getBoundingClientRect();
+    const shown = root.querySelector('[data-plate][data-side="0"]').getBoundingClientRect();
+    const below = sign.dataset.below === 'true';
+    const apart = (a, b) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top));
+    const turn = frames.findIndex((f) => f.info !== frames[0].info);
+    const end = frames.at(-1);
+    const after = turn > 0 ? frames.slice(turn - 1) : [];
+    return {
+      info: root.dataset.info,
+      below,
+      turn,
+      frameCount: frames.length,
+      firstStep: turn > 0 ? apart(frames[turn - 1], frames[turn]) : null,
+      // How far the label ever moved away from where it ends, from one frame to the next
+      awayFromEnd: Math.max(0, ...after.slice(1).map((f, i) => apart(f, end) - apart(after[i], end))),
+      endsAtRest: apart(end, rest),
+      offPlace: Math.max(
+        Math.abs(rest.left - Number.parseFloat(sign.style.left)),
+        Math.abs((below ? rest.top : rest.bottom) - shown.bottom),
+      ),
+      path: after.slice(0, 6).map((f) => [Math.round(f.left), Math.round(f.top)]),
+    };
+  });
+}
+
+const labelJumps = (moves) =>
+  moves.flatMap((move) =>
+    move.turn > 0 && move.firstStep <= 2 && move.awayFromEnd <= 2 && move.endsAtRest <= 1 && move.offPlace <= 1
+      ? []
+      : [`details ${move.info === 'true' ? 'opening' : 'closing'}: ${JSON.stringify(move)}`],
+  );
+
+/**
+ * A 9:1 panorama, a 1:6 screenshot and a phone screenshot, with the details closed, open and closed again: the wall
+ * label fits each without covering it, a picture too narrow for its title leaves the title to the details, and the
+ * label moves to its new place without a jump.
  */
 export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, screen, peek) {
   const { capturePng, recordCheck, waitForPageSettled } = helpers;
@@ -136,6 +198,7 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
   for (const [shape, id, title] of [
     ['panorama', seed.panoramaMediaId, 'Harbour Panorama'],
     ['tall', seed.tallMediaId, null],
+    ['phone-shot', seed.phoneShotMediaId, 'Phone Screenshot'],
   ]) {
     // On the wall a 9:1 tile is hardly taller than its own label and its copy button, so open it without the mouse
     await page.evaluate((selector) => {
@@ -148,10 +211,11 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
     const expected = { peek, title, before: order.indexOf(id) > 0, after: order.indexOf(id) < order.length - 1 };
     const strip = await readStrip(page);
     screenshots.push(await capturePng(page, path.join(evidenceDir, `${screen}-lightbox-${shape}.png`)));
-    await page.press('body', 'i');
-    await page.waitForTimeout(520);
+    const opening = await followLabel(page);
     const labelled = await readStrip(page);
     screenshots.push(await capturePng(page, path.join(evidenceDir, `${screen}-lightbox-${shape}-info.png`)));
+    const closing = await followLabel(page);
+    const restored = await readStrip(page);
     await page.press('body', 'Escape');
     await page.waitForFunction(() => !document.querySelector('[data-testid="media-lightbox"]'), {}, { timeout: 5_000 });
     await page.waitForTimeout(300);
@@ -160,7 +224,11 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
       problems: [
         ...stripProblems(strip, expected),
         ...stripProblems(labelled, { ...expected, labelled: true }).map((p) => `details open: ${p}`),
+        ...stripProblems(restored, expected).map((p) => `details closed again: ${p}`),
       ],
+      jumps: labelJumps([opening, closing]),
+      opening,
+      closing,
       strip,
       labelled,
     });
@@ -170,6 +238,12 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
     checks,
     `${screen}-lightbox-wall-label-fits-any-shape`,
     shapes.every(({ problems }) => problems.length === 0),
-    { order, shapes },
+    { order, shapes: shapes.map(({ shape, problems, strip, labelled }) => ({ shape, problems, strip, labelled })) },
+  );
+  recordCheck(
+    checks,
+    `${screen}-lightbox-wall-label-moves-without-a-jump`,
+    shapes.every(({ jumps }) => jumps.length === 0),
+    { shapes: shapes.map(({ shape, jumps, opening, closing }) => ({ shape, jumps, opening, closing })) },
   );
 }

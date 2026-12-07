@@ -194,6 +194,7 @@ async function main() {
       gifMediaId: seedData.gifMediaId,
       panoramaMediaId: seedData.panoramaMediaId,
       tallMediaId: seedData.tallMediaId,
+      phoneShotMediaId: seedData.phoneShotMediaId,
       privateMediaId: seedData.privateMediaId,
       publicCollectionSlugs: seedData.publicCollectionSlugs,
       privateCollectionSlug: seedData.privateCollectionSlug,
