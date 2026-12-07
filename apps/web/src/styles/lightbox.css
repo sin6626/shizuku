@@ -306,9 +306,11 @@
     height: 42px;
   }
 
-  /* Words start at the picture's left edge; the fields reach only 4px past them, clear of the slice at the edge */
+  /* Words start at the picture's left edge, or further left when a narrow picture would leave them less than 280px;
+     the fields reach only 4px past them, clear of the slice at the edge */
   .sz-label-area {
-    inset: var(--frame-bottom) var(--side-room) 0 calc(var(--frame-left) - 4px);
+    inset: var(--frame-bottom) var(--side-room) 0
+      calc(min(var(--frame-left), 100% - 2 * var(--side-room) - 280px) - 4px);
     width: auto;
     max-height: none;
   }

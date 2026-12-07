@@ -116,6 +116,8 @@ export function stripProblems(strip, { peek, before, after, title, labelled = fa
   }
   if (labelled ? !details?.shown || overlap(details, shown) || overlap(details, sign) : details?.shown) {
     problems.push(`details are ${labelled ? 'missing or in the way' : 'open'}`);
+  } else if (labelled && details.right - details.left < 280) {
+    problems.push(`details are squeezed to ${Math.round(details.right - details.left)}px`);
   }
   return problems;
 }
