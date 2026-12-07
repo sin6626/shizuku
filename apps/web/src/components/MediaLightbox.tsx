@@ -595,16 +595,18 @@ export function MediaLightbox({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The label leaves the picture alone while the mouse rests. Touch has no hover to bring it back, so it stays.
+  // The label leaves the picture alone while the mouse rests, from the moment it opens. Touch has no hover to bring it
+  // back, so there it stays.
   useEffect(() => {
-    let timer = 0;
+    const rest = () => window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
+    let timer = window.matchMedia('(hover: hover)').matches ? rest() : 0;
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') {
         return;
       }
       setSignIdle(false);
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS);
+      timer = rest();
     };
     window.addEventListener('pointermove', onMove);
     return () => {
