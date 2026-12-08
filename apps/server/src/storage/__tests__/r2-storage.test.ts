@@ -175,4 +175,39 @@ describe('R2StorageAdapter presigning, bounded public copy, and CORS contracts',
     expect(insecurePrivateCors.valid).toBe(false);
     expect(insecurePrivateCors.errors.length).toBeGreaterThanOrEqual(3);
   });
+
+  it('supports virtual-hosted-style URLs when forcePathStyle=false and exposes masked-only metadata', async () => {
+    const adapter = new R2StorageAdapter({
+      endpoint: 'https://oss-cn-hangzhou.aliyuncs.com',
+      region: 'cn-hangzhou',
+      forcePathStyle: false,
+      accessKeyId: 'LTAI5tABCDEF123456',
+      secretAccessKey: 'NEVER_EXPOSE_IN_METADATA',
+      privateBucket: 'shizuku-priv',
+      publicBucket: 'shizuku-pub',
+      publicBaseUrl: 'https://cdn.example.com/',
+    });
+
+    const url = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/a_640.webp',
+      expiresInSeconds: 900,
+    });
+    const parsed = new URL(url);
+    expect(parsed.hostname).toBe('shizuku-priv.oss-cn-hangzhou.aliyuncs.com');
+    expect(parsed.pathname).toBe('/thumbs/2026/12/a_640.webp');
+
+    const meta = adapter.getMetadata();
+    expect(meta).toEqual({
+      endpoint: 'https://oss-cn-hangzhou.aliyuncs.com',
+      region: 'cn-hangzhou',
+      forcePathStyle: false,
+      privateBucket: 'shizuku-priv',
+      publicBucket: 'shizuku-pub',
+      publicBaseUrl: 'https://cdn.example.com',
+      accessKeyIdMasked: '****3456',
+    });
+    expect(JSON.stringify(meta)).not.toContain('NEVER_EXPOSE_IN_METADATA');
+    expect(JSON.stringify(meta)).not.toContain('LTAI5tABCDEF123456');
+  });
 });

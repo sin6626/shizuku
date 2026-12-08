@@ -7,8 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { API_BODY_LIMIT_BYTES, createApp, sanitizeErrorMessage } from '../app.js';
 import { hashPassword } from '../auth/password.js';
-import { createDatabase, type DatabaseHandle } from '../db/connection.js';
+import { createApiToken } from '../auth/tokens.js';
+import { createDatabase, media, storageProfiles, type DatabaseHandle } from '../db/index.js';
 import { LocalS3MockAdapter } from '../storage/local-mock.js';
+import { deriveStorageSecretKey, sealSecret } from '../storage/secret-box.js';
 
 const SESSION_SECRET = 'hardening-test-session-secret-0123456789abcdef0123456789abcdef';
 const SITE_BASE_URL = 'http://127.0.0.1:4190';
@@ -184,5 +186,75 @@ describe('App hardening: /api/* 1MB body limit and sanitized 500 error logging',
     expect(String(consoleSpy.mock.calls[0]?.[0])).toContain('Unexpected render failure');
 
     expect(sanitizeErrorMessage('line1\nline2')).toBe('line1 line2');
+  });
+
+  it('maps StorageProfileUnavailableError to 503 STORAGE_UNAVAILABLE without leaking internal details', async () => {
+    const now = 1_764_691_200_000;
+    const lostKey = deriveStorageSecretKey('lost-key-for-hardening-0123456789abcdef0123456789');
+    const lockedId = '01JFA_LOCKED_PROFILE_INTERNAL';
+
+    db.db
+      .insert(storageProfiles)
+      .values({
+        id: lockedId,
+        name: 'Locked S3',
+        provider: 's3',
+        endpoint: 'https://s3.example.com',
+        region: 'us-east-1',
+        forcePathStyle: 1,
+        accessKeyId: 'AKIA1234567890ABCD',
+        secretCiphertext: sealSecret(lostKey, lockedId, 'super-secret-never-shown'),
+        privateBucket: 'priv-b',
+        publicBucket: 'pub-b',
+        publicBaseUrl: 'https://pub.example.com',
+        isActive: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    db.db
+      .insert(media)
+      .values({
+        id: 'm_locked_item',
+        sha256: 'a'.repeat(64),
+        mediaType: 'image',
+        mimeType: 'image/png',
+        sizeBytes: 128,
+        width: 100,
+        height: 100,
+        originalKey: 'originals/2026/12/m_locked_item.png',
+        displayKey: 'display/2026/12/m_locked_item_1920.webp',
+        thumbKey: 'thumbs/2026/12/m_locked_item_640.webp',
+        thumbhash: '1QcSHQRnh493V4dIh4eXh1h4kJUI',
+        storageProfileId: lockedId,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    const token = createApiToken(db.sqlite, { name: 'Reader', scopes: ['read', 'write'] }, now);
+    const app = createApp({
+      sqlite: db.sqlite,
+      storage,
+      adminPasswordHash: adminHash,
+      sessionSecret: SESSION_SECRET,
+      siteBaseUrl: SITE_BASE_URL,
+      logger: { error: () => undefined },
+    });
+
+    const res = await app.request('/api/v1/media/m_locked_item', {
+      headers: { Authorization: `Bearer ${token.plainToken}` },
+    });
+    expect(res.status).toBe(503);
+    const bodyText = await res.text();
+    expect(bodyText).not.toContain(lockedId);
+    expect(bodyText).not.toContain('super-secret-never-shown');
+    expect(ApiErrorResponseSchema.parse(JSON.parse(bodyText))).toEqual({
+      error: {
+        code: 'STORAGE_UNAVAILABLE',
+        message: 'Storage profile is currently unavailable',
+      },
+    });
   });
 });

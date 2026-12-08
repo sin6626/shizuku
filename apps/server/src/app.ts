@@ -13,6 +13,8 @@ import { createMediaRoutes } from './media/routes.js';
 import type { SerialTaskQueue } from './media/serial-queue.js';
 import { createPublicRoutes } from './public/routes.js';
 import { LocalS3MockAdapter } from './storage/local-mock.js';
+import type { ProbeHttpRequestFn } from './storage/probe.js';
+import { createStorageProfileRoutes } from './storage/profile-routes.js';
 import {
   StorageProfileUnavailableError,
   StorageRegistry,
@@ -34,6 +36,7 @@ export interface CreateAppConfig {
   readonly storageProfiles?: {
     readonly allowPrivateEndpoints?: boolean;
     readonly encryptionKey?: string;
+    readonly probeHttpRequest?: ProbeHttpRequestFn;
   };
   readonly adminPasswordHash: string;
   readonly sessionSecret: string;
@@ -208,6 +211,19 @@ export function createApp(config: CreateAppConfig): Hono {
     createTokenRoutes({
       sqlite: config.sqlite,
       sessionSecret: config.sessionSecret,
+      now,
+    }),
+  );
+  app.route(
+    '/',
+    createStorageProfileRoutes({
+      sqlite: config.sqlite,
+      registry: storageRegistry,
+      secretKeys,
+      siteBaseUrl: config.siteBaseUrl,
+      allowPrivateEndpoints,
+      probeHttpRequest: config.storageProfiles?.probeHttpRequest,
+      auth: authDeps,
       now,
     }),
   );

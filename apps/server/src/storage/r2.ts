@@ -12,6 +12,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_UPLOAD_BYTES, PRIVATE_CACHE_CONTROL } from '@shizuku/shared';
 
+import { maskAccessKeyId } from './secret-box.js';
 import {
   assertNotOriginalKeyForPublic,
   assertSafeObjectKey,
@@ -88,22 +89,43 @@ function toNodeReadable(body: unknown): Readable {
   throw new Error('Unexpected S3 response body type');
 }
 
+export interface R2StorageMetadata {
+  readonly endpoint: string;
+  readonly region: string;
+  readonly forcePathStyle: boolean;
+  readonly privateBucket: string;
+  readonly publicBucket: string;
+  readonly publicBaseUrl: string;
+  readonly accessKeyIdMasked: string;
+}
+
 export class R2StorageAdapter implements StorageAdapter {
   private readonly client: S3Client;
   private readonly privateBucket: string;
   private readonly publicBucket: string;
   private readonly publicBaseUrl: string;
+  private readonly metadata: R2StorageMetadata;
 
   constructor(config: R2StorageConfig) {
+    const forcePathStyle = config.forcePathStyle ?? true;
     this.privateBucket = config.privateBucket;
     this.publicBucket = config.publicBucket;
     this.publicBaseUrl = config.publicBaseUrl;
+    this.metadata = {
+      endpoint: config.endpoint.replace(/\/+$/, ''),
+      region: config.region,
+      forcePathStyle,
+      privateBucket: config.privateBucket,
+      publicBucket: config.publicBucket,
+      publicBaseUrl: config.publicBaseUrl.replace(/\/+$/, ''),
+      accessKeyIdMasked: maskAccessKeyId(config.accessKeyId),
+    };
     this.client =
       config.client ??
       new S3Client({
         region: config.region,
         endpoint: config.endpoint,
-        forcePathStyle: config.forcePathStyle ?? true,
+        forcePathStyle,
         requestChecksumCalculation: 'WHEN_REQUIRED',
         responseChecksumValidation: 'WHEN_REQUIRED',
         ...(config.maxAttempts !== undefined ? { maxAttempts: config.maxAttempts } : {}),
@@ -113,6 +135,14 @@ export class R2StorageAdapter implements StorageAdapter {
           secretAccessKey: config.secretAccessKey,
         },
       });
+  }
+
+  getMetadata(): R2StorageMetadata {
+    return this.metadata;
+  }
+
+  destroy(): void {
+    this.client.destroy();
   }
 
   private resolveBucketName(bucket: StorageBucket): string {

@@ -5,4 +5,7 @@ export * from './endpoint-guard.js';
 export * from './r2.js';
 export * from './local-mock.js';
 export * from './registry.js';
+export * from './probe.js';
+export * from './profiles.js';
+export * from './profile-routes.js';
 export * from './sync.js';
