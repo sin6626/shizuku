@@ -221,3 +221,25 @@
     - 推送 `v0.1.0` Tag 触发 `.github/workflows/android-release.yml`，产出已签名 R8 瘦身 Release APK 与 `SHA256SUMS.txt` 并发布至 GitHub Release。
     - 真机安装签名版 APK，配置 `https://gallery.example.com` 与 `write` API Token，实测系统分享 1 秒收图、HEIC 硬件转码、离线中文 OCR 与 `FileProvider` 无污染转发闭环。
   - **验证门禁**：GitHub Release 产出可校验 SHA-256 的正式签名 `v0.1.0` APK，且真机全链路联调通过。
+
+---
+
+## Milestone 5 · 图床状态卡与多 S3 兼容图床热切换
+
+- [x] **T23 · 实现多图床后端闭环（Shared 契约、幂等迁移、AES-256-GCM 密钥盒、SSRF 双重防线、`StorageRouter` 重构、7 步真实探针、7 个仅管理员接口与 Fake S3）**
+  - **交付内容**：
+    - `packages/shared/src/storage.ts` 与 `errors.ts`：定义严格 `.strict()` 脱敏 `StorageProfileDTO`、`Create/Update/Test` Schema 及 `STORAGE_TEST_FAILED` / `STORAGE_UNAVAILABLE` 错误码。
+    - `apps/server/src/db/migrate.ts` & `schema.ts`：新增 `storage_profiles` 表（含 `is_active = 1` 唯一部分索引）、`media.storage_profile_id` 与 `uploads.storage_profile_id` 可空外键列及部分索引（老库升级零数据改动）。
+    - `apps/server/src/storage/secret-box.ts` & `endpoint-guard.ts`：AES-256-GCM + HKDF 密钥盒（`STORAGE_ENCRYPTION_KEY` 优先、回退 `SESSION_SECRET` 自动重加密、AAD 绑 id）与静态 + 建连 `lookup` 钩子双重 SSRF 防线。
+    - `apps/server/src/storage/registry.ts`：全仓业务从 `StorageAdapter` 编译期强制切换为 `StorageRouter`，覆盖媒体、上传两段式会话、公开墙/合集封面、同步与每日清理。
+    - `apps/server/src/storage/probe.ts`、`profiles.ts`、`profile-routes.ts`、`r2.ts`（`forcePathStyle` + `requestHandler`）：7 步真实探针与 7 个 `/api/v1/storage/*` 仅管理员 Session 接口。
+    - `scripts/fake-s3.mjs` 与 `.claude/skills/verify/scripts/` 接线（端口 `4192` 启停探活 + `verify-prod-shell.sh` 401/403 curl 断言）及全套文档同步。
+  - **验证门禁**：`pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 与 `verify-prod-shell.sh` 全绿（含老库升级、零断链多图床回归、防 SSRF 与脱敏集成测试）。
+  - **对应验收**：`AC-15`
+
+- [ ] **T24 · 实现 Web `/library/settings` 图床状态卡、图床列表与新增/编辑弹窗 + `verify-storage.mjs` [UI/UX 门禁]**
+  - **交付内容**：
+    - 在 `/library/settings` API Token 上方新增「图床」面板（`StoragePanel`、`StorageProfileDialog`、`StorageTestReport`、`storage-copy.ts`、`storage-settings.css`），补齐 `api.ts` 客户端方法与 `sanitizeLoggedBody` 打码。
+    - 接入 `.claude/skills/verify/scripts/verify-storage.mjs` 至 `verify-interactions.mjs --suite all`，在桌面 `1440×900` 与移动 `390×844` 验证完整新增、测试、切换、上传、双图床并存加载与删除拦截。
+  - **UI/UX 专项门禁**：经 `Claude Opus 5.5 (high)` 打磨并复跑实机验证与默认态 + hover 态截图目检，随后交付只读 Reviewer 终审。
+  - **对应验收**：`AC-11`, `AC-15`

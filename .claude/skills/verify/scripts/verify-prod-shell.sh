@@ -187,6 +187,37 @@ assert_route "/library/collections/demo" 200 "private-shell"
 assert_route "/library/settings" 200 "private-shell"
 assert_route "/no-such-route-xyz" 404 "not-found"
 assert_route "/api/v1/media" 401 "unauth-api"
+assert_route "/api/v1/storage/profiles" 401 "unauth-storage-api"
+
+BEARER_TOKEN="$(node --input-type=module -e '
+  import { pathToFileURL } from "node:url";
+  const mod = await import(pathToFileURL(process.argv[1]).href);
+  const db = mod.createDatabase(process.argv[2]);
+  try {
+    const created = mod.createApiToken(db.sqlite, { name: "prod-shell-check", scopes: ["read", "write"] }, Date.now());
+    process.stdout.write(created.plainToken);
+  } finally {
+    db.close();
+  }
+' "${REPO_ROOT}/apps/server/dist/index.js" "${VERIFY_DIR}/shizuku.db")"
+
+STORAGE_BEARER_BODY="${VERIFY_DIR}/storage-bearer.body"
+STORAGE_BEARER_STATUS="$(curl -sS -H "Authorization: Bearer ${BEARER_TOKEN}" -o "${STORAGE_BEARER_BODY}" -w '%{http_code}' "${BASE_URL}/api/v1/storage/profiles")"
+if [ "${STORAGE_BEARER_STATUS}" != "403" ]; then
+  echo "[verify:prod-shell] FAIL /api/v1/storage/profiles (valid Bearer): expected HTTP 403, got ${STORAGE_BEARER_STATUS}" >&2
+  rm -- "${STORAGE_BEARER_BODY}"
+  exit 1
+fi
+node -e '
+  const fs = require("node:fs");
+  const body = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  if (body?.error?.code !== "FORBIDDEN") {
+    throw new Error(`Expected FORBIDDEN error code for Bearer on /api/v1/storage/profiles, got ${JSON.stringify(body)}`);
+  }
+' "${STORAGE_BEARER_BODY}"
+rm -- "${STORAGE_BEARER_BODY}"
+printf '{"route":"/api/v1/storage/profiles","status":403,"mode":"bearer-forbidden-storage-api","passed":true}\n' >> "${RESULTS_NDJSON}"
+echo "[verify:prod-shell] PASS /api/v1/storage/profiles -> HTTP 403 (bearer-forbidden-storage-api)"
 
 node -e '
   const fs = require("node:fs");

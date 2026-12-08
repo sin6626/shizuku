@@ -36,7 +36,8 @@ shizuku/
 │   └── shared/          # Web 与 Server 共用的 Zod Schema、公私隔离 DTO 契约、Workflow/R8 守卫测试
 ├── scripts/
 │   ├── backup-sqlite.mjs    # 基于 better-sqlite3 在线 .backup() 的 SQLite WAL 安全备份与旧文件轮转
-│   └── check-file-lines.mjs # 全仓单文件 <= 1000 行、禁 npm/npx、脱敏隐私静态守卫
+│   ├── check-file-lines.mjs # 全仓单文件 <= 1000 行、禁 npm/npx、脱敏隐私静态守卫
+│   └── fake-s3.mjs          # 零依赖最小路径风格 S3 服务（供单测与 verify 4192 多图床验证共用）
 ├── Dockerfile               # node:22-bookworm-slim 多阶段生产镜像（Corepack pnpm 12 + 非 root + HEALTHCHECK）
 ├── .dockerignore            # 排除 .env、本地数据、Git 元数据与 Android 工程
 ├── docker-compose.prod.yml  # 单容器生产部署模板（127.0.0.1:4180:4180、512m 内存上限、./data 持久化）
@@ -155,6 +156,8 @@ docker run --rm shizuku:latest node -e "import('./apps/server/dist/auth/password
 - `SITE_BASE_URL=https://gallery.example.com`、`PUBLIC_MEDIA_BASE_URL=https://media.example.com`；
 - `STORAGE_MODE=r2`，并填入 `R2_ENDPOINT`、`R2_REGION=auto`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`；
 - 填入强随机 `SESSION_SECRET`（64 字符 hex）与上一步生成的 `ADMIN_PASSWORD_HASH`；
+- 建议在网页里新建第一个自定义 S3 兼容图床之前配置 `STORAGE_ENCRYPTION_KEY`（至少 32 字符强随机值，推荐 64 字符 hex），使自定义图床的 Secret Access Key 使用独立密钥以 AES-256-GCM 加密落库，日后轮换 `SESSION_SECRET` 时不会牵连图床；如未配置则自动回退由 `SESSION_SECRET` 派生，日后补配后会自动重加密迁移；
+- 如需接入自建内网 MinIO（私网地址或 `http://`），可显式设置 `STORAGE_ALLOW_PRIVATE_ENDPOINTS=true`（默认 `false`；即使开启，云厂商元数据与链路本地网段 `169.254.0.0/16`、`fe80::/10` 仍始终阻断）；
 - 在 HTTPS 反向代理后设置 `SECURE_COOKIE=true` 与 `TRUST_PROXY=true`（Docker 桥接网络下若设为 `TRUST_PROXY=false`，服务端看到的往往是同一网关地址导致所有访客共用登录限流额度；开启 `TRUST_PROXY=true` 时，反代必须按第 3 节严格覆写客户端 IP 请求头）；
 - `docker-compose.prod.yml` 已在 `environment` 中锁定容器内 `NODE_ENV=production`、`HOST=0.0.0.0`、`PORT=4180`、`WEB_DIST_DIR=/app/apps/web/dist` 与 `DATABASE_PATH=/app/data/shizuku.db`，避免本地开发态 `.env` 误覆盖容器绑定地址。
 
@@ -183,6 +186,8 @@ curl -fsS http://127.0.0.1:4180/api/health
 ### 4. SQLite WAL 在线安全定时备份
 
 由于数据库运行于 WAL 模式，**严禁直接 `cp` 运行中的 `shizuku.db`**。请使用内置的 `scripts/backup-sqlite.mjs`（调用 `better-sqlite3` 在线 `.backup()` API，先写临时文件再原子重命名；`BACKUP_DIR` 默认跟随 `DATABASE_PATH` 同级 `backups` 目录，容器内即 `/app/data/backups`，默认保留 `BACKUP_RETENTION_DAYS=14` 天并自动清理超期旧备份）：
+
+> **多图床密钥备份与回滚说明**：自定义图床表 `storage_profiles` 位于同一个 SQLite 文件中，密钥以 AES-256-GCM 密文落库（备份文件不含明文密钥）。将备份恢复到新机器时请同步携带同一把 `STORAGE_ENCRYPTION_KEY`（未配置专用密钥时为 `SESSION_SECRET`），否则自定义图床会进入只读锁定态（公开图墙仍不受影响，在设置页重填 Secret 即可解锁）。若需回滚至引入多图床之前的旧版镜像，请先确保当前默认图床已切回 `.env` 且自定义图床中无图片记录。
 
 ```bash
 # 生产容器内立即执行一次 WAL 在线安全备份（输出到宿主机 ./data/backups/）

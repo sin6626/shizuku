@@ -16,7 +16,9 @@ shizuku/
 ├── tsconfig.base.json              # 严格 TypeScript 基准配置（strict, noUncheckedIndexedAccess）
 ├── .env.example                    # 无隐私通用环境变量模板
 ├── scripts/
-│   └── check-file-lines.mjs        # 静态守卫：单文件 <= 1000 行 + 禁 npm/npx 扫描
+│   ├── backup-sqlite.mjs           # SQLite WAL 在线 .backup() 与旧备份自动轮转
+│   ├── check-file-lines.mjs        # 静态守卫：单文件 <= 1000 行 + 禁 npm/npx 扫描
+│   └── fake-s3.mjs                 # 零依赖最小路径风格 S3 服务（vitest 与 verify 4192 共用）
 ├── packages/
 │   └── shared/                     # @shizuku/shared：Zod Schema、公开/私密隔离 DTO、错误码、常量
 ├── apps/
@@ -105,7 +107,26 @@ PRAGMA cache_size = -16000; -- ~16MB 页缓存，严控常驻内存
 ### 3.2 核心表与索引
 
 ```sql
--- 媒体主表（预留 V2 video 与 url 抓取字段）
+-- 自定义图床配置表（仅存自定义 S3 兼容图床；.env 内置项在 API 中 id 固定为 'env'，在库中以 NULL 表示）
+CREATE TABLE storage_profiles (
+  id                TEXT PRIMARY KEY,                -- ULID
+  name              TEXT NOT NULL,
+  provider          TEXT NOT NULL DEFAULT 's3',      -- 'r2' | 's3'
+  endpoint          TEXT NOT NULL,                   -- 已规范化：无尾斜杠、无 userinfo/query/hash
+  region            TEXT NOT NULL DEFAULT 'auto',
+  force_path_style  INTEGER NOT NULL DEFAULT 1 CHECK (force_path_style IN (0, 1)),
+  access_key_id     TEXT NOT NULL,
+  secret_ciphertext TEXT NOT NULL,                   -- 'v1.<iv>.<tag>.<ct>'（AES-256-GCM，AAD 绑 id）
+  private_bucket    TEXT NOT NULL,
+  public_bucket     TEXT NOT NULL,
+  public_base_url   TEXT NOT NULL,                   -- 已规范化：无尾斜杠
+  is_active         INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+  created_at        INTEGER NOT NULL,
+  updated_at        INTEGER NOT NULL,
+  CHECK (private_bucket <> public_bucket)
+);
+
+-- 媒体主表（预留 V2 video 与 url 抓取字段；storage_profile_id NULL 表示 .env 内置图床）
 CREATE TABLE media (
   id              TEXT PRIMARY KEY,                  -- ULID
   sha256          TEXT UNIQUE NOT NULL,              -- 全局内容哈希去重（服务端流式实算复核）
@@ -132,6 +153,7 @@ CREATE TABLE media (
   agent_summary   TEXT NOT NULL DEFAULT '',          -- 外部 Agent 画面描述槽位（私密）
   ext_metadata    TEXT NOT NULL DEFAULT '{}',        -- JSON 扩展槽位
   visibility      TEXT NOT NULL DEFAULT 'private',   -- 'private' | 'public'
+  storage_profile_id TEXT REFERENCES storage_profiles(id), -- NULL = .env 内置图床；外键防止有图时误删图床
   created_at      INTEGER NOT NULL,                  -- Unix epoch ms
   updated_at      INTEGER NOT NULL,
   deleted_at      INTEGER                            -- 软删除时间戳，30 天后物理清理
@@ -193,6 +215,7 @@ CREATE TABLE uploads (
   size_bytes      INTEGER NOT NULL,                  -- 客户端声明大小（<= 25MB），绑定预签名 ContentLength
   mime_type       TEXT NOT NULL,
   meta_json       TEXT NOT NULL DEFAULT '{}',        -- init 阶段提交的可选元数据快照
+  storage_profile_id TEXT REFERENCES storage_profiles(id), -- init 时锁定本次上传会话的目标图床
   created_at      INTEGER NOT NULL,
   expires_at      INTEGER NOT NULL                   -- 超时后由每日清理任务同步删除行与 R2 staging/<id>
 );
@@ -209,7 +232,7 @@ CREATE VIRTUAL TABLE media_fts USING fts5 (
 );
 ```
 
-- **高频索引**：`idx_media_list (deleted_at, visibility, created_at DESC, id DESC)`、`idx_collection_media_media (media_id, collection_id)`、`idx_media_tags_tag (tag_id, media_id)`、`idx_collections_public (visibility, sort_order ASC, created_at DESC)`、`idx_sessions_expires (expires_at)`、`idx_uploads_expires (expires_at)`。
+- **高频索引**：`idx_media_list (deleted_at, visibility, created_at DESC, id DESC)`、`idx_media_storage_profile (storage_profile_id) WHERE storage_profile_id IS NOT NULL`、`idx_collection_media_media (media_id, collection_id)`、`idx_media_tags_tag (tag_id, media_id)`、`idx_collections_public (visibility, sort_order ASC, created_at DESC)`、`idx_sessions_expires (expires_at)`、`idx_uploads_expires (expires_at)`、`idx_uploads_storage_profile (storage_profile_id) WHERE storage_profile_id IS NOT NULL`、`idx_storage_profiles_active (is_active) WHERE is_active = 1`（唯一部分索引，至多 1 个活跃自定义图床）、`idx_storage_profiles_name (name)`（唯一名称索引）。
 
 ### 3.3 FTS5 同步、1~2 字中文检索与公开检索隔离
 
@@ -267,8 +290,9 @@ export interface StorageAdapter {
 }
 ```
 
-- **生产模式（`STORAGE_MODE=r2`）**：`R2StorageAdapter` 基于 `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 操作 `R2_PRIVATE_BUCKET` 与 `R2_PUBLIC_BUCKET`。签发预签名 PUT 时显式传入 `signableHeaders: new Set(['content-length', 'content-type'])`（并由单测直接断言生成 URL 的 `X-Amz-SignedHeaders` 同时包含 `content-length` 与 `content-type`），由 R2 服务端强制校验上传体积与类型；`copyPrivateToPublic` 复制对象至公开桶时通过 `MetadataDirective: 'REPLACE'` 显式覆写有界缓存 **`Cache-Control: public, max-age=3600`**。
+- **生产模式（`STORAGE_MODE=r2`）**：`R2StorageAdapter` 基于 `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 操作 `R2_PRIVATE_BUCKET` 与 `R2_PUBLIC_BUCKET`，支持可配置 `forcePathStyle`（默认 `true`，适配阿里云 OSS / 腾讯云 COS 等虚拟主机风格 S3 时可关）与可选 `requestHandler`（自定义图床挂载带 SSRF `lookup` 钩子的 `http(s).Agent`）。签发预签名 PUT 时显式传入 `signableHeaders: new Set(['content-length', 'content-type'])`（并由单测直接断言生成 URL 的 `X-Amz-SignedHeaders` 同时包含 `content-length` 与 `content-type`），由 R2 服务端强制校验上传体积与类型；`copyPrivateToPublic` 复制对象至公开桶时通过 `MetadataDirective: 'REPLACE'` 显式覆写有界缓存 **`Cache-Control: public, max-age=3600`**。
 - **测试/实机验证模式（`STORAGE_MODE=local-mock`）**：`LocalS3MockAdapter` 在临时目录下维护 `private/` 与 `public/` 双目录，挂载带 HMAC 签名校验的 `/_mock-s3/:bucket/*` 路由，校验签名中的 `contentLength` 与 `contentType`，流式接收超 25MB 立即断流返回 `413`，真实支持浏览器与客户端的 **Presigned PUT 直传**、**Presigned GET 读取**与**公开桶 URL 访问**。
+- **多图床热切换路由（`StorageRouter` / `StorageRegistry`）**：所有业务服务与路由仅依赖不实现 `StorageAdapter` 的 `StorageRouter`（`forProfile(ref)` 与 `active()`），编译期强制每处对象读写/签名/公开 URL 按 `media.storage_profile_id` 或 `uploads.storage_profile_id` 路由；`StorageRegistry` 按 `updated_at` 缓存各自定义图床适配器并在每次写操作提交后同步 `reload()` 热生效；密钥使用 AES-256-GCM + HKDF-SHA256（优先 `STORAGE_ENCRYPTION_KEY`，回退 `SESSION_SECRET`，回退解密自动主密钥重加密；AAD 绑定 `profile.id`）落库，解不开时降级为 `LockedStorageAdapter`（公开 `getPublicUrl` 仍可用，其余调用映射 `503 STORAGE_UNAVAILABLE`）。
 
 ### 4.2 双桶与 `/_mock-s3` CORS 契约
 
@@ -353,6 +377,15 @@ effectivePublic = (media.deleted_at === null) AND (
 | `GET /api/v1/tokens` | **仅管理员 Session** | 返回 Token 列表（`id`, `name`, `tokenPrefix`, `scopes`, `lastUsedAt`, `createdAt`, `revokedAt`），绝不返回明文与哈希 |
 | `POST /api/v1/tokens` | **仅管理员 Session** | 创建 Token，入参 `{ name, scopes: ('read' \| 'write')[] }`，仅本次响应返回一次性 `plainToken` |
 | `DELETE /api/v1/tokens/:id` | **仅管理员 Session** | 写入 `revoked_at`，即刻吊销 |
+| `GET /api/v1/storage/profiles` | **仅管理员 Session** | 返回 `{ items: StorageProfileDTO[], activeId }`，内置 `env` 永远排第一；永不返回 `secretAccessKey` 或密文，仅返回 `accessKeyIdMasked` 与 `hasSecret` |
+| `POST /api/v1/storage/profiles` | **仅管理员 Session** | 新建自定义 S3 兼容图床（上限 20 个）；服务端先跑 7 步真实连通性探针（`endpoint` → `privateWrite` → `privateRead` → `publicCopy` → `publicUrl` → `cors`[warn] → `cleanup`[warn]），失败返回 `422 STORAGE_TEST_FAILED` 且不落库 |
+| `PATCH /api/v1/storage/profiles/:id` | **仅管理员 Session** | 编辑自定义图床（`env` 返回 `409 ENV_READONLY`）；有图或活跃上传时锁死 `endpoint`/`privateBucket`/`publicBucket`/`forcePathStyle`（`409 IN_USE`）；修改 `endpoint` 或 `accessKeyId` 时须重填 `secretAccessKey`（否则 `400`）；保存前先跑探针 |
+| `DELETE /api/v1/storage/profiles/:id` | **仅管理员 Session** | 删除非当前且无图（含回收站）/无活跃上传的自定义图床（自动清理该图床过期上传行）；否则返回 `409`（`ENV_READONLY` / `ACTIVE` / `IN_USE`） |
+| `POST /api/v1/storage/profiles/:id/activate` | **仅管理员 Session** | 切换默认上传图床（`:id` 可为 `env`）；切换前先跑一次连通性探针，通过后热生效（不影响已有图所属图床） |
+| `POST /api/v1/storage/profiles/:id/test` | **仅管理员 Session** | 对已保存图床（含 `env`）运行 7 步连通性探针，完成即返回 `200 StorageTestResult`（`locked` 返回 `409`） |
+| `POST /api/v1/storage/test` | **仅管理员 Session** | 对表单草稿运行 7 步连通性探针（支持可选 `baseProfileId` 在未改 `endpoint`/`accessKeyId` 时复用已存密钥）；自定义端点在静态校验与建连 `lookup` 钩子双重阻断内网/云元数据地址 |
+
+> 全部 `/api/v1/storage/*` 路由统一附 `Cache-Control: no-store`，有效 Bearer Token 访问返回 `403 FORBIDDEN`，无效/未登录返回 `401`。新增错误码：`STORAGE_TEST_FAILED`（422）、`STORAGE_UNAVAILABLE`（503）。
 
 ### 5.4 入库上传接口（管理员 Session 或 `write` Token）
 
@@ -400,7 +433,7 @@ effectivePublic = (media.deleted_at === null) AND (
 | 运行模式 | API 地址 | Web 地址 | 数据库与存储 |
 | --- | --- | --- | --- |
 | 本地交互开发 | `127.0.0.1:4180` | `127.0.0.1:4181` | 本地开发 SQLite + `local-mock` 或测试 R2 |
-| 自动化实机验证（`.claude/skills/verify/`） | `127.0.0.1:4190` | `127.0.0.1:4191` | `/tmp/shizuku-verify-$RUN_ID/` 独立临时 SQLite + `local-mock` 双桶，证据落 `${VERIFY_DIR}/evidence/` |
+| 自动化实机验证（`.claude/skills/verify/`） | `127.0.0.1:4190` | `127.0.0.1:4191` | `/tmp/shizuku-verify-$RUN_ID/` 独立临时 SQLite + `local-mock` 双桶 + `127.0.0.1:4192` Fake S3，证据落 `${VERIFY_DIR}/evidence/` |
 
 ### Vite 代理与真实 OG / 404 验证闭环
 - `apps/web/vite.config.ts` 按环境变量 `API_TARGET`（开发默认 `http://127.0.0.1:4180`，验证注入 `http://127.0.0.1:4190`）显式反向代理：
@@ -415,4 +448,4 @@ effectivePublic = (media.deleted_at === null) AND (
 - 服务基础：`HOST`、`PORT`、`NODE_ENV`、`SITE_TITLE`、`SITE_DESCRIPTION`、`SITE_BASE_URL`、`WEB_DIST_DIR`
 - 数据库与鉴权：`DATABASE_PATH`、`ADMIN_PASSWORD_HASH`、`SESSION_SECRET`、`SESSION_TTL_DAYS`
 - 第三方登录（可选，均留空即仅密码）：`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS`（逗号分隔，配置任一服务商时必填）、`OAUTH_CALLBACK_BASE_URL`（默认 `SITE_BASE_URL`，本地开发设 `http://127.0.0.1:4181` 走 Vite 代理）
-- 对象存储：`STORAGE_MODE`（`r2` | `local-mock`）、`LOCAL_STORAGE_DIR`、`R2_ENDPOINT`、`R2_REGION`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`、`PUBLIC_MEDIA_BASE_URL`
+- 对象存储：`STORAGE_MODE`（`r2` | `local-mock`）、`LOCAL_STORAGE_DIR`、`R2_ENDPOINT`、`R2_REGION`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_PRIVATE_BUCKET`、`R2_PUBLIC_BUCKET`、`PUBLIC_MEDIA_BASE_URL`、`STORAGE_ENCRYPTION_KEY`（可选，>= 32 字符，用于加密 SQLite 内自定义图床密钥，缺省回落 `SESSION_SECRET`）、`STORAGE_ALLOW_PRIVATE_ENDPOINTS`（可选布尔，默认 `false`，放开私网/回环与 `http:` 端点，但始终拦 `169.254.0.0/16` 与 `fe80::/10`）

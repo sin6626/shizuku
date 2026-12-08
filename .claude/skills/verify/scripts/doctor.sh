@@ -4,8 +4,9 @@ set -euo pipefail
 VERIFY_DIR="${VERIFY_DIR:?Set VERIFY_DIR from launch.sh}"
 API_PORT="${API_PORT:-4190}"
 WEB_PORT="${WEB_PORT:-4191}"
+FAKE_S3_PORT="${FAKE_S3_PORT:-4192}"
 
-for NAME in server web; do
+for NAME in server web fake-s3; do
   PIDFILE="${VERIFY_DIR}/${NAME}.pid"
   if [ ! -f "${PIDFILE}" ]; then
     echo "[verify:doctor] Missing ${PIDFILE}" >&2
@@ -18,7 +19,7 @@ for NAME in server web; do
   fi
 done
 
-for P in "${API_PORT}" "${WEB_PORT}"; do
+for P in "${API_PORT}" "${WEB_PORT}" "${FAKE_S3_PORT}"; do
   if ! lsof -nP -iTCP:"${P}" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "[verify:doctor] Nothing listening on port ${P}" >&2
     exit 1
@@ -40,9 +41,18 @@ if ! printf '%s' "${WEB_HTML}" | grep -q 'id="root"'; then
   exit 1
 fi
 
+FAKE_S3_HEALTH="$(curl -fsS "http://127.0.0.1:${FAKE_S3_PORT}/_health")"
+node -e "
+const body = JSON.parse(process.argv[1]);
+if (!body.ok) {
+  console.error('[verify:doctor] Unhealthy Fake S3 response:', body);
+  process.exit(1);
+}
+" "${FAKE_S3_HEALTH}"
+
 if ! command -v ego-browser >/dev/null 2>&1; then
   echo "[verify:doctor] ego-browser CLI not found in PATH" >&2
   exit 1
 fi
 
-echo "[verify:doctor] OK - API (127.0.0.1:${API_PORT}) and Web (127.0.0.1:${WEB_PORT}) healthy; ego-browser available."
+echo "[verify:doctor] OK - API (127.0.0.1:${API_PORT}), Web (127.0.0.1:${WEB_PORT}), and Fake S3 (127.0.0.1:${FAKE_S3_PORT}) healthy; ego-browser available."

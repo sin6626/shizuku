@@ -22,8 +22,8 @@
 | 角色 | 鉴权方式 | 能力范围 | 严格禁止 |
 | --- | --- | --- | --- |
 | **公开访客** | 无须登录 | 只读访问公开图墙 `/`（含公开 `q`/`tag` 检索）、公开合集 `/c/:slug`、具备公开路径的单图 `/m/:id`；复制/查看公开桶高清展示图与非空公开元信息（`title`、`tags`、`source_url`） | 不可见任何私密图片、私密合集、回收站、`note`（个人备注）、`ocr_text`、`agent_summary` 与私有原件路径 `original_key`；公开检索严禁触及 `note`/`ocr_text` |
-| **单人管理员（Web）** | 密码 + HttpOnly Session Cookie | 全库浏览（全部收藏 / 未整理 / 已公开 / 回收站）、合集管理、拖拽与剪贴板上传、中英文 OCR 全文检索、合集与标签整理、单图/批量可见性切换、回收站恢复与彻底删除、下载私有无损原件、管理 API Token | 不可绕过 R2 双桶同步规则留存孤立公开副本 |
-| **Android 端 / 外部 AI Agent** | 可吊销 Bearer API Token（`read` / `write` 作用域） | 按 Token 作用域检索图库、获取短有效期缩略图/原图签名链接、上传入库、回写 `ocr_text` / `agent_summary` / `tags` / `collectionIds` / 批量整理 | `read` Token 严禁执行写操作；Token 严禁操作 `/api/v1/tokens`（仅管理员 Web Session 可管理 Token）；吊销后即刻失效 |
+| **单人管理员（Web）** | 密码 / OAuth + HttpOnly Session Cookie | 全库浏览（全部收藏 / 未整理 / 已公开 / 回收站）、合集管理、拖拽与剪贴板上传、中英文 OCR 全文检索、合集与标签整理、单图/批量可见性切换、回收站恢复与彻底删除、下载私有无损原件、管理 API Token 与自定义 S3 兼容图床（查看状态、连通测试、热切换） | 不可绕过 R2 双桶同步规则留存孤立公开副本；不可删除仍有图片或正在使用的图床 |
+| **Android 端 / 外部 AI Agent** | 可吊销 Bearer API Token（`read` / `write` 作用域） | 按 Token 作用域检索图库、获取短有效期缩略图/原图签名链接、上传入库、回写 `ocr_text` / `agent_summary` / `tags` / `collectionIds` / 批量整理 | `read` Token 严禁执行写操作；Token 严禁操作 `/api/v1/tokens` 与 `/api/v1/storage/*`（仅管理员 Web Session 可访问）；吊销后即刻失效 |
 
 ### 2.2 Web 前端完整路由清单（7 条）
 
@@ -35,7 +35,7 @@
 | `/login` | 管理员 | 登录页（GitHub / Google 登录，只放行 `ADMIN_EMAILS` 里已验证的邮箱；口令登录作备用；样式见 `DESIGN.md` 第三部分第 5 节） |
 | `/library` | 管理员（未登录跳转 `/login`） | 私人收图库主视图（`232px` 浅灰侧栏 + 全部收藏 / 未整理 / 已公开 / 回收站视图 + `⌘K` 全文/OCR 搜索 + 拖拽/`Ctrl+V` 上传 + 浮动多选操作条） |
 | `/library/collections/:slug` | 管理员（未登录跳转 `/login`） | 私库内合集详情页（合集元数据编辑、公开开关与链接复制、合集内图片整理与移出） |
-| `/library/settings` | 管理员（未登录跳转 `/login`） | 私库设置与 API Token 管理页（Token 创建一次性展示、作用域说明、吊销与账号退出） |
+| `/library/settings` | 管理员（未登录跳转 `/login`） | 私库设置页：图床状态卡与自定义 S3 兼容图床配置/测试/热切换 + API Token 管理（创建一次性展示、作用域说明、吊销与账号退出） |
 
 ---
 
@@ -167,3 +167,4 @@
 | **AC-12** | Android Share 秒收、HEIC 转码与 ML Kit 降级 | `AndroidManifest` 声明 `ACTION_SEND`/`ACTION_SEND_MULTIPLE`（`image/*`）并从 `EXTRA_TEXT` 提取来源 URL；`IngestRequest` 实现 `LocalImages` 预留 `RemoteUrl`；圆角 `28dp` `#FFFFFF` 纯白实底半屏 Share Sheet 显示缩略图、OCR 字数微标、合集胶囊、标签备注与深钴蓝「存入 Shizuku」按钮，点击后 `<= 100ms` 关闭交 `WorkManager`；HEIC 走 `ImageDecoder` 转码；ML Kit 未就绪不阻塞上传并标 `pending`；产出 Share Sheet Roborazzi PNG Artifact 供目检。 | Android Gradle 单元测试 + Roborazzi 截图测试（CI 实跑） |
 | **AC-13** | Android 蓝白图墙、无污染转发与前置 CI APK | Material 3 蓝白纯浅色 2 列无裁切瀑布流（`12dp` 缝隙圆角）+ 底部单手悬浮纯白胶囊（图库 / 合集 / 深钴蓝 `+`）+ `SharedTransitionLayout` & Predictive Back；转发好友严格走 `FileProvider` 私有缓存不落系统相册；自 `T13` 起经 `ci/android-*` 临时分支触发 GitHub Actions Android CI 实跑 `testDebugUnitTest lintDebug assembleDebug` 与 Roborazzi 截图测试（上传主图库与看图页 PNG Artifact 供 UI 打磨与 Reviewer 目检）全绿，签名 Secrets 齐全时签发 Release APK，缺失时安全产出 unsigned APK 不失败。 | GitHub Actions Android CI + Roborazzi PNG Artifact + Release 工作流验证 |
 | **AC-14** | 工程纪律、Node 24/pnpm 12 兼容与脱敏 | 全仓强制 `pnpm`（零 `npm`/`npx`），`pnpm-workspace.yaml` 显式配置 `allowBuilds`（`better-sqlite3: true`、`sharp: true`、`esbuild: true`），Node 24 + pnpm 12 下 `pnpm install` 退出码 `0` 且 `pnpm ignored-builds` 为空；源码与脚本单文件 `<= 1000` 行；`pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 全绿；仓库零本机绝对路径、零个人服务器别名、零隐私或公司名泄露。 | `pnpm ignored-builds` + `pnpm check:loc` + CI + 全仓脱敏扫描 |
+| **AC-15** | 多图床热切换、零断链、密钥加密与防 SSRF | 设置页可查看当前图床状态（含只读 `.env` 内置项）并新增/编辑/测试/热切换自定义 S3 兼容图床，保存与切换前强制通过真实 7 步连通性探针（`cors` 仅警告不阻断）；切换图床后老图、跨图床合集封面、公开同步、回收站清理及 `init`→切换→`complete` 均按各自所属图床路由且零断链；密钥经 AES-256-GCM + HKDF 加密落库，API 响应与日志永不出现明文或密文；`/api/v1/storage/*` 仅管理员 Session 可访（有效 Bearer 返回 `403`）；自定义端点在静态校验与建连 `lookup` 钩子双重阻断私网与云元数据地址。 | `multi-profile.test.ts` + `storage-profiles-api.test.ts` + `secret-box.test.ts` + `endpoint-guard.test.ts` + `probe.test.ts` + `verify-prod-shell.sh` + `verify-storage.mjs` |

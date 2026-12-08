@@ -4,6 +4,7 @@ set -euo pipefail
 VERIFY_DIR="${VERIFY_DIR:?Set VERIFY_DIR from launch.sh}"
 API_PORT="${API_PORT:-4190}"
 WEB_PORT="${WEB_PORT:-4191}"
+FAKE_S3_PORT="${FAKE_S3_PORT:-4192}"
 
 stop_pid() {
   local PID="$1"
@@ -23,7 +24,7 @@ stop_pid() {
 }
 
 # Terminate strictly the exact PIDs spawned by this verification run.
-for PIDFILE in "${VERIFY_DIR}/web.pid" "${VERIFY_DIR}/server.pid"; do
+for PIDFILE in "${VERIFY_DIR}/web.pid" "${VERIFY_DIR}/server.pid" "${VERIFY_DIR}/fake-s3.pid"; do
   if [ -f "${PIDFILE}" ]; then
     PID="$(cat "${PIDFILE}")"
     stop_pid "${PID}"
@@ -34,12 +35,12 @@ done
 sleep 0.3
 
 # Post-cleanup verification assertion only (never kills unrelated PIDs).
-for P in "${API_PORT}" "${WEB_PORT}"; do
+for P in "${API_PORT}" "${WEB_PORT}" "${FAKE_S3_PORT}"; do
   if lsof -nP -iTCP:"${P}" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "[verify:cleanup] Assertion failed: port ${P} is still occupied after stopping recorded PIDs." >&2
     exit 1
   fi
 done
 
-echo "[verify:cleanup] OK - Recorded PIDs stopped and ports ${API_PORT}/${WEB_PORT} verified free. Evidence preserved at ${VERIFY_DIR}/evidence"
+echo "[verify:cleanup] OK - Recorded PIDs stopped and ports ${API_PORT}/${WEB_PORT}/${FAKE_S3_PORT} verified free. Evidence preserved at ${VERIFY_DIR}/evidence"
 ls -la "${VERIFY_DIR}/evidence" || true

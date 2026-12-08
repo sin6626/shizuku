@@ -355,6 +355,7 @@ async function main() {
     hashPassword,
     processImageBuffer,
     rebuildMediaFts,
+    singleStorageRouter,
     syncPublicObjects,
   } = serverMod;
 
@@ -369,6 +370,7 @@ async function main() {
     publicBaseUrl: `${siteBaseUrl}/_mock-s3/public`,
     signingSecret: sessionSecret,
   });
+  const storageRouter = singleStorageRouter(storage);
 
   const baseNow = Date.now() - 60_000;
   // Real pictures for a human preview; unset, the deterministic verification set below is used.
@@ -526,7 +528,7 @@ async function main() {
       }
 
       rebuildMediaFts(db.sqlite, art.id);
-      await syncPublicObjects(db.sqlite, storage, art.id);
+      await syncPublicObjects(db.sqlite, storageRouter, art.id);
     }
 
     for (const col of collections) {
