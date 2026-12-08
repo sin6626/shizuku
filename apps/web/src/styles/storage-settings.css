@@ -1,6 +1,6 @@
 /* ---- Settings · storage: where new pictures go, and every place pictures have gone ---- */
 .sz-storage-loading {
-  min-height: 236px;
+  min-height: 248px;
 }
 
 .sz-storage-locked,
@@ -8,8 +8,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 14px 10px 8px;
-  border-radius: 14px;
+  padding: 8px 12px 8px 6px;
+  border-radius: var(--radius-control);
   background: var(--color-sky-50);
   color: var(--color-sky-900);
   font-size: 13px;
@@ -17,7 +17,7 @@
 }
 
 .sz-storage-locked {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .sz-storage-locked > :first-child,
@@ -28,7 +28,7 @@
 
 /* The current one: name, where it keeps things, and the test right beside it */
 .sz-storage-now {
-  padding-bottom: 20px;
+  padding-bottom: 16px;
 }
 
 .sz-storage-now-head {
@@ -56,63 +56,56 @@
 .sz-storage-eyebrow > i {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
-  background: var(--color-sky-500);
-  box-shadow: 0 0 0 3px rgba(60, 136, 229, 0.18);
+  border-radius: 50%;
+  background: var(--color-accent);
 }
 
 .sz-storage-now h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin-top: 6px;
+  gap: 4px 8px;
+  margin-top: 4px;
   color: var(--color-sky-900);
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 30px;
-  letter-spacing: -0.015em;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.sz-storage-badge {
+/* Small square tags, never pills */
+.sz-storage-badge,
+.sz-storage-current {
   flex: none;
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: var(--color-sky-100);
-  color: var(--color-sky-800);
+  padding: 0 6px;
+  border-radius: 4px;
   font-size: 12px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 20px;
   letter-spacing: 0;
 }
 
-.sz-storage-badge[data-source="custom"] {
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+.sz-storage-badge {
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
   color: var(--color-text-secondary);
 }
 
 .sz-storage-test-btn {
   flex: none;
-  min-width: 116px;
-}
-
-.sz-storage-now-head .sz-storage-test-btn {
-  margin-top: 6px;
-  padding: 0 16px 0 10px;
 }
 
 .sz-storage-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 32px;
-  margin-top: 18px;
+  gap: 2px 32px;
+  margin-top: 12px;
 }
 
 .sz-storage-facts > div {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: baseline;
   gap: 12px;
 }
@@ -124,15 +117,15 @@
 .sz-storage-facts dt {
   color: var(--color-text-tertiary);
   font-size: 13px;
-  line-height: 24px;
+  line-height: 22px;
 }
 
 .sz-storage-facts dd {
   min-width: 0;
   overflow: hidden;
   color: var(--color-text);
-  font-size: 14px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -149,7 +142,7 @@
 }
 
 .sz-storage-note {
-  margin-top: 12px;
+  margin-top: 8px;
   color: var(--color-text-tertiary);
   font-size: 12px;
   line-height: 18px;
@@ -160,28 +153,27 @@
 }
 
 .sz-reveal > .sz-probe {
-  padding-top: 16px;
+  padding-top: 12px;
 }
 
-/* Checks: outlined pills that fill in with the answer; a warning is told, never painted red */
+/* Checks: one compact strip of small tags that fill in with the answer; a warning is told, never painted red */
 .sz-probe {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .sz-probe-checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .sz-probe-check {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 28px;
-  padding: 0 12px 0 4px;
-  border-radius: 999px;
+  height: 24px;
+  padding: 0 7px 0 1px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
@@ -195,9 +187,20 @@
 .sz-probe-check > i {
   width: 6px;
   height: 6px;
-  margin: 0 7px 0 8px;
-  border-radius: 999px;
+  margin: 0 5px 0 6px;
+  border-radius: 50%;
   background: var(--color-sky-300);
+}
+
+/* The glyph keeps its 24px box but draws smaller here, so seven checks fit two short lines */
+.sz-probe-check > .inline-flex {
+  width: 20px;
+  height: 20px;
+}
+
+.sz-probe-check > .inline-flex svg {
+  width: 14px;
+  height: 14px;
 }
 
 .sz-probe-check[data-status="idle"] {
@@ -264,8 +267,8 @@
   align-content: start;
   gap: 2px;
   color: var(--color-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .sz-probe-notes b {
@@ -285,29 +288,26 @@
   color: var(--color-sky-800);
 }
 
-/* Every storage: one quiet row each, actions show up where the pointer or focus is */
+/* Every storage: one quiet row each; what can be done to it is always in sight */
 .sz-storage-all {
-  padding-top: 20px;
+  margin: 0 -20px -16px;
+  padding: 12px 12px 8px;
   box-shadow: 0 -1px 0 var(--color-line);
 }
 
 .sz-storage-all > .sz-storage-eyebrow {
-  margin-bottom: 8px;
-}
-
-.sz-storage-list {
-  margin: 0 -8px;
+  margin: 0 8px 4px;
 }
 
 .sz-storage-list > li {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) 104px minmax(0, 1fr) 56px 92px;
+  grid-template-columns: minmax(0, 1.4fr) 96px minmax(0, 1fr) 56px auto;
   gap: 0 12px;
   align-items: center;
-  min-height: 56px;
-  padding: 0 8px;
-  border-radius: 14px;
-  transition: background-color var(--motion-quick) var(--motion-curve);
+  min-height: 48px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-control);
+  transition: background-color 120ms var(--motion-curve);
 }
 
 .sz-storage-list > li + li {
@@ -363,35 +363,25 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  min-width: 132px;
 }
 
 .sz-storage-current {
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: var(--color-sky-600);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
+  margin-right: 4px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px rgba(10, 83, 190, 0.24);
+  color: var(--color-accent);
 }
 
-.sz-storage-row-more {
-  opacity: 0;
-  transition:
-    opacity var(--motion-quick) var(--motion-curve),
-    background-color var(--motion-quick) var(--motion-curve),
-    color var(--motion-quick) var(--motion-curve);
+.sz-storage-row-end .sz-storage-activate {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--color-accent);
 }
 
-.sz-storage-list > li:hover .sz-storage-row-more,
-.sz-storage-row-more:focus-visible,
-.sz-storage-row-more[data-popup-open] {
-  opacity: 1;
-}
-
-.sz-storage-row-more:hover {
-  background: var(--color-sky-100);
-  color: var(--color-sky-800);
+.sz-storage-row-end .sz-icon-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .sz-storage-row-report {
@@ -406,34 +396,11 @@
   padding-top: 4px;
 }
 
-.sz-storage-foot {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 16px;
-}
-
-.sz-storage-foot .sz-btn {
-  height: 40px;
-  padding: 0 18px 0 12px;
-}
-
-.sz-storage-menu .sz-menu-danger:not([data-disabled]) {
-  color: var(--color-danger);
-}
-
-.sz-storage-menu .sz-menu-item > .inline-flex {
-  margin-left: -4px;
-  color: var(--color-text-tertiary);
-}
-
-.sz-storage-menu .sz-menu-danger:not([data-disabled]) > .inline-flex {
-  color: inherit;
-}
-
 /* The add / edit dialog */
 .sz-storage-form {
   display: grid;
   gap: 16px;
+  padding-top: 4px;
 }
 
 .sz-storage-fields {
@@ -458,7 +425,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  height: 44px;
+  height: 36px;
 }
 
 .sz-storage-hint {
@@ -490,7 +457,7 @@
 
 /* Room for two reasons is kept, so an answer never pushes the buttons */
 .sz-storage-form .sz-probe-notes {
-  min-height: 40px;
+  min-height: 36px;
 }
 
 .sz-dialog .sz-storage-error {
@@ -504,35 +471,30 @@
 }
 
 .sz-storage-form .sz-dialog-actions {
-  margin-top: 4px;
+  margin-top: -8px;
 }
 
 .sz-storage-confirm-report {
   margin-top: 16px;
 }
 
-@media (hover: none) {
-  .sz-storage-row-more {
-    opacity: 1;
-  }
-}
-
 @media (max-width: 767px) {
-  .sz-storage-now-head .sz-storage-test-btn {
-    min-width: 0;
-  }
-
-  .sz-storage-now h3 {
-    font-size: 20px;
-    line-height: 28px;
+  .sz-storage-now-head {
+    gap: 12px;
   }
 
   .sz-storage-facts {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .sz-storage-all {
+    margin: 0 -16px -12px;
+    padding: 8px 8px 4px;
+  }
+
   .sz-storage-list > li {
     grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 56px;
   }
 
   .sz-storage-row-kind,
@@ -540,21 +502,25 @@
     display: none;
   }
 
-  .sz-storage-row-more {
-    opacity: 1;
+  .sz-storage-row-end {
+    min-width: 0;
   }
 
-  .sz-storage-foot .sz-btn {
-    flex: 1;
+  .sz-storage-row-end .sz-storage-activate,
+  .sz-storage-row-end .sz-icon-btn {
+    height: 44px;
   }
-}
 
-@media (max-width: 699px) {
-  .sz-storage-fields > :not([data-pair]) {
+  .sz-storage-row-end .sz-icon-btn {
+    width: 44px;
+  }
+
+  /* One field to a line: a bucket name or a placeholder never gets cut */
+  .sz-storage-fields > * {
     grid-column: 1 / -1;
   }
 
-  .sz-storage-form .sz-field {
-    font-size: 16px;
+  .sz-storage-switch > div {
+    height: 44px;
   }
 }

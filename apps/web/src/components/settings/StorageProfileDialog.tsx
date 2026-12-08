@@ -38,18 +38,15 @@ function Field({
   label,
   hint,
   wide = false,
-  pair = false,
   children,
 }: {
   readonly label: string;
   readonly hint?: ReactNode;
   readonly wide?: boolean;
-  /** Stays side by side even on a phone: short values that belong together. */
-  readonly pair?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <label className="sz-storage-field" data-wide={wide || undefined} data-pair={pair || undefined}>
+    <label className="sz-storage-field" data-wide={wide || undefined}>
       <span className="sz-label-text">{label}</span>
       {children}
       {hint && <span className="sz-storage-hint">{hint}</span>}
@@ -307,7 +304,7 @@ export function StorageProfileDialog({ open, profile, onClose, onSaved }: Storag
             />
           </Field>
 
-          <Field label="私有桶" pair>
+          <Field label="私有桶">
             <input
               className="sz-field sz-code-field"
               value={draft.privateBucket}
@@ -319,7 +316,7 @@ export function StorageProfileDialog({ open, profile, onClose, onSaved }: Storag
               data-testid="storage-field-private-bucket"
             />
           </Field>
-          <Field label="公开桶" pair>
+          <Field label="公开桶">
             <input
               className="sz-field sz-code-field"
               value={draft.publicBucket}

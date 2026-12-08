@@ -5,7 +5,6 @@ import type {
 } from '@shizuku/shared';
 import {
   ArrowRightLeft,
-  Cloud,
   Ellipsis,
   KeyRound,
   Pencil,
@@ -25,7 +24,6 @@ import {
   storageDeleteBlock,
   storageKindLabel,
   storageTestFromError,
-  summarizeStorageTest,
 } from '../../lib/storage-copy';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { ErrorState } from '../ErrorState';
@@ -147,8 +145,8 @@ export function StoragePanel() {
     setProbe({ id: profile.id, testing: true, result: probe?.id === profile.id ? probe.result : null });
     try {
       const result = await apiClient.library.storage.testSaved(profile.id);
+      // The checks unfold right under the storage; a toast would only say it twice
       setProbe({ id: profile.id, testing: false, result });
-      notify({ kind: result.ok ? 'done' : 'error', message: summarizeStorageTest(result) });
     } catch (err: unknown) {
       setProbe(null);
       notify({ kind: 'error', message: describeStorageError(err, '测试没能完成，请稍后重试') });
@@ -205,138 +203,136 @@ export function StoragePanel() {
   return (
     <section className="sz-panel sz-storage" aria-labelledby="storage-title" data-testid="storage-panel">
       <header className="sz-panel-head">
-        <span className="sz-panel-icon" aria-hidden="true">
-          <Icon icon={Cloud} />
-        </span>
         <div>
           <h2 id="storage-title">图床</h2>
           <p>新上传的图存到当前图床，已有的图留在原处。</p>
         </div>
+        {active !== null && (
+          <button
+            type="button"
+            onClick={() => setDialog({ profile: null })}
+            data-testid="storage-add-btn"
+            className="sz-btn"
+          >
+            <Icon icon={Plus} />
+            新增图床
+          </button>
+        )}
       </header>
 
-      {loadError ? (
-        <ErrorState compact message={loadError} onRetry={reload} />
-      ) : active === null ? (
-        <div className="sz-storage-loading" aria-hidden="true" />
-      ) : (
-        <>
-          {lockedNames.length > 0 && (
-            <p className="sz-storage-locked" role="note" data-testid="storage-locked-note">
-              <Icon icon={KeyRound} />
-              <span>
-                「{lockedNames.join('」「')}」的密钥解不开了，可能是服务器换过加密密钥。重新填写 Secret
-                Access Key 就能恢复，里面的图不受影响。
-              </span>
-            </p>
-          )}
-
-          <div className="sz-storage-now" data-testid="storage-active-card">
-            <div className="sz-storage-now-head">
-              <div>
-                <span className="sz-storage-eyebrow">
-                  <i aria-hidden="true" />
-                  当前图床
+      <div className="sz-panel-body">
+        {loadError ? (
+          <ErrorState compact message={loadError} onRetry={reload} />
+        ) : active === null ? (
+          <div className="sz-storage-loading" aria-hidden="true" />
+        ) : (
+          <>
+            {lockedNames.length > 0 && (
+              <p className="sz-storage-locked" role="note" data-testid="storage-locked-note">
+                <Icon icon={KeyRound} />
+                <span>
+                  「{lockedNames.join('」「')}」的密钥解不开了，可能是服务器换过加密密钥。重新填写 Secret
+                  Access Key 就能恢复，里面的图不受影响。
                 </span>
-                <h3 data-testid="storage-active-name">
-                  {active.name}
-                  <span className="sz-storage-badge" data-source={active.source} data-testid="storage-active-source">
-                    {STORAGE_SOURCE_LABELS[active.source]}
-                  </span>
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => void runTest(active)}
-                disabled={probe?.testing}
-                data-testid="storage-active-test"
-                className="sz-btn sz-storage-test-btn"
-              >
-                <Icon icon={Unplug} />
-                {activeProbe?.testing ? '测试中…' : '测试连通'}
-              </button>
-            </div>
-
-            <dl className="sz-storage-facts">
-              {storageKindLabel(active) !== active.name && (
-                <Fact label="类型">
-                  <span data-testid="storage-active-kind">{storageKindLabel(active)}</span>
-                </Fact>
-              )}
-              <Fact label="已存图片">
-                <span className="tabular-nums" data-testid="storage-active-count">
-                  {active.mediaCount} 张
-                </span>
-              </Fact>
-              {active.kind === 's3' && (
-                <>
-                  <Fact label="私有桶">
-                    <code>{active.privateBucket}</code>
-                  </Fact>
-                  <Fact label="公开桶">
-                    <code>{active.publicBucket}</code>
-                  </Fact>
-                </>
-              )}
-              {active.accessKeyIdMasked && (
-                <Fact label="Access Key">
-                  <code>{active.accessKeyIdMasked}</code>
-                </Fact>
-              )}
-              <Fact label="公开域名" wide>
-                <code title={active.publicBaseUrl}>{active.publicBaseUrl}</code>
-              </Fact>
-            </dl>
-            {active.source === 'env' && (
-              <p className="sz-storage-note">由服务器的 .env 提供，网页里不能改。</p>
+              </p>
             )}
 
-            <Reveal show={activeProbe !== null}>
-              <StorageTestReport
-                result={activeProbe?.result ?? null}
-                testing={activeProbe?.testing ?? false}
-                testId="storage-active-report"
-              />
-            </Reveal>
-          </div>
+            <div className="sz-storage-now" data-testid="storage-active-card">
+              <div className="sz-storage-now-head">
+                <div>
+                  <span className="sz-storage-eyebrow">
+                    <i aria-hidden="true" />
+                    当前图床
+                  </span>
+                  <h3 data-testid="storage-active-name">
+                    {active.name}
+                    <span className="sz-storage-badge" data-source={active.source} data-testid="storage-active-source">
+                      {STORAGE_SOURCE_LABELS[active.source]}
+                    </span>
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void runTest(active)}
+                  disabled={probe?.testing}
+                  data-testid="storage-active-test"
+                  className="sz-btn sz-storage-test-btn"
+                >
+                  <Icon icon={Unplug} />
+                  {activeProbe?.testing ? '测试中…' : '测试连通'}
+                </button>
+              </div>
 
-          <div className="sz-storage-all">
-            <h3 className="sz-storage-eyebrow">全部图床</h3>
-            <ul className="sz-storage-list" data-testid="storage-list">
-              {items.map((profile) => (
-                <StorageRow
-                  key={profile.id}
-                  profile={profile}
-                  probe={!profile.isActive && probe?.id === profile.id ? probe : null}
-                  testBusy={probe?.testing ?? false}
-                  onActivate={() => {
-                    setActivateError(null);
-                    setActivateTest(null);
-                    setActivateTarget(profile);
-                  }}
-                  onTest={() => void runTest(profile)}
-                  onEdit={() => setDialog({ profile })}
-                  onDelete={() => {
-                    setDeleteError(null);
-                    setDeleteTarget(profile);
-                  }}
+              <dl className="sz-storage-facts">
+                {storageKindLabel(active) !== active.name && (
+                  <Fact label="类型">
+                    <span data-testid="storage-active-kind">{storageKindLabel(active)}</span>
+                  </Fact>
+                )}
+                <Fact label="已存图片">
+                  <span className="tabular-nums" data-testid="storage-active-count">
+                    {active.mediaCount} 张
+                  </span>
+                </Fact>
+                {active.kind === 's3' && (
+                  <>
+                    <Fact label="私有桶">
+                      <code>{active.privateBucket}</code>
+                    </Fact>
+                    <Fact label="公开桶">
+                      <code>{active.publicBucket}</code>
+                    </Fact>
+                  </>
+                )}
+                {active.accessKeyIdMasked && (
+                  <Fact label="Access Key">
+                    <code>{active.accessKeyIdMasked}</code>
+                  </Fact>
+                )}
+                <Fact label="公开域名" wide>
+                  <code title={active.publicBaseUrl}>{active.publicBaseUrl}</code>
+                </Fact>
+              </dl>
+              {active.source === 'env' && (
+                <p className="sz-storage-note">由服务器的 .env 提供，网页里不能改。</p>
+              )}
+
+              <Reveal show={activeProbe !== null}>
+                <StorageTestReport
+                  result={activeProbe?.result ?? null}
+                  testing={activeProbe?.testing ?? false}
+                  testId="storage-active-report"
                 />
-              ))}
-            </ul>
-            <div className="sz-storage-foot">
-              <button
-                type="button"
-                onClick={() => setDialog({ profile: null })}
-                data-testid="storage-add-btn"
-                data-tone="primary"
-                className="sz-btn"
-              >
-                <Icon icon={Plus} />
-                新增图床
-              </button>
+              </Reveal>
             </div>
-          </div>
-        </>
-      )}
+
+            <div className="sz-storage-all">
+              <h3 className="sz-storage-eyebrow">全部图床</h3>
+              <ul className="sz-storage-list" data-testid="storage-list">
+                {items.map((profile) => (
+                  <StorageRow
+                    key={profile.id}
+                    profile={profile}
+                    probe={!profile.isActive && probe?.id === profile.id ? probe : null}
+                    testBusy={probe?.testing ?? false}
+                    onActivate={() => {
+                      setActivateError(null);
+                      setActivateTest(null);
+                      setActivateTarget(profile);
+                    }}
+                    onTest={() => void runTest(profile)}
+                    onEdit={() => setDialog({ profile })}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(profile);
+                    }}
+                  />
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+      </div>
 
       <StorageProfileDialog
         open={dialog !== null}
@@ -422,12 +418,26 @@ function StorageRow({ profile, probe, testBusy, onActivate, onTest, onEdit, onDe
         </span>
       </span>
       <span className="sz-storage-row-kind">
-        {locked ? <em>密钥解不开</em> : storageKindLabel(profile)}
+        {locked ? <em>密钥解不开</em> : storageKindLabel(profile) !== profile.name && storageKindLabel(profile)}
       </span>
       <code className="sz-storage-row-bucket">{profile.privateBucket ?? '本机目录'}</code>
       <span className="sz-storage-row-count tabular-nums">{profile.mediaCount} 张</span>
       <span className="sz-storage-row-end">
-        {profile.isActive && <span className="sz-storage-current">当前</span>}
+        {profile.isActive ? (
+          <span className="sz-storage-current">使用中</span>
+        ) : (
+          !locked && (
+            <button
+              type="button"
+              onClick={onActivate}
+              data-testid={`storage-row-activate-${profile.id}`}
+              data-tone="quiet"
+              className="sz-btn sz-storage-activate"
+            >
+              设为当前
+            </button>
+          )
+        )}
         <Menu>
           <Tip label="更多操作">
             <MenuTrigger
