@@ -5,7 +5,11 @@ import { deflateSync } from 'node:zlib';
 
 import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
 import { runLoginWaysChecks } from './verify-login.mjs';
-import { runMobileCollectionChecks, runMobileLoginChecks } from './verify-mobile-layout.mjs';
+import {
+  runMobileCollectionChecks,
+  runMobileLoginChecks,
+  runMobileSettingsChecks,
+} from './verify-mobile-layout.mjs';
 
 function httpGetRaw(urlString) {
   return new Promise((resolve, reject) => {
@@ -370,10 +374,36 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
       return {
         pathname: window.location.pathname,
         sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
-        sidebarSky: sidebar ? getComputedStyle(sidebar).backgroundImage.startsWith('linear-gradient(') : false,
+        sidebarFlat: sidebar ? getComputedStyle(sidebar).backgroundImage === 'none' : false,
         topbarHeight: topbar ? Math.round(topbar.getBoundingClientRect().height) : 0,
         topbarBg: topbar ? getComputedStyle(topbar).backgroundColor : '',
         topbarBlur: topbar ? getComputedStyle(topbar).backdropFilter : '',
+        // One control height across the bar, and the one blue button is flat: no gradient, glow or pill
+        controlHeights: [
+          '.sz-search',
+          '.sz-visibility',
+          '[data-testid="library-filter-trigger"]',
+          '[data-testid="library-select-mode-btn"]',
+          '[data-testid="library-upload-btn"]',
+        ].map((sel) => Math.round(topbar?.querySelector(sel)?.getBoundingClientRect().height ?? 0)),
+        upload: (() => {
+          const el = topbar?.querySelector('[data-testid="library-upload-btn"]');
+          const cs = el ? getComputedStyle(el) : null;
+          return cs
+            ? {
+                image: cs.backgroundImage,
+                bg: cs.backgroundColor,
+                shadow: cs.boxShadow,
+                textShadow: cs.textShadow,
+                radius: cs.borderTopLeftRadius,
+              }
+            : null;
+        })(),
+        sideCounts: ['all', 'unorganized', 'trash'].map(
+          (key) => document.querySelector(`[data-testid="library-nav-count-${key}"]`)?.textContent?.trim() ?? '',
+        ),
+        publicWallLink: document.querySelector('[data-testid="library-nav-public-wall"]')?.textContent?.trim() ?? '',
+        publicCollectionMarks: document.querySelectorAll('[data-testid^="library-collection-public-"]').length,
         // Most pictures here are public, so only the private ones say who can see them
         marks: [...document.querySelectorAll('[data-testid^="library-visibility-mark-"]')].map(
           (el) => `${el.dataset.testid.replace('library-visibility-mark-', '')}:${el.title}`,
@@ -389,12 +419,21 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     checks,
     'private-desktop-1440-library-default',
     libDefaultInspect.pathname === '/library' &&
-      // Ice-blue sidebar fading to mist; a frosted glass top bar the pictures scroll under
+      // A flat mist sidebar and a solid white top bar: nothing reads through, nothing glows
       libDefaultInspect.sidebarWidth === 232 &&
-      libDefaultInspect.sidebarSky === true &&
-      libDefaultInspect.topbarHeight === 68 &&
-      libDefaultInspect.topbarBg === 'rgba(248, 251, 255, 0.74)' &&
-      libDefaultInspect.topbarBlur.includes('blur(20px)') &&
+      libDefaultInspect.sidebarFlat === true &&
+      libDefaultInspect.topbarHeight === 56 &&
+      libDefaultInspect.topbarBg === 'rgb(255, 255, 255)' &&
+      libDefaultInspect.topbarBlur === 'none' &&
+      libDefaultInspect.controlHeights.every((h) => h === 32) &&
+      libDefaultInspect.upload?.image === 'none' &&
+      libDefaultInspect.upload?.bg === 'rgb(10, 83, 190)' &&
+      libDefaultInspect.upload?.shadow === 'none' &&
+      libDefaultInspect.upload?.textShadow === 'none' &&
+      libDefaultInspect.upload?.radius === '8px' &&
+      libDefaultInspect.sideCounts.every((count) => /^\d+$/.test(count)) &&
+      libDefaultInspect.publicWallLink.includes('公开图墙') &&
+      libDefaultInspect.publicCollectionMarks >= 1 &&
       libDefaultInspect.marks.length === 1 &&
       libDefaultInspect.marks[0] === `${seed.privateMediaId}:只有自己` &&
       libDefaultInspect.actionOpacityAtRest === 0 &&
@@ -699,6 +738,10 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   const chooser = await chooserPromise;
   recordCheck(checks, 'private-desktop-1440-upload-opens-file-picker', Boolean(chooser), {});
 
+  const gridTopBeforeUpload = await page.evaluate(() =>
+    Math.round(document.querySelector('[data-testid="library-masonry"]').getBoundingClientRect().top),
+  );
+
   // Upload 1: brand-new PNG. Colour must rise over the blue-and-white picture while it goes up.
   await page.evaluate(() => {
     window.__SHIZUKU_LEVELS__ = new Set();
@@ -784,6 +827,32 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
       hasZeroErrors(uploadDiag),
     { countBeforeUpload, ...uploadSummary, ...uploadDiag },
   );
+  // Uploads speak in one place only: a small card in the corner. No tray pushes the pictures down,
+  // no toast repeats it, and nothing scrolls the page back to the top.
+  const dock = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="upload-tray"]');
+    const r = el?.getBoundingClientRect();
+    return {
+      gridTop: Math.round(document.querySelector('[data-testid="library-masonry"]').getBoundingClientRect().top),
+      position: el ? getComputedStyle(el.parentElement).position : '',
+      rightGap: r ? Math.round(window.innerWidth - r.right) : -1,
+      bottomGap: r ? Math.round(window.innerHeight - r.bottom) : -1,
+      width: r ? Math.round(r.width) : 0,
+      toasts: document.querySelectorAll('[data-testid="toast"]').length,
+    };
+  });
+  recordCheck(
+    checks,
+    'private-desktop-1440-upload-single-corner-dock',
+    dock.gridTop === gridTopBeforeUpload &&
+      dock.position === 'fixed' &&
+      dock.rightGap >= 16 &&
+      dock.rightGap <= 40 &&
+      dock.bottomGap >= 16 &&
+      dock.width <= 360 &&
+      dock.toasts === 0,
+    { gridTopBeforeUpload, ...dock },
+  );
   screenshots.push(
     await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-upload-tray.png')),
   );
@@ -815,6 +884,13 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
     batchSelected,
   });
   await page.press('body', 'Escape');
+  // The dock glides back down once the batch bar has gone; click it where it comes to rest
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="batch-selection-bar"]'),
+    {},
+    { timeout: 3_000 },
+  );
+  await page.waitForTimeout(400);
   await page.click('[data-testid="upload-tray-clear"]', { label: 'put the upload tray away' });
   await page.waitForFunction(
     () =>
@@ -890,6 +966,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   });
 
   await runMobileCollectionChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
+  await runMobileSettingsChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
 
   // 7. T12 Full Admin Lifecycle (lightbox admin edit + R2 sync/revoke, batch ops, collection mgmt, trash, API tokens)
   await runAdminLifecycleChecks({

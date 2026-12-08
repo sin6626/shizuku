@@ -406,8 +406,10 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     return {
       role: el.getAttribute('role'),
       text: el.textContent,
-      // Centred on the page (the scrollbar gutter is not part of it)
-      offCentre: Math.round(Math.abs((r.left + r.right) / 2 - (page.left + page.right) / 2)),
+      // Top right, just under the top bar: clear of the batch bar, dialogs and a token shown once
+      // (the scrollbar gutter is not part of the page)
+      rightGap: Math.round(page.right - r.right),
+      top: Math.round(r.top),
     };
   });
   const after = await heights();
@@ -426,7 +428,10 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     'guard-delete-says-so-and-can-be-undone',
     toast.role === 'status' &&
       toast.text === '2 张已移入回收站撤销' &&
-      toast.offCentre <= 2 &&
+      toast.rightGap >= 16 &&
+      toast.rightGap <= 32 &&
+      toast.top >= 56 &&
+      toast.top <= 96 &&
       left.length === ids.length - 2 &&
       String(back) === String(ids) &&
       !(await has(page, '[data-testid="toast-action"]')),
@@ -562,7 +567,35 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
         !tapped.lightbox,
       { atRest, held, tapped },
     );
-    await page.click('[data-testid="batch-clear-btn"]', { label: 'stop choosing' });
+    // While choosing, a phone's top bar is about the choice and the bottom bar holds four thumb-sized
+    // actions; nothing spills past the edge and every target is at least 44px.
+    const choosing = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="batch-selection-bar"]');
+      const rect = bar?.getBoundingClientRect();
+      const targets = [...(bar?.querySelectorAll('button') ?? [])].filter(
+        (el) => getComputedStyle(el).display !== 'none',
+      );
+      return {
+        count: document.querySelector('[data-testid="library-select-count"]')?.textContent?.trim() ?? '',
+        drawer: Boolean(document.querySelector('[data-testid="library-drawer-trigger"]')?.offsetParent),
+        overflow: bar ? bar.scrollWidth - bar.clientWidth : -1,
+        inside: rect ? rect.left >= 0 && rect.right <= window.innerWidth : false,
+        actions: targets.length,
+        smallest: Math.min(...targets.map((el) => Math.min(el.offsetWidth, el.offsetHeight))),
+      };
+    });
+    recordCheck(
+      checks,
+      'guard-phone-choosing-bars-fit-a-thumb',
+      choosing.count === '已选 2 张' &&
+        !choosing.drawer &&
+        choosing.overflow <= 0 &&
+        choosing.inside &&
+        choosing.actions === 4 &&
+        choosing.smallest >= 44,
+      choosing,
+    );
+    await page.click('[data-testid="library-select-mode-btn"]', { label: 'stop choosing' });
 
     // Phones filter in a bottom sheet: everything one thumb away, nothing cascading off the screen
     await page.click('[data-testid="library-filter-trigger"]', { label: 'open the filter sheet' });

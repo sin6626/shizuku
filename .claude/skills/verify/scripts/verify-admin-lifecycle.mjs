@@ -481,7 +481,10 @@ export async function runAdminLifecycleChecks({
     status: pubColApi404.status,
   });
 
-  // Delete temp collection with confirmation -> navigates back to `/library`
+  // Delete temp collection with confirmation -> navigates back to `/library`. Rarely needed, so it
+  // lives in the head's 「…」 menu rather than as a lone icon that wraps onto its own line on phones.
+  await page.click('[data-testid="collection-more-btn"]', { label: 'open collection actions' });
+  await page.waitForSelector('[data-testid="collection-delete-btn"]', { state: 'visible', timeout: 3_000 });
   await page.click('[data-testid="collection-delete-btn"]', { label: 'request delete collection' });
   await page.waitForSelector('[data-testid="confirm-dialog-panel"]', {
     state: 'visible',
@@ -515,25 +518,43 @@ export async function runAdminLifecycleChecks({
       { timeout: 5_000 },
     );
 
-    // Navigate to trash view
-    await page.goto(`${webUrl}/library?view=trash`);
-    await waitForPageSettled(page, {
-      requireImages: true,
-      selector: `[data-testid="trash-restore-btn-${uploadedMediaId}"]`,
-    });
+    // Trash tiles carry no tiny restore/purge buttons side by side: restoring and purging go
+    // through choosing, then the batch bar, so a slip of the finger can never destroy a picture.
+    const chooseInTrash = async (label) => {
+      await page.goto(`${webUrl}/library?view=trash`);
+      await waitForPageSettled(page, {
+        requireImages: true,
+        selector: `[data-testid="library-card-${uploadedMediaId}"]`,
+      });
+      await page.hover(`[data-testid="library-card-${uploadedMediaId}"]`, { label: `hover ${label}` });
+      await page.waitForTimeout(160);
+      await page.click(`[data-testid="library-select-btn-${uploadedMediaId}"]`, { label });
+      await page.waitForSelector('[data-testid="batch-selection-bar"]', { state: 'visible', timeout: 5_000 });
+    };
+    await chooseInTrash('choose trashed test image');
+    const trashView = await page.evaluate(() => ({
+      tileButtons: document.querySelectorAll('[data-testid^="trash-restore-btn-"], [data-testid^="trash-purge-btn-"]').length,
+      days: document.querySelector('[data-testid^="trash-days-"]')?.textContent?.trim() ?? '',
+      restore: Boolean(document.querySelector('[data-testid="batch-restore-btn"]')),
+      purge: Boolean(document.querySelector('[data-testid="batch-purge-btn"]')),
+    }));
     const trashViewDiag = await collectDiagnostics(page);
     recordCheck(
       checks,
       't12-trash-view-displays-soft-deleted-item',
-      hasZeroErrors(trashViewDiag),
-      { uploadedMediaId, ...trashViewDiag },
+      trashView.tileButtons === 0 &&
+        /剩\s*\d+\s*天/.test(trashView.days) &&
+        trashView.restore &&
+        trashView.purge &&
+        hasZeroErrors(trashViewDiag),
+      { uploadedMediaId, ...trashView, ...trashViewDiag },
     );
     screenshots.push(
       await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-trash.png')),
     );
 
     // Restore item
-    await page.click(`[data-testid="trash-restore-btn-${uploadedMediaId}"]`, {
+    await page.click('[data-testid="batch-restore-btn"]', {
       label: 'restore uploaded image from trash',
     });
     await page.waitForFunction(
@@ -566,12 +587,8 @@ export async function runAdminLifecycleChecks({
       { timeout: 5_000 },
     );
 
-    await page.goto(`${webUrl}/library?view=trash`);
-    await waitForPageSettled(page, {
-      requireImages: true,
-      selector: `[data-testid="trash-purge-btn-${uploadedMediaId}"]`,
-    });
-    await page.click(`[data-testid="trash-purge-btn-${uploadedMediaId}"]`, {
+    await chooseInTrash('choose re-trashed test image');
+    await page.click('[data-testid="batch-purge-btn"]', {
       label: 'open purge confirm dialog',
     });
     await page.waitForSelector('[data-testid="confirm-dialog-panel"]', {
@@ -603,6 +620,33 @@ export async function runAdminLifecycleChecks({
     selector: '[data-testid="create-token-form"]',
   });
 
+  // A desk has nothing to put in the top bar here, so the bar steps aside and the three sections
+  // (storage, tokens, session) share the first screen; every row action is in sight, not hover-only.
+  const settingsLayout = await page.evaluate(() => {
+    const bar = document.querySelector('[data-testid="library-topbar"]');
+    const sections = [...document.querySelectorAll('[data-testid="library-settings-page"] .sz-panel')];
+    const opacityOf = (sel) => [...document.querySelectorAll(sel)].map((el) => Number(getComputedStyle(el).opacity));
+    return {
+      barShown: bar ? getComputedStyle(bar).display !== 'none' : true,
+      titleTop: Math.round(document.querySelector('.sz-settings > h1')?.getBoundingClientRect().top ?? 999),
+      lastBottom: Math.round(sections.at(-1)?.getBoundingClientRect().bottom ?? 9999),
+      viewport: window.innerHeight,
+      rowMenus: opacityOf('[data-testid^="storage-row-menu-"]'),
+      panelIcons: document.querySelectorAll('.sz-panel-icon').length,
+    };
+  });
+  recordCheck(
+    checks,
+    't12-settings-first-screen-and-visible-row-actions',
+    !settingsLayout.barShown &&
+      settingsLayout.titleTop <= 48 &&
+      settingsLayout.lastBottom <= settingsLayout.viewport &&
+      settingsLayout.rowMenus.length > 0 &&
+      settingsLayout.rowMenus.every((o) => o === 1) &&
+      settingsLayout.panelIcons === 0,
+    settingsLayout,
+  );
+
   await page.fill('[data-testid="token-name-input"]', 'T12 只读验证 Token');
   await page.click('[data-testid="create-token-submit"]', { label: 'create read-only API token' });
   await page.waitForSelector('[data-testid="created-token-banner"]', {
@@ -617,10 +661,19 @@ export async function runAdminLifecycleChecks({
     const rowTestId = row?.getAttribute('data-testid') ?? '';
     const tokenId = rowTestId.replace('token-row-', '');
     const banner = document.querySelector('[data-testid="created-token-banner"]');
+    const revoke = document.querySelector('[data-testid^="revoke-token-btn-"]');
+    // Nothing floats over the token shown once: every toast stays clear of it
+    const b = banner?.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('[data-testid="toast"]')].some((t) => {
+      const r = t.getBoundingClientRect();
+      return b && r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom;
+    });
     return {
       plain,
       tokenId,
       bannerBg: banner ? getComputedStyle(banner).backgroundColor : '',
+      revokeOpacity: revoke ? Number(getComputedStyle(revoke).opacity) : 0,
+      covered,
     };
   });
   const settingsDesktopDiag = await collectDiagnostics(page);
@@ -631,12 +684,16 @@ export async function runAdminLifecycleChecks({
       createdTokenState.tokenId.length > 0 &&
       // Opaque surface (pale cobalt #F6F8FD = 4% accent over white), never translucent
       /^rgb\(\d+, \d+, \d+\)$/.test(createdTokenState.bannerBg) &&
+      createdTokenState.revokeOpacity === 1 &&
+      !createdTokenState.covered &&
       settingsDesktopDiag.scrollWidth <= settingsDesktopDiag.innerWidth &&
       hasZeroErrors(settingsDesktopDiag),
     {
       tokenId: createdTokenState.tokenId,
       plainLength: createdTokenState.plain.length,
       bannerBg: createdTokenState.bannerBg,
+      revokeOpacity: createdTokenState.revokeOpacity,
+      covered: createdTokenState.covered,
       ...settingsDesktopDiag,
     },
   );
