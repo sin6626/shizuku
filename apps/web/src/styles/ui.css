@@ -126,21 +126,37 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  overflow-y: auto;
 }
 
+/* A fixed head, a body that scrolls, and actions that never leave the screen */
 .sz-dialog {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 420px;
-  padding: 24px;
-  border-radius: 24px;
+  max-height: min(760px, calc(100dvh - 32px));
+  overflow: hidden;
+  border-radius: var(--radius-dialog);
   background: #ffffff;
   box-shadow:
     0 0 0 1px rgba(29, 99, 196, 0.08),
-    0 2px 6px rgba(14, 62, 138, 0.06),
-    0 32px 72px -20px rgba(14, 62, 138, 0.38);
+    0 24px 64px -20px rgba(14, 62, 138, 0.32);
   outline: none;
+}
+
+.sz-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px;
+}
+
+/* Room under the last thing when no actions bar gives it */
+.sz-dialog-body > :last-child:not(form, .sz-dialog-actions),
+.sz-dialog-body > form > :last-child:not(.sz-dialog-actions) {
+  margin-bottom: 24px;
 }
 
 .sz-dialog[data-size="md"] {
@@ -153,17 +169,20 @@
 
 .sz-dialog-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: -4px -8px 12px 0;
+  padding: 16px 12px 12px 24px;
 }
 
 .sz-dialog-title {
-  font-size: 18px;
+  min-width: 0;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 28px;
-  letter-spacing: -0.015em;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 .sz-dialog-text {
@@ -179,27 +198,37 @@
 }
 
 .sz-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 24px;
+  margin: 8px -24px 0;
+  padding: 16px 24px 24px;
+  background: #ffffff;
+}
+
+.sz-dialog[data-size="lg"] .sz-dialog-actions {
+  padding-top: 12px;
+  padding-bottom: 16px;
+  box-shadow: 0 -1px 0 var(--color-line);
 }
 
 .sz-dialog-actions .sz-btn {
-  height: 40px;
-  padding: 0 20px;
-  font-size: 14px;
+  height: 36px;
+  padding: 0 16px;
 }
 
-/* Fields: mist wells that clear to white with a ring of light when focused */
+/* Fields: white, one hairline, a clear ring when focused */
 .sz-field {
   display: block;
   width: 100%;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: var(--radius-field);
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text);
   caret-color: var(--color-sky-600);
   transition:
@@ -210,7 +239,7 @@
 textarea.sz-field {
   height: auto;
   min-height: 88px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   resize: vertical;
 }
 
@@ -219,14 +248,13 @@ textarea.sz-field {
 }
 
 .sz-field:hover {
-  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  box-shadow: inset 0 0 0 1px rgba(29, 99, 196, 0.32);
 }
 
 .sz-field:focus {
-  background: #ffffff;
   box-shadow:
-    inset 0 0 0 1.5px var(--color-sky-500),
-    var(--shadow-focus);
+    inset 0 0 0 1px var(--color-sky-600),
+    0 0 0 3px rgba(60, 136, 229, 0.16);
 }
 
 .sz-label-text {
@@ -338,13 +366,12 @@ textarea.sz-field {
   height: 24px;
   padding: 2px;
   border-radius: 999px;
-  background: var(--color-sky-200);
-  box-shadow: inset 0 1px 2px rgba(14, 62, 138, 0.12);
+  background: #c9d8ea;
   transition: background-color 220ms var(--motion-curve);
 }
 
 .sz-switch[data-checked] {
-  background: var(--color-sky-600);
+  background: var(--color-accent);
 }
 
 .sz-switch[data-disabled] {
@@ -356,10 +383,8 @@ textarea.sz-field {
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow:
-    0 1px 2px rgba(11, 43, 92, 0.24),
-    0 2px 6px -2px rgba(11, 43, 92, 0.2);
-  transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  box-shadow: 0 1px 2px rgba(11, 43, 92, 0.24);
+  transition: transform 220ms var(--motion-curve);
 }
 
 .sz-switch-thumb[data-checked] {
@@ -383,7 +408,7 @@ textarea.sz-field {
   margin: 0 auto;
   padding: 6px 8px 6px 14px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 12px;
   background: #ffffff;
   box-shadow: var(--shadow-pop);
   color: var(--color-text);
@@ -392,12 +417,16 @@ textarea.sz-field {
   line-height: 20px;
 }
 
+[data-sonner-toaster][data-x-position="right"] .sz-toast {
+  margin-right: 0;
+}
+
 .sz-toast > img {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   margin-left: -6px;
-  border-radius: 9px;
+  border-radius: 6px;
   object-fit: cover;
 }
 
@@ -435,24 +464,24 @@ textarea.sz-field {
 
 .sz-toast button {
   flex: none;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--color-sky-100);
-  color: var(--color-sky-700);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-sky-50);
+  color: var(--color-accent);
   font-weight: 600;
   transition: background-color var(--motion-quick) var(--motion-curve);
 }
 
 .sz-toast button:hover {
-  background: var(--color-sky-200);
+  background: var(--color-sky-100);
 }
 
 .sz-toast-level {
   position: absolute;
   inset: auto 0 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--color-sky-400), var(--color-sky-600));
+  height: 2px;
+  background: var(--color-accent);
   transform-origin: left;
   transition: transform 500ms var(--motion-curve);
 }
@@ -536,12 +565,11 @@ textarea.sz-field {
   justify-content: center;
   width: min(100%, 880px);
   height: min(100%, 560px);
-  border-radius: 40px;
-  background: radial-gradient(60% 70% at 50% 45%, #ffffff 0%, rgba(255, 255, 255, 0.6) 60%, rgba(255, 255, 255, 0) 100%),
-    var(--color-sky-100);
+  border-radius: var(--radius-dialog);
+  background: #ffffff;
   box-shadow:
-    inset 0 0 0 1.5px var(--color-sky-300),
-    inset 0 0 80px rgba(60, 136, 229, 0.12);
+    inset 0 0 0 1.5px var(--color-sky-400),
+    0 24px 64px -24px rgba(14, 62, 138, 0.24);
   overflow: hidden;
   text-align: center;
 }
@@ -550,33 +578,26 @@ textarea.sz-field {
   position: relative;
   display: grid;
   place-items: center;
-  width: 80px;
-  height: 80px;
-  margin-bottom: 28px;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 20px;
   border-radius: 50%;
-  background: var(--gradient-drop);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.32),
-    0 18px 40px -12px rgba(29, 109, 214, 0.7);
-  color: #ffffff;
-}
-
-.sz-dropzone-drop > svg {
-  animation: sz-bob 2.4s ease-in-out infinite;
+  background: var(--color-sky-50);
+  color: var(--color-accent);
 }
 
 .sz-dropzone p {
   position: relative;
   color: var(--color-sky-900);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 32px;
+  line-height: 28px;
   letter-spacing: -0.01em;
 }
 
 .sz-dropzone small {
   position: relative;
-  margin-top: 8px;
+  margin-top: 6px;
   color: var(--color-text-tertiary);
   font-size: 13px;
 }
@@ -590,7 +611,7 @@ textarea.sz-field {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px rgba(60, 136, 229, 0.4);
+  box-shadow: 0 0 0 1px rgba(60, 136, 229, 0.32);
   animation: sz-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
 }
 
@@ -613,33 +634,32 @@ textarea.sz-field {
   }
 }
 
-@keyframes sz-bob {
-  50% {
-    transform: translateY(-3px);
-  }
-}
 
 /* Choice chips: one pressed state for filters, collections and anything picked from a few */
 .sz-choice {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text-secondary);
   font-size: 14px;
   font-weight: 500;
   transition:
     background-color var(--motion-quick) var(--motion-curve),
-    color var(--motion-quick) var(--motion-curve),
-    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve);
 }
 
-.sz-choice:active {
-  transform: scale(0.95);
+/* A finger gets 44px even where the chip draws 36 */
+.sz-choice::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 .sz-choice i {
@@ -649,13 +669,13 @@ textarea.sz-field {
 }
 
 .sz-choice[aria-pressed="true"] {
-  background: var(--color-sky-600);
-  box-shadow: 0 6px 14px -6px rgba(29, 109, 214, 0.6);
-  color: #ffffff;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+  color: var(--color-accent);
 }
 
 .sz-choice[aria-pressed="true"] i {
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--color-sky-600);
 }
 
 /* Chips and the tag field */
@@ -664,11 +684,12 @@ textarea.sz-field {
   flex: none;
   align-items: center;
   gap: 2px;
-  height: 26px;
-  padding: 0 4px 0 10px;
-  border-radius: 999px;
-  background: var(--color-sky-100);
-  color: var(--color-sky-800);
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border-radius: 6px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-sky-900);
   font-size: 13px;
   font-weight: 500;
 }
@@ -678,7 +699,7 @@ textarea.sz-field {
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: 4px;
   color: var(--color-sky-600);
 }
 
@@ -691,21 +712,20 @@ textarea.sz-field {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 8px 10px;
-  border-radius: var(--radius-field);
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   transition:
     background-color var(--motion-quick) var(--motion-curve),
     box-shadow var(--motion-quick) var(--motion-curve);
 }
 
 .sz-tag-field:focus-within {
-  background: #ffffff;
   box-shadow:
-    inset 0 0 0 1.5px var(--color-sky-500),
-    var(--shadow-focus);
+    inset 0 0 0 1px var(--color-sky-600),
+    0 0 0 3px rgba(60, 136, 229, 0.16);
 }
 
 .sz-tag-field input {
@@ -731,19 +751,41 @@ textarea.sz-field {
   display: grid;
 }
 
-@media (max-width: 699px) {
+@media (max-width: 767px) {
   .sz-dialog-viewport {
     align-items: end;
     padding: 8px;
   }
 
   .sz-dialog {
-    padding: 20px;
-    border-radius: 24px;
+    max-height: 90dvh;
   }
 
-  .sz-dropzone-well {
-    border-radius: 28px;
+  .sz-dialog-head {
+    padding: 12px 8px 8px 20px;
+  }
+
+  .sz-dialog-body {
+    padding: 0 20px;
+  }
+
+  .sz-dialog-actions {
+    margin: 8px -20px 0;
+    padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .sz-dialog-actions .sz-btn {
+    flex: 1;
+    height: 44px;
+  }
+
+  .sz-field {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .sz-tag-field input {
+    font-size: 16px;
   }
 }
 
@@ -754,5 +796,4 @@ textarea.sz-field {
 
 .sz-seg-fill .sz-seg-item {
   flex: 1;
-  height: 36px;
 }

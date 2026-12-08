@@ -1,11 +1,12 @@
 import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
 import {
+  ArrowUpRight,
   CheckSquare,
   Folder,
-  Globe,
   Grid2x2,
   Images,
   Inbox,
+  LayoutDashboard,
   Loader2,
   Menu,
   Plus,
@@ -20,6 +21,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
+import { Drop } from './Drop';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
 import {
@@ -33,6 +35,7 @@ import { Segmented } from './ui/segmented';
 import { Sheet } from './ui/sheet';
 import { Tip } from './ui/tooltip';
 
+import '../styles/workbench.css';
 import '../styles/library.css';
 import '../styles/library-manage.css';
 
@@ -114,6 +117,36 @@ export function LibraryToolbar({
   const allSelected = Boolean(
     selection && selection.totalCount > 0 && selection.selectedCount >= selection.totalCount,
   );
+
+  // A phone has room for one thing at a time: while choosing, the bar is about the choice
+  if (phone && selection && inSelectionMode) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={selection.onTogglePicking}
+          aria-label="取消选择"
+          data-testid="library-select-mode-btn"
+          data-active
+          className="sz-icon-btn"
+        >
+          <Icon icon={X} />
+        </button>
+        <span className="sz-select-count tabular-nums" data-testid="library-select-count">
+          {selection.selectedCount > 0 ? `已选 ${selection.selectedCount} 张` : '选择图片'}
+        </span>
+        <button
+          type="button"
+          onClick={selection.onToggleSelectAll}
+          data-testid="library-select-all-btn"
+          data-tone="quiet"
+          className="sz-btn sz-select-all-btn"
+        >
+          {allSelected ? '取消全选' : '全选'}
+        </button>
+      </>
+    );
+  }
 
   return (
     <>
@@ -249,16 +282,16 @@ export function LibraryToolbar({
               data-testid="library-select-mode-btn"
               data-active={inSelectionMode || undefined}
               className={phone ? 'sz-icon-btn sz-select-mode-btn' : 'sz-btn sz-select-mode-btn'}
-              data-tone={inSelectionMode ? undefined : 'quiet'}
+              data-tone={phone ? undefined : 'quiet'}
             >
               <Icon icon={inSelectionMode ? X : CheckSquare} />
-              {!phone && <span>{inSelectionMode ? '取消选择' : '选择'}</span>}
+              {!phone && <span>{inSelectionMode ? '完成' : '选择'}</span>}
             </button>
           </Tip>
         </>
       )}
 
-      {onFilesChosen && (!phone || !inSelectionMode) && (
+      {onFilesChosen && (
         <Tip label="也可以直接拖进来，或按 ⌘V 粘贴">
           <FilePickButton
             onFiles={onFilesChosen}
@@ -312,14 +345,9 @@ export function LibraryShell({
     <LayoutGroup id={`${group}-${inSheet ? 'sheet' : 'side'}`}>
       <div className="sz-side-head">
         <Link to="/library" aria-label="私库首页" className="sz-side-brand">
-          <img src="/icon-light.svg" alt="" width={30} height={30} />
+          <img src="/icon-light.svg" alt="" width={24} height={24} />
           Shizuku
         </Link>
-        <Tip label="看公开图墙">
-          <Link to="/" aria-label="看公开图墙" className="sz-icon-btn">
-            <Icon icon={Globe} />
-          </Link>
-        </Tip>
       </div>
 
       <nav aria-label="图库视图">
@@ -337,7 +365,7 @@ export function LibraryShell({
               <Icon icon={item.icon} className="sz-side-icon" />
               <span>{item.label}</span>
               {count !== undefined && (
-                <i className="tabular-nums" data-testid={`library-nav-count-${item.key}`}>
+                <i className="sz-side-meta tabular-nums" data-testid={`library-nav-count-${item.key}`}>
                   {count}
                 </i>
               )}
@@ -366,13 +394,15 @@ export function LibraryShell({
       <nav aria-label="私库合集">
         {collections.map((col) => {
           const here = activeNav === 'collection' && activeCollectionSlug === col.slug;
-          const link = (
+          const isPublic = col.visibility === 'public';
+          return (
             <Link
               key={col.id}
               to={`/library/collections/${encodeURIComponent(col.slug)}`}
               onClick={() => setDrawerOpen(false)}
               aria-current={here ? 'page' : undefined}
-              data-public={col.visibility === 'public' || undefined}
+              data-public={isPublic || undefined}
+              title={isPublic ? `${col.name}（公开合集，访客能看到）` : undefined}
             >
               <Here on={here} />
               {col.coverThumbUrl ? (
@@ -381,21 +411,26 @@ export function LibraryShell({
                 <Icon icon={Folder} className="sz-side-icon" />
               )}
               <span>{col.name}</span>
-              <i className="tabular-nums">{col.mediaCount}</i>
+              <i className="sz-side-meta tabular-nums">
+                {isPublic && (
+                  <span data-testid={`library-collection-public-${col.slug}`}>
+                    <Drop size={8} />
+                    <span className="sr-only">公开</span>
+                  </span>
+                )}
+                {col.mediaCount}
+              </i>
             </Link>
-          );
-          // The blue dot by the count says the collection is public; the tip says what that means
-          return col.visibility === 'public' ? (
-            <Tip key={col.id} side="right" label="公开合集：里面的图访客都能看到">
-              {link}
-            </Tip>
-          ) : (
-            link
           );
         })}
       </nav>
 
-      <nav aria-label="设置" className="sz-side-foot">
+      <nav aria-label="更多" className="sz-side-foot">
+        <Link to="/" data-testid="library-nav-public-wall">
+          <Icon icon={LayoutDashboard} className="sz-side-icon" />
+          <span>公开图墙</span>
+          <Icon icon={ArrowUpRight} className="sz-side-out" />
+        </Link>
         <Link
           to="/library/settings"
           onClick={() => setDrawerOpen(false)}
@@ -436,6 +471,7 @@ export function LibraryShell({
           >
             <Icon icon={Menu} />
           </button>
+          {!showToolbar && activeNav === 'settings' && <h1 className="sz-top-title">设置</h1>}
           {toolbar && <LibraryToolbar collections={collections} toolbar={toolbar} />}
           {toolbarHostRef && <div ref={toolbarHostRef} className="contents" />}
           {isFetching && (

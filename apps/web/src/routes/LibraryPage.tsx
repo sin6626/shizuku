@@ -9,7 +9,6 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { BatchSelectionBar, type BatchCompletedOptions } from '../components/BatchSelectionBar';
-import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import type { LibraryFilterState, LibraryVisibilityFilter } from '../components/LibraryFilterMenu';
 import { LibraryGrid } from '../components/LibraryGrid';
@@ -17,7 +16,6 @@ import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
 import { LibraryToolbar } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
-import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { useLibraryFeed } from '../lib/use-library-feed';
 import { useLibraryWorkspace } from '../lib/library-workspace-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
@@ -131,9 +129,6 @@ export function LibraryPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [purgeTarget, setPurgeTarget] = useState<AdminMediaDTO | null>(null);
-  const [purgeBusy, setPurgeBusy] = useState(false);
-  const [purgeError, setPurgeError] = useState<string | null>(null);
   const selectionAnchorRef = useRef<string | null>(null);
 
   // The trash has no visibility switch, so a choice made elsewhere must not hide anything in it.
@@ -231,9 +226,9 @@ export function LibraryPage() {
     });
   }, [items]);
 
-  // Escape exits selection mode when no modal dialog is open
+  // Escape exits selection mode; an open dialog takes Esc first and stops it here
   useEffect(() => {
-    if ((!picking && selectedIds.length === 0) || purgeTarget !== null) {
+    if (!picking && selectedIds.length === 0) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -245,7 +240,7 @@ export function LibraryPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [picking, purgeTarget, selectedIds.length]);
+  }, [picking, selectedIds.length]);
 
   // Sync URL query param -> local search input when navigating
   useEffect(() => {
@@ -394,38 +389,6 @@ export function LibraryPage() {
     [feed, setCollections, setCounts],
   );
 
-  const handleRestoreItem = useCallback(
-    async (item: AdminMediaDTO) => {
-      setActionError(null);
-      const handle = feed.optimisticRemove([item.id]);
-      try {
-        await apiClient.library.restoreMedia(item.id);
-        refreshMeta();
-      } catch (err: unknown) {
-        handle.restoreOptimistic();
-        setActionError(formatApiErrorMessage(err, '恢复图片失败，请重试'));
-      }
-    },
-    [feed, refreshMeta],
-  );
-
-  const handleConfirmPurgeItem = useCallback(async () => {
-    if (!purgeTarget || purgeBusy) {
-      return;
-    }
-    setPurgeBusy(true);
-    setPurgeError(null);
-    try {
-      await apiClient.library.deleteMedia(purgeTarget.id, { permanent: true });
-      setPurgeTarget(null);
-      notifyMutation();
-    } catch (err: unknown) {
-      setPurgeError(formatApiErrorMessage(err, '彻底删除失败，请重试'));
-    } finally {
-      setPurgeBusy(false);
-    }
-  }, [notifyMutation, purgeBusy, purgeTarget]);
-
   const handleBatchCompleted = useCallback(
     (options?: BatchCompletedOptions) => {
       setPicking(false);
@@ -557,22 +520,11 @@ export function LibraryPage() {
             onOpenLightbox={handleOpenLightbox}
             onActionError={setActionError}
             onToggleSelect={handleToggleSelect}
-            onRestoreItem={
-              renderedIsTrash ? (target) => void handleRestoreItem(target) : undefined
-            }
-            onRequestPurgeItem={
-              renderedIsTrash
-                ? (target) => {
-                    setPurgeError(null);
-                    setPurgeTarget(target);
-                  }
-                : undefined
-            }
           />
 
           <LoadMore pages={feed.more} />
         </>
-      ) : answered && (isTrashView || uploads.entries.length === 0) ? (
+      ) : answered ? (
         <LibraryNotice
           answer={answered}
           onReset={resetSearch}
@@ -593,17 +545,6 @@ export function LibraryPage() {
         onError={setActionError}
       />
 
-      <ConfirmDialog
-        open={purgeTarget !== null}
-        title="彻底删除这张图片？"
-        description="云端的原图和缩略图会一起删除，无法恢复。"
-        confirmLabel="彻底删除"
-        tone="danger"
-        busy={purgeBusy}
-        errorMessage={purgeError}
-        onConfirm={() => void handleConfirmPurgeItem()}
-        onCancel={() => setPurgeTarget(null)}
-      />
     </div>
   );
 }

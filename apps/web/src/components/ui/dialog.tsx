@@ -115,7 +115,7 @@ export function Dialog({
                     <Icon icon={X} />
                   </button>
                 </header>
-                {children}
+                <div className="sz-dialog-body">{children}</div>
               </BaseDialog.Popup>
             </BaseDialog.Viewport>
           </BaseDialog.Portal>

@@ -1,0 +1,166 @@
+/*
+ * The library is a tool: flat fills, hairlines, 8px corners, one solid blue for the one thing to press.
+ * Scoped to the library shell and the layers it opens, so the public wall, the lightbox and /login
+ * keep the controls they were finished with.
+ */
+:root {
+  --wb-hover: rgba(10, 83, 190, 0.05);
+  --wb-press: rgba(10, 83, 190, 0.09);
+  --wb-control: 32px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --wb-control: 44px;
+  }
+}
+
+/* ---- Buttons ---- */
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn {
+  height: var(--wb-control);
+  gap: 4px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-text);
+  text-shadow: none;
+  transition:
+    background-color 120ms var(--motion-curve),
+    box-shadow 120ms var(--motion-curve),
+    color 120ms var(--motion-curve);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn > .inline-flex:first-child {
+  margin-left: -4px;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:active {
+  transform: none;
+}
+
+@media (hover: hover) {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:hover {
+    background: var(--color-sky-25);
+    box-shadow: inset 0 0 0 1px rgba(29, 99, 196, 0.28);
+  }
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"] {
+  background: var(--color-accent);
+  box-shadow: none;
+  color: var(--color-on-accent);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"]:hover {
+  background: var(--color-accent-hover);
+  box-shadow: none;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"]:disabled {
+  background: var(--color-sky-100);
+  box-shadow: none;
+  color: var(--color-sky-400);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:is([data-tone="quiet"], [data-tone="danger"]) {
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="quiet"] {
+  color: var(--color-text-secondary);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="quiet"]:hover {
+  background: var(--wb-hover);
+  box-shadow: none;
+  color: var(--color-text);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="danger"]:hover {
+  background: var(--color-danger-soft);
+  box-shadow: none;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="solid-danger"] {
+  background: var(--color-danger);
+  box-shadow: none;
+  color: #ffffff;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="solid-danger"]:hover {
+  background: #9e1d36;
+  box-shadow: none;
+}
+
+/* ---- Icon buttons: a square that only shows itself under the pointer ---- */
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn {
+  width: var(--wb-control);
+  height: var(--wb-control);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  transition:
+    background-color 120ms var(--motion-curve),
+    color 120ms var(--motion-curve);
+}
+
+@media (hover: hover) {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:hover {
+    background: var(--wb-hover);
+    color: var(--color-text);
+  }
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:active,
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:is([aria-expanded="true"], [data-popup-open]) {
+  background: var(--wb-press);
+  color: var(--color-accent);
+  transform: none;
+}
+
+/* ---- Segmented: a pale track, a white thumb with a hairline ---- */
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg {
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item {
+  height: calc(var(--wb-control) - 4px);
+  padding: 0 12px;
+  border-radius: 6px;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item[aria-pressed="true"] {
+  color: var(--color-text);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-thumb {
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 1px 2px rgba(14, 62, 138, 0.08);
+}
+
+:is(.sz-dialog, .sz-sheet) .sz-seg-fill .sz-seg-item {
+  height: 36px;
+}
+
+/* A phone gets whole 44px segments: the thumb fills its segment instead of floating inside a padded track */
+@media (max-width: 767px) {
+  :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg {
+    padding: 0;
+  }
+
+  :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item,
+  :is(.sz-dialog, .sz-sheet) .sz-seg-fill .sz-seg-item {
+    height: var(--wb-control);
+    border-radius: var(--radius-control);
+  }
+}

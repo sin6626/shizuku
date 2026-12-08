@@ -1,5 +1,5 @@
 import { TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Loader2, Lock, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Copy, Loader2, Lock } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -9,7 +9,6 @@ import type { RectBox } from '../lib/lightbox-math';
 import { useHold } from '../lib/use-hold';
 import { useTileLink } from '../lib/use-tile-link';
 import { Drop } from './Drop';
-import { Icon } from './Icon';
 import { MediaPrint } from './MediaPrint';
 
 const DAY_MS = 86_400_000;
@@ -19,8 +18,6 @@ export interface LibraryTileActions {
   readonly onOpenLightbox: (item: AdminMediaDTO, originRect: RectBox | null) => void;
   readonly onActionError: (message: string) => void;
   readonly onToggleSelect: (item: AdminMediaDTO, shiftKey: boolean) => void;
-  readonly onRestoreItem?: (item: AdminMediaDTO) => void;
-  readonly onRequestPurgeItem?: (item: AdminMediaDTO) => void;
 }
 
 export interface LibraryTileProps extends LibraryTileActions {
@@ -46,8 +43,6 @@ export function LibraryTile({
   onOpenLightbox,
   onActionError,
   onToggleSelect,
-  onRestoreItem,
-  onRequestPurgeItem,
 }: LibraryTileProps) {
   const [active, setActive] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>('idle');
@@ -133,48 +128,24 @@ export function LibraryTile({
         </button>
 
         {trashed ? (
-          <div className="sz-notch sz-trash">
-            <span className="tabular-nums">
-              还剩{' '}
-              {Math.max(
-                0,
-                Math.ceil(TRASH_RETENTION_DAYS - (Date.now() - (item.deletedAt ?? 0)) / DAY_MS),
-              )}{' '}
-              天
-            </span>
-            {onRestoreItem && (
-              <button
-                type="button"
-                onClick={() => onRestoreItem(item)}
-                data-testid={`trash-restore-btn-${item.id}`}
-                aria-label="放回图库"
-                title="放回图库"
-              >
-                <Icon icon={RotateCcw} />
-              </button>
-            )}
-            {onRequestPurgeItem && (
-              <button
-                type="button"
-                onClick={() => onRequestPurgeItem(item)}
-                data-testid={`trash-purge-btn-${item.id}`}
-                data-tone="danger"
-                aria-label="彻底删除"
-                title="彻底删除"
-              >
-                <Icon icon={Trash2} />
-              </button>
-            )}
-          </div>
+          <span className="sz-badge tabular-nums" data-testid={`trash-days-${item.id}`}>
+            剩{' '}
+            {Math.max(
+              0,
+              Math.ceil(TRASH_RETENTION_DAYS - (Date.now() - (item.deletedAt ?? 0)) / DAY_MS),
+            )}{' '}
+            天
+          </span>
         ) : (
           <>
             {marked && (
               <span
                 data-testid={`library-visibility-mark-${item.id}`}
                 title={seenBy}
-                className="sz-notch sz-seen-by"
+                data-icon
+                className="sz-badge"
               >
-                {isPublic || carried ? <Drop /> : <Lock size={11} strokeWidth={2} />}
+                {isPublic || carried ? <Drop size={8} /> : <Lock size={11} strokeWidth={2} />}
                 <span className="sr-only">{seenBy}</span>
               </span>
             )}

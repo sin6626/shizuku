@@ -1,19 +1,25 @@
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 
+import { PHONE_QUERY, useMedia } from '../../lib/use-media';
 import { Icon } from '../Icon';
 
-/** Lives once at the root. Toasts stack at the bottom, can be swiped away and pause under the pointer. */
+/**
+ * Lives once at the root. Toasts stack in the top right corner, under the top bar, so they never
+ * cover the batch bar, a dialog's buttons or a token shown once; on a phone they hang from the top.
+ * They can be swiped away and pause under the pointer.
+ */
 export function Toaster() {
+  const phone = useMedia(PHONE_QUERY);
   return (
     <SonnerToaster
-      position="bottom-center"
-      offset={24}
-      mobileOffset={16}
+      position={phone ? 'top-center' : 'top-right'}
+      offset={{ top: 72, right: 24 }}
+      mobileOffset={{ top: 68, left: 8, right: 8 }}
       gap={10}
       visibleToasts={3}
       toastOptions={{ unstyled: true }}
-      style={{ '--width': '440px' } as React.CSSProperties}
+      style={{ '--width': '380px' } as React.CSSProperties}
     />
   );
 }

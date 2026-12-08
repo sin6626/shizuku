@@ -4,11 +4,18 @@
   flex-direction: column;
 }
 
-.sz-library-main:has(> .sz-notice) {
+/* The notice lives inside the page's own wrapper, so the room is handed down through it */
+.sz-library-main:has(> div > .sz-notice) {
   display: flex;
   flex-direction: column;
-  min-height: calc(100svh - 68px);
+  min-height: calc(100svh - var(--top));
   padding-block: 0;
+}
+
+.sz-library-main > div:has(> .sz-notice) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 .sz-notice {
@@ -192,17 +199,68 @@
 
 /* One blue button per screen: the one in the middle is the one to press */
 .sz-library:has(.sz-notice [data-tone="primary"]) .sz-upload-btn {
-  background: var(--color-sky-100);
-  box-shadow: none;
-  color: var(--color-sky-800);
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-text);
   text-shadow: none;
 }
 
-@media (max-width: 767px) {
-  .sz-library-main:has(> .sz-notice) {
-    min-height: calc(100svh - 60px);
-  }
+/* In the library the empty paper is flat: no pool of light, no tinted card, the icon says what is missing */
+.sz-library .sz-blank-print {
+  width: clamp(96px, 12svh, 128px);
+  margin-bottom: 32px;
+}
 
+.sz-library .sz-blank-print::before {
+  content: none;
+}
+
+.sz-library .sz-blank-print i {
+  border-radius: 6px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-sky-600);
+}
+
+.sz-library .sz-blank-print i:first-child {
+  border: 0;
+  background: var(--color-sky-25);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  transform: translate(-14%, 4%) rotate(-8deg);
+}
+
+.sz-library .sz-blank-print i:last-child {
+  border: 6px solid #ffffff;
+  background: var(--color-sky-50) padding-box;
+  box-shadow:
+    0 0 0 1px var(--color-line-strong),
+    0 1px 2px rgba(14, 62, 138, 0.06);
+  transform: rotate(2deg);
+}
+
+.sz-library .sz-notice h2 {
+  color: var(--color-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.sz-library .sz-notice p {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* The one way forward is a full 44px target */
+.sz-library .sz-notice .sz-btn {
+  min-width: 120px;
+  height: 44px;
+  margin-top: 24px;
+  padding: 0 20px;
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
   .sz-notice-desk {
     display: none;
   }

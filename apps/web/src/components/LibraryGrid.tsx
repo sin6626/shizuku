@@ -88,7 +88,12 @@ export function LibraryGrid({
   const lastHeading = layout.headings[layout.headings.length - 1];
 
   return (
-    <div ref={ref} className="relative" data-picking={selectionMode}>
+    <div
+      ref={ref}
+      className="relative"
+      data-picking={selectionMode}
+      data-has-selection={selectedIds.size > 0}
+    >
       {layout.headings.map((heading) => (
         <h2
           key={heading.key}

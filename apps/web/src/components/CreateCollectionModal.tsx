@@ -2,7 +2,7 @@ import type { AdminCollectionDTO, Visibility } from '@shizuku/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { apiClient, formatApiErrorMessage } from '../lib/api';
-import { Dialog } from './ui/dialog';
+import { Dialog, DialogActions } from './ui/dialog';
 import { Segmented } from './ui/segmented';
 
 export interface CreateCollectionModalProps {
@@ -79,22 +79,24 @@ export function CreateCollectionModal({ open, onClose, onCreated }: CreateCollec
           onChange={setVisibility}
           className="sz-seg-fill"
           options={[
-            { value: 'private', label: '只有自己' },
+            { value: 'private', label: '仅自己可见' },
             { value: 'public', label: '公开展出' },
           ]}
         />
 
         {errorMessage && <p role="alert">{errorMessage}</p>}
 
-        <button
-          type="submit"
-          disabled={submitting || name.trim().length === 0}
-          data-testid="create-collection-submit"
-          data-tone="primary"
-          className="sz-btn mt-2 !h-11 w-full !text-[14px]"
-        >
-          {submitting ? '创建中…' : '创建合集'}
-        </button>
+        <DialogActions>
+          <button
+            type="submit"
+            disabled={submitting || name.trim().length === 0}
+            data-testid="create-collection-submit"
+            data-tone="primary"
+            className="sz-btn"
+          >
+            {submitting ? '创建中…' : '创建合集'}
+          </button>
+        </DialogActions>
       </form>
     </Dialog>
   );
