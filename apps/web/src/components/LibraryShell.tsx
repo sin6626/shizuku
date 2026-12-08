@@ -20,6 +20,7 @@ import { LayoutGroup } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { warmSettings } from '../lib/settings-cache';
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { Drop } from './Drop';
 import { FilePickButton } from './FilePickButton';
@@ -434,6 +435,8 @@ export function LibraryShell({
         <Link
           to="/library/settings"
           onClick={() => setDrawerOpen(false)}
+          onPointerEnter={warmSettings}
+          onFocus={warmSettings}
           aria-current={activeNav === 'settings' ? 'page' : undefined}
           data-testid="library-nav-settings"
         >

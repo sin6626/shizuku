@@ -56,6 +56,12 @@
   outline: none;
 }
 
+/* Already there, or busy: shown, but plainly not a choice */
+.sz-menu-button:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .sz-menu-button[data-tone="danger"] {
   color: var(--color-danger);
 }
@@ -320,7 +326,8 @@
   color: var(--color-text-tertiary);
 }
 
-.sz-menu-item.sz-menu-danger:not([data-disabled]) > .inline-flex {
+.sz-menu-item.sz-menu-danger:not([data-disabled]) > .inline-flex,
+.sz-menu-button[data-tone="danger"] > .inline-flex {
   color: inherit;
 }
 

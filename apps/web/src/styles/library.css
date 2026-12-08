@@ -212,10 +212,15 @@
   font-weight: 600;
 }
 
-/* Nothing to search, size or add (settings): on a desk the page carries its own title */
+/* Nothing to search, size or add (settings): on a desk the page carries its own title,
+   and toasts rise into the empty corner instead of landing on the page's own buttons */
 @media (min-width: 1024px) {
   .sz-library-top[data-bare="true"] {
     display: none;
+  }
+
+  body:has(.sz-library-top[data-bare="true"]) [data-sonner-toaster] {
+    --offset-top: 16px !important;
   }
 }
 

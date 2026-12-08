@@ -13,6 +13,7 @@ import { Tip } from '../components/ui/tooltip';
 import { formatTimestampLabel } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { markAdminUnauthenticated } from '../lib/auth-store';
+import { settingsCache } from '../lib/settings-cache';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { useLibraryWorkspace } from '../lib/library-workspace-context';
 
@@ -29,9 +30,9 @@ export function LibrarySettingsPage() {
     useLibraryWorkspace();
   const navigate = useNavigate();
 
-  const [tokens, setTokens] = useState<ApiTokenSummary[]>([]);
+  const [tokens, setTokens] = useState<ApiTokenSummary[]>(settingsCache.tokens ?? []);
   const [tokensError, setTokensError] = useState<string | null>(null);
-  const [tokensLoading, setTokensLoading] = useState(true);
+  const [tokensLoading, setTokensLoading] = useState(settingsCache.tokens === null);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [tokensReloadTick, setTokensReloadTick] = useState(0);
 
@@ -56,9 +57,15 @@ export function LibrarySettingsPage() {
     setUploadScope({ enabled: false, collectionId: undefined, targetLabel: '图库' });
   }, [setHasToolbar, setIsFetching, setUploadScope]);
 
+  // Whatever the list shows is what the next visit starts from
+  useEffect(() => {
+    if (!tokensLoading) {
+      settingsCache.tokens = tokens;
+    }
+  }, [tokens, tokensLoading]);
+
   useEffect(() => {
     const controller = new AbortController();
-    setTokensLoading(true);
     setTokensError(null);
     apiClient.library
       .tokens(controller.signal)
@@ -262,9 +269,12 @@ export function LibrarySettingsPage() {
                 );
               })}
             </ul>
-          ) : !tokensLoading ? (
-            <p className="sz-panel-empty">还没有 Token。</p>
-          ) : null}
+          ) : (
+            // While the first answer is on its way the line keeps its room, so nothing below jumps
+            <p className="sz-panel-empty" aria-hidden={tokensLoading || undefined}>
+              {tokensLoading ? '\u00a0' : '还没有 Token。'}
+            </p>
+          )}
 
           {createTokenError && (
             <p role="alert" data-testid="create-token-error">

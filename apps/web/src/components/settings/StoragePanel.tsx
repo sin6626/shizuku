@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router';
 
 import { ApiClientError, apiClient } from '../../lib/api';
 import { useReducedMotionFlag } from '../../lib/motion';
+import { settingsCache } from '../../lib/settings-cache';
 import {
   STORAGE_SOURCE_LABELS,
   describeStorageError,
@@ -100,7 +101,7 @@ const SHORT_BLOCK = (profile: StorageProfileDTO) =>
  */
 export function StoragePanel() {
   const navigate = useNavigate();
-  const [list, setList] = useState<StorageProfilesListResponse | null>(null);
+  const [list, setList] = useState<StorageProfilesListResponse | null>(settingsCache.storage);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [probe, setProbe] = useState<Probe | null>(null);
@@ -122,6 +123,7 @@ export function StoragePanel() {
       .list(controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
+          settingsCache.storage = res;
           setList(res);
         }
       })
@@ -224,7 +226,11 @@ export function StoragePanel() {
         {loadError ? (
           <ErrorState compact message={loadError} onRetry={reload} />
         ) : active === null ? (
-          <div className="sz-storage-loading" aria-hidden="true" />
+          <div className="sz-storage-loading" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
         ) : (
           <>
             {lockedNames.length > 0 && (

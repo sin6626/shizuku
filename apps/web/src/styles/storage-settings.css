@@ -1,6 +1,30 @@
 /* ---- Settings · storage: where new pictures go, and every place pictures have gone ---- */
 .sz-storage-loading {
-  min-height: 248px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 218px;
+  padding-top: 4px;
+}
+
+/* Quiet bars where the answer will be, never a blank box */
+.sz-storage-loading i {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--color-sky-50);
+}
+
+.sz-storage-loading i:first-child {
+  width: 22%;
+}
+
+.sz-storage-loading i:nth-child(2) {
+  width: 46%;
+  height: 20px;
+}
+
+.sz-storage-loading i:last-child {
+  width: 64%;
 }
 
 .sz-storage-locked,
