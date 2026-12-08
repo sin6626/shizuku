@@ -20,7 +20,7 @@ export interface DialogProps {
   readonly testId?: string;
   /** On the white panel itself. */
   readonly panelTestId?: string;
-  readonly size?: 'sm' | 'md';
+  readonly size?: 'sm' | 'md' | 'lg';
 }
 
 /**

@@ -6,7 +6,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'feeds', 'empty', 'guards']);
+const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'feeds', 'empty', 'guards', 'storage']);
 
 function parseArgs(argv) {
   const opts = {
@@ -51,6 +51,7 @@ const { runOverlaysSuite } = await import(cfg.overlaysModuleUrl);
 const { runFeedsSuite } = await import(cfg.feedsModuleUrl);
 const { runEmptyStatesSuite } = await import(cfg.emptyStatesModuleUrl);
 const { runGuardsSuite } = await import(cfg.guardsModuleUrl);
+const { runStorageSuite } = await import(cfg.storageModuleUrl);
 
 const checks = [];
 const screenshots = [];
@@ -100,12 +101,15 @@ try {
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'guards') {
     await runGuardsSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'storage') {
+    await runStorageSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'all') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
     await runOverlaysSuite({ page, cfg, checks, screenshots });
     await runFeedsSuite({ page, cfg, checks });
     await runGuardsSuite({ page, cfg, checks, screenshots });
+    await runStorageSuite({ page, cfg, checks, screenshots });
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
   } else {
     throw new Error('Unknown suite: ' + cfg.suite);
@@ -188,6 +192,9 @@ async function main() {
     feedsModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-feeds.mjs')).href,
     guardsModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-guards.mjs')).href,
     emptyStatesModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-empty-states.mjs')).href,
+    storageModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-storage.mjs')).href,
+    fakeS3Url: envData.fakeS3Url,
+    fakeS3Dir: envData.fakeS3Dir,
     seed: {
       adminPassword: seedData.adminPassword,
       publicMediaIds: seedData.publicMediaIds,

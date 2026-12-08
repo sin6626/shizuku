@@ -14,6 +14,11 @@ import {
   PublicCollectionsResponseSchema,
   PublicMediaDetailResponseSchema,
   PublicWallResponseSchema,
+  StorageProfileActivateResponseSchema,
+  StorageProfileDeleteResponseSchema,
+  StorageProfileMutationResponseSchema,
+  StorageProfilesListResponseSchema,
+  StorageTestResultSchema,
   TagsListResponseSchema,
   UploadCompleteResponseSchema,
   UploadInitResponseSchema,
@@ -38,6 +43,14 @@ import {
   type PublicCollectionsResponse,
   type PublicMediaDetailResponse,
   type PublicWallResponse,
+  type CreateStorageProfileInput,
+  type StorageProfileActivateResponse,
+  type StorageProfileDeleteResponse,
+  type StorageProfileMutationResponse,
+  type StorageProfilesListResponse,
+  type StorageTestResult,
+  type TestStorageProfileInput,
+  type UpdateStorageProfileInput,
   type TagsListResponse,
   type UploadCompleteInput,
   type UploadCompleteResponse,
@@ -161,13 +174,18 @@ export function buildQueryUrl(
   };
 }
 
-function sanitizeLoggedBody(body: unknown): unknown {
+const SECRET_BODY_KEYS = ['password', 'secretAccessKey'] as const;
+
+/** What the dev console may see of a request body: never a password or a storage secret. */
+export function sanitizeLoggedBody(body: unknown): unknown {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return body;
   }
   const clone: Record<string, unknown> = { ...(body as Record<string, unknown>) };
-  if ('password' in clone) {
-    clone.password = '[REDACTED]';
+  for (const key of SECRET_BODY_KEYS) {
+    if (key in clone) {
+      clone[key] = '[REDACTED]';
+    }
   }
   return clone;
 }
@@ -578,6 +596,60 @@ export const apiClient = {
         schema: RevokedApiTokenResponseSchema,
         signal,
       });
+    },
+    storage: {
+      list(signal?: AbortSignal): Promise<StorageProfilesListResponse> {
+        return apiRequest({
+          path: '/api/v1/storage/profiles',
+          schema: StorageProfilesListResponseSchema,
+          signal,
+        });
+      },
+      create(input: CreateStorageProfileInput): Promise<StorageProfileMutationResponse> {
+        return apiRequest({
+          method: 'POST',
+          path: '/api/v1/storage/profiles',
+          body: input,
+          schema: StorageProfileMutationResponseSchema,
+        });
+      },
+      update(id: string, input: UpdateStorageProfileInput): Promise<StorageProfileMutationResponse> {
+        return apiRequest({
+          method: 'PATCH',
+          path: `/api/v1/storage/profiles/${encodeURIComponent(id)}`,
+          body: input,
+          schema: StorageProfileMutationResponseSchema,
+        });
+      },
+      remove(id: string): Promise<StorageProfileDeleteResponse> {
+        return apiRequest({
+          method: 'DELETE',
+          path: `/api/v1/storage/profiles/${encodeURIComponent(id)}`,
+          schema: StorageProfileDeleteResponseSchema,
+        });
+      },
+      activate(id: string): Promise<StorageProfileActivateResponse> {
+        return apiRequest({
+          method: 'POST',
+          path: `/api/v1/storage/profiles/${encodeURIComponent(id)}/activate`,
+          schema: StorageProfileActivateResponseSchema,
+        });
+      },
+      testSaved(id: string): Promise<StorageTestResult> {
+        return apiRequest({
+          method: 'POST',
+          path: `/api/v1/storage/profiles/${encodeURIComponent(id)}/test`,
+          schema: StorageTestResultSchema,
+        });
+      },
+      testDraft(input: TestStorageProfileInput): Promise<StorageTestResult> {
+        return apiRequest({
+          method: 'POST',
+          path: '/api/v1/storage/test',
+          body: input,
+          schema: StorageTestResultSchema,
+        });
+      },
     },
   },
 };

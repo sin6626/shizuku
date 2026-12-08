@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { Dialog, DialogActions, DialogDescription } from './ui/dialog';
 
@@ -13,6 +13,8 @@ export interface ConfirmDialogProps {
   readonly errorMessage?: string | null;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
+  /** More to read before answering, e.g. why the last try did not go through. */
+  readonly children?: ReactNode;
 }
 
 /** A question with two answers. Focus starts on the safe one. */
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   errorMessage = null,
   onConfirm,
   onCancel,
+  children,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   return (
@@ -41,6 +44,7 @@ export function ConfirmDialog({
       panelTestId="confirm-dialog-panel"
     >
       <DialogDescription>{description}</DialogDescription>
+      {children}
       {errorMessage && <p role="alert">{errorMessage}</p>}
       <DialogActions>
         <button

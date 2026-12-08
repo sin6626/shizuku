@@ -8,6 +8,7 @@ import { CreateCollectionModal } from '../components/CreateCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { LibraryShell } from '../components/LibraryShell';
+import { StoragePanel } from '../components/settings/StoragePanel';
 import { CopyButton } from '../components/ui/copy-button';
 import { Segmented } from '../components/ui/segmented';
 import { Tip } from '../components/ui/tooltip';
@@ -224,6 +225,8 @@ export function LibrarySettingsPage() {
           )}
 
           <h1>设置</h1>
+
+          <StoragePanel />
 
           <section className="sz-panel" aria-labelledby="tokens-title">
             <header className="sz-panel-head">
