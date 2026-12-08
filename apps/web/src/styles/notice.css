@@ -66,7 +66,7 @@
   margin: 0 2px;
   padding: 1px 7px;
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--color-bg);
   box-shadow:
     0 0 0 1px var(--color-line),
     0 1px 0 var(--color-line-strong);
@@ -115,18 +115,18 @@
   border: 7px solid #f7fbff;
   background: linear-gradient(160deg, #dbe9fb 0%, #bcd6f6 100%) padding-box;
   box-shadow:
-    0 0 0 1px rgba(29, 99, 196, 0.08),
-    0 12px 28px -16px rgba(14, 62, 138, 0.42);
+    0 0 0 1px rgb(var(--tint) / 0.08),
+    0 12px 28px -16px rgb(var(--shade) / 0.42);
   transform: translate(-22%, 6%) rotate(-12deg);
 }
 
 .sz-blank-print i:last-child {
-  border: 9px solid #ffffff;
+  border: 9px solid var(--color-surface);
   background: linear-gradient(165deg, #e6f0fd 0%, #c9def8 100%) padding-box;
   box-shadow:
-    0 0 0 1px rgba(29, 99, 196, 0.08),
-    0 2px 4px rgba(14, 62, 138, 0.08),
-    0 24px 44px -20px rgba(14, 62, 138, 0.42);
+    0 0 0 1px rgb(var(--tint) / 0.08),
+    0 2px 4px rgb(var(--shade) / 0.08),
+    0 24px 44px -20px rgb(var(--shade) / 0.42);
   transform: rotate(3deg);
 }
 
@@ -158,15 +158,15 @@
 
 .sz-frames i {
   padding: calc(var(--h) * 0.12);
-  background: #ffffff;
+  background: var(--color-surface);
   box-shadow:
-    inset 0 0 0 1px rgba(8, 48, 92, 0.12),
-    inset 0 0 0 var(--frame) #ffffff,
-    inset 0 0 0 calc(var(--frame) + 1px) rgba(8, 48, 92, 0.1),
-    inset 3px 4px 10px calc(var(--frame) - 1px) rgba(8, 48, 92, 0.1),
-    0 2px 3px rgba(8, 48, 92, 0.16),
-    0 24px 30px -14px rgba(8, 48, 92, 0.24),
-    0 60px 80px -40px rgba(8, 48, 92, 0.34);
+    inset 0 0 0 1px rgb(var(--shade-deep) / 0.12),
+    inset 0 0 0 var(--frame) var(--color-surface),
+    inset 0 0 0 calc(var(--frame) + 1px) rgb(var(--shade-deep) / 0.1),
+    inset 3px 4px 10px calc(var(--frame) - 1px) rgb(var(--shade-deep) / 0.1),
+    0 2px 3px rgb(var(--shade-deep) / 0.16),
+    0 24px 30px -14px rgb(var(--shade-deep) / 0.24),
+    0 60px 80px -40px rgb(var(--shade-deep) / 0.34);
 }
 
 /* The opening cut into the mat */
@@ -176,8 +176,8 @@
   height: 100%;
   background: linear-gradient(170deg, #eef5fe 0%, #dbe9fa 100%);
   box-shadow:
-    inset 0 2px 4px rgba(14, 62, 138, 0.18),
-    inset 0 0 0 1px rgba(14, 62, 138, 0.08);
+    inset 0 2px 4px rgb(var(--shade) / 0.18),
+    inset 0 0 0 1px rgb(var(--shade) / 0.08);
 }
 
 .sz-frames i:nth-child(1) {
@@ -199,7 +199,7 @@
 
 /* One blue button per screen: the one in the middle is the one to press */
 .sz-library:has(.sz-notice [data-tone="primary"]) .sz-upload-btn {
-  background: #ffffff;
+  background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text);
   text-shadow: none;
@@ -230,11 +230,11 @@
 }
 
 .sz-library .sz-blank-print i:last-child {
-  border: 6px solid #ffffff;
+  border: 6px solid var(--color-surface);
   background: var(--color-sky-50) padding-box;
   box-shadow:
     0 0 0 1px var(--color-line-strong),
-    0 1px 2px rgba(14, 62, 138, 0.06);
+    0 1px 2px rgb(var(--shade) / 0.06);
   transform: rotate(2deg);
 }
 

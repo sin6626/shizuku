@@ -1,0 +1,175 @@
+/*
+ * Dark: the same quiet rooms at night. Slate blue-greys step up from the wall, hairlines stand in for
+ * shadows, and blue lifts only where it is text. Pictures stay exactly as they are: no halo, no glow,
+ * nothing pure black. Light mode never reads this file's rules; everything here hangs off
+ * html[data-theme="dark"], which the inline script in index.html sets before the first frame.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #0f1318;
+  --color-surface: #171c23;
+  --color-mist: #141920;
+  --color-fill: #1d242e;
+  --color-ice: #1a212b;
+  --color-separator: rgba(255, 255, 255, 0.08);
+  --color-edge: #364152;
+  --color-scrim: rgba(3, 6, 10, 0.6);
+
+  --color-text: #e4e9f0;
+  --color-text-secondary: #aab5c3;
+  --color-text-tertiary: #808c9d;
+  --color-ink: #e4e9f0;
+  --color-ink-secondary: #aab5c3;
+  --color-ink-tertiary: #808c9d;
+
+  /* Filled blue keeps white text at 5:1; blue as text or a ring is lifted to read on the slate */
+  --color-accent: #2e6ad1;
+  --color-accent-hover: #2a5fbd;
+  --color-accent-ink: #84acf2;
+  --color-cyan: #0d2d57;
+  --color-on-accent: #ffffff;
+  --color-danger: #f08a9b;
+  --color-danger-fill: #b8324c;
+  --color-danger-soft: #33161d;
+  --color-success: #5ccf97;
+
+  /* The sky turns over: its pale end becomes the raised slates, its deep end the light ink */
+  --color-sky-25: #13181e;
+  --color-sky-50: #182029;
+  --color-sky-100: #1e2733;
+  --color-sky-200: #283346;
+  --color-sky-300: #364a6b;
+  --color-sky-400: #5b77a6;
+  --color-sky-500: #6f98e0;
+  --color-sky-600: #84acf2;
+  --color-sky-700: #9fbff5;
+  --color-sky-800: #bcd2f7;
+  --color-sky-900: #dde8fa;
+  --color-line: rgba(168, 196, 238, 0.1);
+  --color-line-strong: rgba(168, 196, 238, 0.18);
+  --color-glass: rgba(15, 19, 24, 0.78);
+
+  --color-chip: rgba(23, 28, 35, 0.9);
+  --color-tip: #2a3342;
+  --color-on-tip: #eef2f7;
+  --color-switch: #343f50;
+  --color-hall: #11161c;
+  --color-hall-floor: #161c24;
+  --color-plate: #1a212b;
+  --color-print-edge: rgba(255, 255, 255, 0.05);
+  --color-backdrop: rgba(3, 6, 10, 0.62);
+  --color-sheet-backdrop: rgba(3, 6, 10, 0.62);
+
+  /* Shadows fall as plain dark; a hairline gives floating things their edge */
+  --shade: 0 0 0;
+  --shade-deep: 0 0 0;
+  --shade-ink: 0 0 0;
+  --tint: 168 196 238;
+  --glow: 0 0 0;
+  --shadow-float:
+    0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 6px rgba(0, 0, 0, 0.3),
+    0 16px 48px -12px rgba(0, 0, 0, 0.6);
+  --shadow-print: 0 1px 2px rgba(0, 0, 0, 0.4), 0 24px 64px -24px rgba(0, 0, 0, 0.7);
+  --shadow-lift:
+    0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 12px -4px rgba(0, 0, 0, 0.4);
+  --shadow-pop:
+    0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.4),
+    0 18px 44px -12px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 0 transparent;
+  --shadow-focus: 0 0 0 4px rgba(111, 152, 224, 0.22);
+  --gradient-drop: linear-gradient(180deg, #3672d8 0%, #2e6ad1 52%, #285fbf 100%);
+  --gradient-drop-hover: linear-gradient(180deg, #3069cd 0%, #2961c2 52%, #2456b0 100%);
+  --gradient-sky: none;
+  --wb-hover: rgba(168, 196, 238, 0.06);
+  --wb-press: rgba(168, 196, 238, 0.11);
+}
+
+/* A theme flips in one frame: nothing fades over from the other one */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+/* Blue and white at night is ink and mist: the picture's shadow develops out of deep blue, never glares */
+[data-theme="dark"] .sz-mono,
+[data-theme="dark"] .sz-water .sz-mono {
+  filter: grayscale(1) contrast(1.06) brightness(0.56);
+}
+
+/* The app mark is a pale tile; at night it sits a step down so it is not the brightest thing on screen */
+[data-theme="dark"] :is(.sz-brand, .sz-side-brand, .sz-login-home) img {
+  filter: brightness(0.86);
+  box-shadow: none;
+}
+
+/* The public drop button keeps its water but loses the shine and the glow */
+[data-theme="dark"] .sz-btn[data-tone="primary"],
+[data-theme="dark"] .sz-btn[data-tone="primary"]:hover {
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* Blue fills under white text use the fill blue, not the lifted ink */
+[data-theme="dark"] :is(.sz-find-token, .sz-tags button[aria-pressed="true"]) {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
+[data-theme="dark"] .sz-find-token:hover {
+  background: var(--color-accent-hover);
+}
+
+/* Phones follow the system on the public wall: the top bar keeps its room for the collection names */
+@media (max-width: 699px) {
+  .sz-top [data-testid="theme-toggle"] {
+    display: none;
+  }
+}
+
+[data-theme="dark"] .sz-storage-current {
+  box-shadow: inset 0 0 0 1px rgba(132, 172, 242, 0.32);
+}
+
+/* Drops falling on the login picture stay pale water */
+[data-theme="dark"] .sz-water-fall .sz-drop {
+  color: var(--color-sky-900);
+}
+
+/* Empty paper and empty frames: slates instead of pale blue card, and no pool of light */
+[data-theme="dark"] .sz-blank-print::before {
+  content: none;
+}
+
+[data-theme="dark"] .sz-blank-print i {
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+[data-theme="dark"] .sz-blank-print i:first-child {
+  border-color: var(--color-sky-25);
+  background: var(--color-sky-100) padding-box;
+}
+
+[data-theme="dark"] .sz-blank-print i:last-child {
+  background: var(--color-sky-50) padding-box;
+  box-shadow:
+    0 0 0 1px var(--color-line-strong),
+    0 12px 28px -16px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="dark"] .sz-frames i {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 0 0 var(--frame) var(--color-surface),
+    inset 0 0 0 calc(var(--frame) + 1px) rgba(255, 255, 255, 0.06),
+    0 2px 3px rgba(0, 0, 0, 0.3),
+    0 40px 60px -30px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="dark"] .sz-frames i::before {
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}

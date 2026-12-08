@@ -5,6 +5,7 @@
 @import "./styles/notice.css";
 @import "./styles/lightbox.css";
 @import "./styles/ui.css";
+@import "./styles/dark.css";
 
 /*
  * Single source of design tokens (DESIGN.md). Every token is also a Tailwind utility.
@@ -33,9 +34,12 @@
   /* One blue for actions (7.0:1 on white), one cyanotype blue for pictures not yet in hand */
   --color-accent: #0a53be;
   --color-accent-hover: #08429a;
+  /* The same blue when it is text, an icon or a ring; dark mode lifts it so it still reads */
+  --color-accent-ink: #0a53be;
   --color-cyan: #0b4f9e;
   --color-on-accent: #ffffff;
   --color-danger: #b4233f;
+  --color-danger-fill: #b4233f;
   --color-danger-soft: #fbeef1;
   --color-success: #14724a;
 
@@ -54,6 +58,18 @@
   --color-line: rgba(29, 99, 196, 0.1);
   --color-line-strong: rgba(29, 99, 196, 0.2);
   --color-glass: rgba(248, 251, 255, 0.74);
+
+  /* Named surfaces, so dark mode can repaint each without touching the components */
+  --color-chip: rgba(255, 255, 255, 0.94);
+  --color-tip: #0b2b5c;
+  --color-on-tip: #ffffff;
+  --color-switch: #c9d8ea;
+  --color-hall: #f7fafd;
+  --color-hall-floor: #eaf1f8;
+  --color-plate: #e3edf8;
+  --color-print-edge: rgba(8, 48, 92, 0.07);
+  --color-backdrop: rgba(16, 52, 104, 0.2);
+  --color-sheet-backdrop: rgba(16, 52, 104, 0.24);
 
   --font-sans: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
   --font-display: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
@@ -82,6 +98,12 @@
 }
 
 :root {
+  /* Shadow and tint colours as channels, so one alpha serves both themes: rgb(var(--shade) / 0.3) */
+  --shade: 14 62 138;
+  --shade-deep: 8 48 92;
+  --shade-ink: 11 43 92;
+  --tint: 29 99 196;
+  --glow: 29 109 214;
   --gap-wall: 6px;
   /* Where the public pages begin and end: logo, names and pictures share one left edge */
   --edge: 12px;
@@ -158,7 +180,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-accent-ink);
     outline-offset: 2px;
   }
 
@@ -239,7 +261,7 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.3),
     inset 0 -1px 0 rgba(4, 38, 96, 0.2),
-    0 10px 26px -8px rgba(29, 109, 214, 0.72);
+    0 10px 26px -8px rgb(var(--glow) / 0.72);
 }
 
 /* Not yet possible: a flat outline, never a faded drop that still looks pressable */
@@ -340,7 +362,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 6px;
-  background: #ffffff;
+  background: var(--color-bg);
   box-shadow:
     0 0 0 1px var(--color-line),
     0 1px 0 var(--color-line-strong);

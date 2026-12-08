@@ -267,7 +267,7 @@
 }
 
 .sz-probe-check[data-status="warn"] {
-  background: #ffffff;
+  background: var(--color-bg);
   box-shadow: inset 0 0 0 1px var(--color-sky-300);
   color: var(--color-sky-900);
 }
@@ -394,13 +394,13 @@
   margin-right: 4px;
   background: var(--color-sky-50);
   box-shadow: inset 0 0 0 1px rgba(10, 83, 190, 0.24);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 .sz-storage-row-end .sz-storage-activate {
   height: 28px;
   padding: 0 8px;
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
 .sz-storage-row-end .sz-icon-btn {

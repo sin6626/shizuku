@@ -21,7 +21,7 @@
   gap: 4px;
   padding: 0 12px;
   border-radius: var(--radius-control);
-  background: #ffffff;
+  background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text);
   text-shadow: none;
@@ -42,7 +42,7 @@
 @media (hover: hover) {
   :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:hover {
     background: var(--color-sky-25);
-    box-shadow: inset 0 0 0 1px rgba(29, 99, 196, 0.28);
+    box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.28);
   }
 }
 
@@ -88,7 +88,7 @@
 }
 
 :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="solid-danger"] {
-  background: var(--color-danger);
+  background: var(--color-danger-fill);
   box-shadow: none;
   color: #ffffff;
 }
@@ -119,7 +119,7 @@
 :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:active,
 :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:is([aria-expanded="true"], [data-popup-open]) {
   background: var(--wb-press);
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   transform: none;
 }
 
@@ -145,7 +145,7 @@
 :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-thumb {
   box-shadow:
     0 0 0 1px var(--color-line),
-    0 1px 2px rgba(14, 62, 138, 0.08);
+    0 1px 2px rgb(var(--shade) / 0.08);
 }
 
 :is(.sz-dialog, .sz-sheet) .sz-seg-fill .sz-seg-item {
