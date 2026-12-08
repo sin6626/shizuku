@@ -1,10 +1,12 @@
-import type { AdminCollectionDTO, TagSummary } from '@shizuku/shared';
+import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
 import {
+  CheckSquare,
   Folder,
   Globe,
   Grid2x2,
   Images,
   Inbox,
+  Loader2,
   Menu,
   Plus,
   Search,
@@ -38,14 +40,12 @@ export type LibraryNav = 'all' | 'unorganized' | 'trash' | 'collection' | 'setti
 
 export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 236 } as const;
 
-export interface LibraryShellProps {
-  readonly collections: readonly AdminCollectionDTO[];
-  readonly activeNav: LibraryNav;
-  readonly activeCollectionSlug?: string;
-  readonly onOpenCreateCollection: () => void;
-  /** Left out on settings, which has nothing to search, size or add to. */
-  readonly toolbar?: LibraryToolbarProps;
-  readonly children: ReactNode;
+export interface LibrarySelectionToolbar {
+  readonly picking: boolean;
+  readonly selectedCount: number;
+  readonly totalCount: number;
+  readonly onTogglePicking: () => void;
+  readonly onToggleSelectAll: () => void;
 }
 
 export interface LibraryToolbarProps {
@@ -56,23 +56,44 @@ export interface LibraryToolbarProps {
     readonly value: string;
     readonly onChange: (next: string) => void;
     readonly onSubmit: () => void;
+    readonly total?: number;
+    readonly isFetching?: boolean;
   };
   readonly visibility?: LibraryVisibilityChoice;
   readonly filter?: {
     readonly value: LibraryFilterState;
     readonly tags: readonly TagSummary[];
     readonly onChange: (next: LibraryFilterState) => void;
+    readonly onClearAll?: () => void;
+    readonly hideCollections?: boolean;
   };
+  readonly selection?: LibrarySelectionToolbar;
 }
 
-function LibraryToolbar({
+export interface LibraryShellProps {
+  readonly collections: readonly AdminCollectionDTO[];
+  readonly counts?: MediaCountsResponse | null;
+  readonly activeNav: LibraryNav;
+  readonly activeCollectionSlug?: string;
+  readonly onOpenCreateCollection: () => void;
+  /** Left out on settings, which has nothing to search, size or add to. */
+  readonly toolbar?: LibraryToolbarProps;
+  /** Portal host callback ref used by persistent LibraryLayout so child pages mount their own toolbar. */
+  readonly toolbarHostRef?: (el: HTMLDivElement | null) => void;
+  readonly hasToolbar?: boolean;
+  readonly isFetching?: boolean;
+  readonly children: ReactNode;
+}
+
+export function LibraryToolbar({
   collections,
   toolbar,
 }: {
   readonly collections: readonly AdminCollectionDTO[];
   readonly toolbar: LibraryToolbarProps;
 }) {
-  const { search, visibility, filter, rowHeight, onRowHeightChange, onFilesChosen } = toolbar;
+  const { search, visibility, filter, selection, rowHeight, onRowHeightChange, onFilesChosen } =
+    toolbar;
   const phone = useMedia(PHONE_QUERY);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -87,6 +108,12 @@ function LibraryToolbar({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const hasSearchText = Boolean(search && search.value.trim().length > 0);
+  const inSelectionMode = Boolean(selection && (selection.picking || selection.selectedCount > 0));
+  const allSelected = Boolean(
+    selection && selection.totalCount > 0 && selection.selectedCount >= selection.totalCount,
+  );
 
   return (
     <>
@@ -117,6 +144,23 @@ function LibraryToolbar({
             placeholder={phone ? '标题、标签、备注' : '标题、标签、备注、图内文字'}
             aria-label="搜索私库"
           />
+          {hasSearchText && search.isFetching && (
+            <span
+              className="sz-search-status"
+              data-testid="library-search-loading"
+              aria-label="正在搜索"
+            >
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            </span>
+          )}
+          {hasSearchText && search.total !== undefined && !search.isFetching && (
+            <span
+              className="sz-search-count tabular-nums"
+              data-testid="library-search-count"
+            >
+              {search.total} 张
+            </span>
+          )}
           {search.value ? (
             <button
               type="button"
@@ -178,10 +222,43 @@ function LibraryToolbar({
           collections={collections}
           tags={filter.tags}
           onChange={filter.onChange}
+          onClearAll={filter.onClearAll}
+          hideCollections={filter.hideCollections}
         />
       )}
 
-      {onFilesChosen && (
+      {selection && selection.totalCount > 0 && (
+        <>
+          {inSelectionMode && (
+            <button
+              type="button"
+              onClick={selection.onToggleSelectAll}
+              data-testid="library-select-all-btn"
+              data-tone="quiet"
+              className="sz-btn sz-select-all-btn"
+            >
+              {allSelected ? '取消全选' : '全选'}
+            </button>
+          )}
+          <Tip label={inSelectionMode ? '退出多选' : '多选图片'}>
+            <button
+              type="button"
+              onClick={selection.onTogglePicking}
+              aria-pressed={inSelectionMode}
+              aria-label={inSelectionMode ? '取消选择' : '选择'}
+              data-testid="library-select-mode-btn"
+              data-active={inSelectionMode || undefined}
+              className={phone ? 'sz-icon-btn sz-select-mode-btn' : 'sz-btn sz-select-mode-btn'}
+              data-tone={inSelectionMode ? undefined : 'quiet'}
+            >
+              <Icon icon={inSelectionMode ? X : CheckSquare} />
+              {!phone && <span>{inSelectionMode ? '取消选择' : '选择'}</span>}
+            </button>
+          </Tip>
+        </>
+      )}
+
+      {onFilesChosen && (!phone || !inSelectionMode) && (
         <Tip label="也可以直接拖进来，或按 ⌘V 粘贴">
           <FilePickButton
             onFiles={onFilesChosen}
@@ -200,7 +277,7 @@ function LibraryToolbar({
 }
 
 const NAV_ITEMS: ReadonlyArray<{
-  readonly key: LibraryNav;
+  readonly key: 'all' | 'unorganized' | 'trash';
   readonly label: string;
   readonly to: string;
   readonly icon: LucideIcon;
@@ -217,14 +294,19 @@ function Here({ on }: { readonly on: boolean }) {
 
 export function LibraryShell({
   collections,
+  counts,
   activeNav,
   activeCollectionSlug,
   onOpenCreateCollection,
   toolbar,
+  toolbarHostRef,
+  hasToolbar,
+  isFetching = false,
   children,
 }: LibraryShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const group = useId();
+  const showToolbar = hasToolbar ?? Boolean(toolbar);
 
   const sidebar = (inSheet: boolean) => (
     <LayoutGroup id={`${group}-${inSheet ? 'sheet' : 'side'}`}>
@@ -241,19 +323,27 @@ export function LibraryShell({
       </div>
 
       <nav aria-label="图库视图">
-        {NAV_ITEMS.map((item) => (
-          <Link
-            key={item.key}
-            to={item.to}
-            onClick={() => setDrawerOpen(false)}
-            aria-current={activeNav === item.key ? 'page' : undefined}
-            data-testid={`library-nav-${item.key}`}
-          >
-            <Here on={activeNav === item.key} />
-            <Icon icon={item.icon} className="sz-side-icon" />
-            <span>{item.label}</span>
-          </Link>
-        ))}
+        {NAV_ITEMS.map((item) => {
+          const count = counts ? counts[item.key] : undefined;
+          return (
+            <Link
+              key={item.key}
+              to={item.to}
+              onClick={() => setDrawerOpen(false)}
+              aria-current={activeNav === item.key ? 'page' : undefined}
+              data-testid={`library-nav-${item.key}`}
+            >
+              <Here on={activeNav === item.key} />
+              <Icon icon={item.icon} className="sz-side-icon" />
+              <span>{item.label}</span>
+              {count !== undefined && (
+                <i className="tabular-nums" data-testid={`library-nav-count-${item.key}`}>
+                  {count}
+                </i>
+              )}
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="sz-side-title">
@@ -310,6 +400,7 @@ export function LibraryShell({
           to="/library/settings"
           onClick={() => setDrawerOpen(false)}
           aria-current={activeNav === 'settings' ? 'page' : undefined}
+          data-testid="library-nav-settings"
         >
           <Here on={activeNav === 'settings'} />
           <Icon icon={Settings} className="sz-side-icon" />
@@ -335,7 +426,7 @@ export function LibraryShell({
       </Sheet>
 
       <div className="sz-library-body">
-        <header data-testid="library-topbar" className="sz-library-top" data-bare={!toolbar}>
+        <header data-testid="library-topbar" className="sz-library-top" data-bare={!showToolbar}>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -346,6 +437,14 @@ export function LibraryShell({
             <Icon icon={Menu} />
           </button>
           {toolbar && <LibraryToolbar collections={collections} toolbar={toolbar} />}
+          {toolbarHostRef && <div ref={toolbarHostRef} className="contents" />}
+          {isFetching && (
+            <span
+              className="sz-top-progress"
+              data-testid="library-loading-bar"
+              aria-hidden="true"
+            />
+          )}
         </header>
         <main className="sz-library-main">{children}</main>
       </div>

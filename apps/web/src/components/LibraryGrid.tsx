@@ -26,6 +26,10 @@ export interface LibraryGridProps extends LibraryTileActions {
   readonly rowHeight: number;
   readonly hasMore?: boolean;
   readonly selectedIds: ReadonlySet<string>;
+  /** Explicit selection mode toggle so users can enter multi-select before picking the first tile. */
+  readonly picking?: boolean;
+  /** Atomic view key; changing it swaps the grid cleanly without exit/enter ghost overlap across views. */
+  readonly viewKey?: string;
   readonly ariaLabel: string;
   readonly testId: string;
 }
@@ -38,12 +42,14 @@ export function LibraryGrid({
   rowHeight,
   hasMore = false,
   selectedIds,
+  picking = false,
+  viewKey,
   ariaLabel,
   testId,
   ...actions
 }: LibraryGridProps) {
   const [ref, width] = useContentWidth<HTMLDivElement>();
-  const selectionMode = selectedIds.size > 0;
+  const selectionMode = picking || selectedIds.size > 0;
 
   const layout = useMemo(() => {
     const rows = width < PHONE_MAX_WIDTH ? PHONE_ROWS : { gap: GAP, rowHeight };
@@ -96,6 +102,7 @@ export function LibraryGrid({
       ))}
       {width > 0 && (
         <PositionedGrid
+          key={viewKey}
           layout={layout}
           ariaLabel={ariaLabel}
           testId={testId}

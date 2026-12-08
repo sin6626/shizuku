@@ -46,6 +46,36 @@ export interface LibraryFilterMenuProps {
   readonly collections: readonly AdminCollectionDTO[];
   readonly tags: readonly TagSummary[];
   readonly onChange: (next: LibraryFilterState) => void;
+  /** Atomic clear that resets visibility and all filter fields in one URL update. */
+  readonly onClearAll?: () => void;
+  /** True inside a collection page where collection scope is already fixed. */
+  readonly hideCollections?: boolean;
+}
+
+export function hasActiveLibraryFilter(
+  filter: LibraryFilterState,
+  visibility?: Pick<LibraryVisibilityChoice, 'value'>,
+  includeVisibility = false,
+): boolean {
+  return Boolean(
+    filter.mediaType ||
+      filter.collectionSlug ||
+      filter.tag ||
+      (includeVisibility && visibility && visibility.value !== 'all'),
+  );
+}
+
+export function clearAllLibraryFilters(options: {
+  readonly onChange: (next: LibraryFilterState) => void;
+  readonly visibility?: LibraryVisibilityChoice;
+  readonly onClearAll?: () => void;
+}): void {
+  if (options.onClearAll) {
+    options.onClearAll();
+    return;
+  }
+  options.visibility?.onChange('all');
+  options.onChange({});
 }
 
 type MediaTypeKey = 'all' | MediaType;
@@ -58,12 +88,12 @@ const MEDIA_TYPES: ReadonlyArray<readonly [MediaTypeKey, string, string]> = [
 
 const ALL = '__all__';
 
-/** Desktop: a menu with two cascading lists. Phones: one bottom sheet with everything in reach. */
+/** Desktop: a menu with cascading lists. Phones: one bottom sheet with everything in reach. */
 export function LibraryFilterMenu(props: LibraryFilterMenuProps) {
   const phone = useMedia(PHONE_QUERY);
   const [open, setOpen] = useState(false);
   const { filter, visibility } = props;
-  const active = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
+  const active = hasActiveLibraryFilter(filter, visibility, phone);
 
   const trigger = (
     <button
@@ -75,9 +105,7 @@ export function LibraryFilterMenu(props: LibraryFilterMenuProps) {
       onClick={phone ? () => setOpen(true) : undefined}
     >
       <Icon icon={SlidersHorizontal} />
-      {(active || (phone && visibility && visibility.value !== 'all')) && (
-        <span aria-hidden="true" className="sz-dot" />
-      )}
+      {active && <span aria-hidden="true" className="sz-dot" />}
     </button>
   );
 
@@ -105,6 +133,8 @@ function FilterMenuContent({
   collections,
   tags,
   onChange,
+  onClearAll,
+  hideCollections = false,
   close,
 }: LibraryFilterMenuProps & { readonly close: () => void }) {
   const apply = (next: LibraryFilterState) => {
@@ -112,7 +142,7 @@ function FilterMenuContent({
     close();
   };
   const collectionName = collections.find((c) => c.slug === filter.collectionSlug)?.name;
-  const active = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
+  const active = hasActiveLibraryFilter(filter, undefined, false);
 
   return (
     <MenuContent aria-label="图库筛选" data-testid="library-filter-menu" className="w-[248px]">
@@ -133,43 +163,48 @@ function FilterMenuContent({
 
       <MenuSeparator />
 
-      <Submenu>
-        <MenuSubTrigger data-testid="filter-parent-collections" data-active={Boolean(filter.collectionSlug)}>
-          {filter.collectionSlug ? `合集：${collectionName ?? filter.collectionSlug}` : '按合集'}
-        </MenuSubTrigger>
-        <MenuContent
-          side="left"
-          align="start"
-          sideOffset={6}
-          alignOffset={-6}
-          aria-label="按合集筛选"
-          data-testid="library-filter-submenu-collections"
-          className="w-[240px]"
-        >
-          <MenuRadioGroup value={filter.collectionSlug ?? ALL}>
-            <MenuRadioItem
-              value={ALL}
-              closeOnClick
-              onClick={() => apply({ ...filter, collectionSlug: undefined })}
-            >
-              全部合集
-            </MenuRadioItem>
-            {collections.map((col) => (
+      {!hideCollections && (
+        <Submenu>
+          <MenuSubTrigger
+            data-testid="filter-parent-collections"
+            data-active={Boolean(filter.collectionSlug)}
+          >
+            {filter.collectionSlug ? `合集：${collectionName ?? filter.collectionSlug}` : '按合集'}
+          </MenuSubTrigger>
+          <MenuContent
+            side="left"
+            align="start"
+            sideOffset={6}
+            alignOffset={-6}
+            aria-label="按合集筛选"
+            data-testid="library-filter-submenu-collections"
+            className="w-[240px]"
+          >
+            <MenuRadioGroup value={filter.collectionSlug ?? ALL}>
               <MenuRadioItem
-                key={col.id}
-                value={col.slug}
+                value={ALL}
                 closeOnClick
-                meta={col.mediaCount}
-                data-testid={`filter-collection-opt-${col.slug}`}
-                onClick={() => apply({ ...filter, collectionSlug: col.slug })}
+                onClick={() => apply({ ...filter, collectionSlug: undefined })}
               >
-                {col.name}
+                全部合集
               </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-          {collections.length === 0 && <MenuLabel>还没有合集</MenuLabel>}
-        </MenuContent>
-      </Submenu>
+              {collections.map((col) => (
+                <MenuRadioItem
+                  key={col.id}
+                  value={col.slug}
+                  closeOnClick
+                  meta={col.mediaCount}
+                  data-testid={`filter-collection-opt-${col.slug}`}
+                  onClick={() => apply({ ...filter, collectionSlug: col.slug })}
+                >
+                  {col.name}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+            {collections.length === 0 && <MenuLabel>还没有合集</MenuLabel>}
+          </MenuContent>
+        </Submenu>
+      )}
 
       <Submenu>
         <MenuSubTrigger data-testid="filter-parent-tags" data-active={Boolean(filter.tag)}>
@@ -185,7 +220,11 @@ function FilterMenuContent({
           className="w-[240px]"
         >
           <MenuRadioGroup value={filter.tag ?? ALL}>
-            <MenuRadioItem value={ALL} closeOnClick onClick={() => apply({ ...filter, tag: undefined })}>
+            <MenuRadioItem
+              value={ALL}
+              closeOnClick
+              onClick={() => apply({ ...filter, tag: undefined })}
+            >
               全部标签
             </MenuRadioItem>
             {tags.map((tag) => (
@@ -208,7 +247,17 @@ function FilterMenuContent({
       {active && (
         <>
           <MenuSeparator />
-          <MenuItem data-testid="filter-clear-all" onClick={() => apply({})}>
+          <MenuItem
+            data-testid="filter-clear-all"
+            onClick={() => {
+              if (onClearAll) {
+                onClearAll();
+                close();
+              } else {
+                apply({});
+              }
+            }}
+          >
             <span className="sz-menu-label">清除筛选</span>
           </MenuItem>
         </>
@@ -224,10 +273,16 @@ function FilterSheet({
   collections,
   tags,
   onChange,
+  onClearAll,
+  hideCollections = false,
   open,
   onOpenChange,
-}: LibraryFilterMenuProps & { readonly open: boolean; readonly onOpenChange: (open: boolean) => void }) {
-  const active = Boolean(filter.mediaType || filter.collectionSlug || filter.tag);
+}: LibraryFilterMenuProps & {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const active = hasActiveLibraryFilter(filter, visibility, true);
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="筛选" showTitle testId="library-filter-menu">
       <div className="sz-sheet-section">
@@ -259,23 +314,30 @@ function FilterSheet({
         />
       </div>
 
-      <h3 className="sz-sheet-heading">合集</h3>
-      <div className="sz-choice-chips" role="group" aria-label="按合集筛选">
-        <ChoiceChip on={!filter.collectionSlug} onClick={() => onChange({ ...filter, collectionSlug: undefined })}>
-          全部
-        </ChoiceChip>
-        {collections.map((col) => (
-          <ChoiceChip
-            key={col.id}
-            on={filter.collectionSlug === col.slug}
-            testId={`filter-collection-opt-${col.slug}`}
-            onClick={() => onChange({ ...filter, collectionSlug: col.slug })}
-          >
-            {col.name}
-            <i className="tabular-nums">{col.mediaCount}</i>
-          </ChoiceChip>
-        ))}
-      </div>
+      {!hideCollections && (
+        <>
+          <h3 className="sz-sheet-heading">合集</h3>
+          <div className="sz-choice-chips" role="group" aria-label="按合集筛选">
+            <ChoiceChip
+              on={!filter.collectionSlug}
+              onClick={() => onChange({ ...filter, collectionSlug: undefined })}
+            >
+              全部
+            </ChoiceChip>
+            {collections.map((col) => (
+              <ChoiceChip
+                key={col.id}
+                on={filter.collectionSlug === col.slug}
+                testId={`filter-collection-opt-${col.slug}`}
+                onClick={() => onChange({ ...filter, collectionSlug: col.slug })}
+              >
+                {col.name}
+                <i className="tabular-nums">{col.mediaCount}</i>
+              </ChoiceChip>
+            ))}
+          </div>
+        </>
+      )}
 
       {tags.length > 0 && (
         <>
@@ -301,7 +363,12 @@ function FilterSheet({
 
       <div className="sz-sheet-foot">
         {active && (
-          <button type="button" className="sz-btn" data-testid="filter-clear-all" onClick={() => onChange({})}>
+          <button
+            type="button"
+            className="sz-btn"
+            data-testid="filter-clear-all"
+            onClick={() => clearAllLibraryFilters({ onChange, visibility, onClearAll })}
+          >
             清除筛选
           </button>
         )}

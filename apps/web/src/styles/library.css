@@ -230,6 +230,35 @@
   -webkit-backdrop-filter: none;
 }
 
+.sz-top-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  background: var(--color-sky-100);
+  pointer-events: none;
+}
+
+.sz-top-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 36%;
+  background: var(--color-sky-600);
+  animation: sz-progress-slide 1.1s var(--motion-curve) infinite;
+}
+
+@keyframes sz-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
 .sz-library-main {
   padding: 16px 24px 128px;
 }
@@ -290,6 +319,17 @@
 .sz-search button:hover {
   background: var(--color-sky-100);
   color: var(--color-sky-800);
+}
+
+.sz-search-count,
+.sz-search-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .sz-visibility {
@@ -398,6 +438,16 @@
   flex: none;
   height: 40px;
   padding: 0 18px 0 14px;
+}
+
+.sz-select-mode-btn,
+.sz-select-all-btn {
+  flex: none;
+}
+
+.sz-select-mode-btn[data-active] {
+  background: var(--color-sky-100);
+  color: var(--color-sky-700);
 }
 
 /* Phone sheet sections */
@@ -781,6 +831,12 @@
 
   .sz-upload-btn span:last-child {
     display: none;
+  }
+
+  .sz-select-all-btn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .sz-library-main {

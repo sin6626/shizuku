@@ -107,6 +107,7 @@ export function LibraryTile({
         renderedWidth={renderedWidth}
         gifPlaying={gifPlaying}
         keepMono={trashed}
+        mode="library"
       >
         <Link
           {...hold.props}

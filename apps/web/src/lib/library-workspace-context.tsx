@@ -1,0 +1,40 @@
+import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
+import { createContext, useContext, type Dispatch, type SetStateAction } from 'react';
+
+import type { Uploads } from './use-uploads';
+
+export interface LibraryUploadScope {
+  readonly enabled: boolean;
+  readonly collectionId?: string;
+  readonly targetLabel: string;
+  readonly onSelectBatch?: (mediaIds: string[]) => void;
+}
+
+export interface LibraryWorkspaceContextValue {
+  readonly collections: AdminCollectionDTO[];
+  readonly setCollections: Dispatch<SetStateAction<AdminCollectionDTO[]>>;
+  readonly tags: TagSummary[];
+  readonly counts: MediaCountsResponse | null;
+  readonly setCounts: Dispatch<SetStateAction<MediaCountsResponse | null>>;
+  readonly metaError: string | null;
+  readonly refreshMeta: () => void;
+  readonly mutationVersion: number;
+  readonly notifyMutation: (options?: { readonly skipCacheInvalidate?: boolean }) => void;
+  readonly uploads: Uploads;
+  readonly setUploadScope: (scope: LibraryUploadScope) => void;
+  readonly toolbarHost: HTMLElement | null;
+  readonly setHasToolbar: (hasToolbar: boolean) => void;
+  readonly setIsFetching: (fetching: boolean) => void;
+  readonly rowHeight: number;
+  readonly setRowHeight: (next: number) => void;
+}
+
+export const LibraryWorkspaceContext = createContext<LibraryWorkspaceContextValue | null>(null);
+
+export function useLibraryWorkspace(): LibraryWorkspaceContextValue {
+  const ctx = useContext(LibraryWorkspaceContext);
+  if (ctx === null) {
+    throw new Error('useLibraryWorkspace must be used inside LibraryLayout');
+  }
+  return ctx;
+}

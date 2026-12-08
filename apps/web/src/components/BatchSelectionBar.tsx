@@ -1,5 +1,6 @@
 import type { AdminCollectionDTO, AdminMediaDTO, MediaBatchRequest } from '@shizuku/shared';
 import {
+  CheckSquare,
   Eye,
   FolderMinus,
   FolderPlus,
@@ -19,9 +20,14 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { Popover } from './ui/popover';
 import { TagInput, withDraft } from './ui/tag-input';
-import { notify } from './ui/toaster';
+import { dismissToast, notify } from './ui/toaster';
 
 const UNDO_MS = 6000;
+
+export interface BatchCompletedOptions {
+  /** True when the current view already applied an optimistic update and must not flash-reload. */
+  readonly optimisticHandled?: boolean;
+}
 
 export interface BatchSelectionBarProps {
   readonly selectedIds: readonly string[];
@@ -30,8 +36,15 @@ export interface BatchSelectionBarProps {
   readonly collections: readonly AdminCollectionDTO[];
   readonly currentCollectionId?: string;
   readonly isTrashView?: boolean;
+  /** Total items currently loaded in the view, enabling select-all / deselect-all in the bar. */
+  readonly totalCount?: number;
+  readonly onToggleSelectAll?: () => void;
+  /** Optimistically removes trashed items and returns a rollback/undo restorer. */
+  readonly onOptimisticTrash?: (ids: readonly string[]) => {
+    readonly restoreOptimistic: () => void;
+  };
   readonly onClearSelection: () => void;
-  readonly onBatchCompleted: () => void;
+  readonly onBatchCompleted: (options?: BatchCompletedOptions) => void;
   readonly onError: (message: string) => void;
 }
 
@@ -53,6 +66,9 @@ export function BatchSelectionBar({
   collections,
   currentCollectionId,
   isTrashView = false,
+  totalCount,
+  onToggleSelectAll,
+  onOptimisticTrash,
   onClearSelection,
   onBatchCompleted,
   onError,
@@ -70,6 +86,7 @@ export function BatchSelectionBar({
 
   const count = selectedIds.length;
   const visible = count > 0;
+  const allSelected = totalCount !== undefined && totalCount > 0 && count >= totalCount;
   const stack = selectedIds
     .slice(-3)
     .flatMap((id) => previewItems.find((item) => item.id === id) ?? []);
@@ -93,7 +110,68 @@ export function BatchSelectionBar({
     }
   };
 
+  const executeOptimisticTrash = async () => {
+    if (busy || selectedIds.length === 0 || !onOptimisticTrash) {
+      return;
+    }
+    const ids = [...selectedIds];
+    const thumbUrl = stack[stack.length - 1]?.thumbUrl;
+
+    setActivePopover(null);
+    const { restoreOptimistic } = onOptimisticTrash(ids);
+    onClearSelection();
+
+    let undone = false;
+    let trashFailed = false;
+    const trashPromise = apiClient.library
+      .batchMedia({ ids, action: 'trash' })
+      .then(() => {
+        if (!undone) {
+          onBatchCompleted({ optimisticHandled: true });
+        }
+      })
+      .catch((err: unknown) => {
+        trashFailed = true;
+        if (!undone) {
+          restoreOptimistic();
+          dismissToast('batch-trash');
+          onError(formatApiErrorMessage(err, '移入回收站失败，已恢复原位'));
+        }
+      });
+
+    notify({
+      id: 'batch-trash',
+      message: `${ids.length} 张已移入回收站`,
+      thumbUrl,
+      duration: UNDO_MS,
+      action: {
+        label: '撤销',
+        onClick: () => {
+          undone = true;
+          restoreOptimistic();
+          void (async () => {
+            await trashPromise;
+            if (trashFailed) {
+              return;
+            }
+            try {
+              await apiClient.library.batchMedia({ ids, action: 'restore' });
+              onBatchCompleted({ optimisticHandled: true });
+            } catch (err: unknown) {
+              onError(formatApiErrorMessage(err, '没能撤销，图还在回收站里'));
+              dispatchLibraryMutated();
+            }
+          })();
+        },
+      },
+    });
+  };
+
   const executeBatch = async (input: BatchActionInput, doneMessage?: string) => {
+    if (input.action === 'trash' && onOptimisticTrash) {
+      await executeOptimisticTrash();
+      return;
+    }
     if (busy || selectedIds.length === 0) {
       return;
     }
@@ -247,6 +325,20 @@ export function BatchSelectionBar({
               </motion.span>{' '}
               张
             </b>
+
+            {onToggleSelectAll && totalCount !== undefined && totalCount > 0 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onToggleSelectAll}
+                data-testid="batch-select-all-btn"
+                data-tone="quiet"
+                className="sz-btn sz-batch-select-all"
+              >
+                <Icon icon={CheckSquare} />
+                <span>{allSelected ? '取消全选' : '全选'}</span>
+              </button>
+            )}
 
             {isTrashView ? (
               <>

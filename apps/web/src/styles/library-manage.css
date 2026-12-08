@@ -427,7 +427,8 @@
     line-height: 14px;
   }
 
-  .sz-stack {
+  .sz-stack,
+  .sz-batch-select-all {
     display: none;
   }
 

@@ -48,6 +48,20 @@
   opacity: 0;
 }
 
+/* Private library mode only: fast 180ms develop for fresh prints, 0ms instant paint when cached,
+   and neutral pale backing once ready so repaints never flash deep cyanotype blue. */
+.sz-print[data-mode="library"] {
+  --motion-develop: 180ms;
+}
+
+.sz-print[data-mode="library"][data-stage="done"]:not([data-keep-mono="true"]) {
+  background-color: var(--color-ice);
+}
+
+.sz-print[data-mode="library"][data-instant="true"] .sz-color {
+  transition: none;
+}
+
 .sz-hit {
   position: absolute;
   inset: 0;
