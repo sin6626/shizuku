@@ -106,12 +106,76 @@ const MIGRATION_STATEMENTS: readonly string[] = [
   )`,
 ];
 
+const STORAGE_PROFILES_TABLE_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS storage_profiles (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    provider          TEXT NOT NULL DEFAULT 's3',
+    endpoint          TEXT NOT NULL,
+    region            TEXT NOT NULL DEFAULT 'auto',
+    force_path_style  INTEGER NOT NULL DEFAULT 1 CHECK (force_path_style IN (0, 1)),
+    access_key_id     TEXT NOT NULL,
+    secret_ciphertext TEXT NOT NULL,
+    private_bucket    TEXT NOT NULL,
+    public_bucket     TEXT NOT NULL,
+    public_base_url   TEXT NOT NULL,
+    is_active         INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)),
+    created_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL,
+    CHECK (private_bucket <> public_bucket)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_storage_profiles_active
+    ON storage_profiles (is_active) WHERE is_active = 1`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_storage_profiles_name
+    ON storage_profiles (name)`,
+];
+
+const STORAGE_PROFILE_REF_INDEX_STATEMENTS: readonly string[] = [
+  `CREATE INDEX IF NOT EXISTS idx_media_storage_profile
+    ON media (storage_profile_id) WHERE storage_profile_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_uploads_storage_profile
+    ON uploads (storage_profile_id) WHERE storage_profile_id IS NOT NULL`,
+];
+
+function addColumnIfMissing(
+  sqlite: SqliteClient,
+  table: 'media' | 'uploads',
+  column: string,
+  ddl: string,
+): void {
+  const exists = sqlite
+    .prepare<[], { readonly name: string }>(`PRAGMA table_info(${table})`)
+    .all()
+    .some((col) => col.name === column);
+  if (!exists) {
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
 /**
  * Applies all core tables, indexes, and the FTS5 trigram virtual table idempotently.
  */
 export function runMigrations(sqlite: SqliteClient): void {
   const apply = () => {
     for (const statement of MIGRATION_STATEMENTS) {
+      sqlite.exec(statement);
+    }
+    for (const statement of STORAGE_PROFILES_TABLE_STATEMENTS) {
+      sqlite.exec(statement);
+    }
+    addColumnIfMissing(
+      sqlite,
+      'media',
+      'storage_profile_id',
+      'storage_profile_id TEXT REFERENCES storage_profiles(id)',
+    );
+    addColumnIfMissing(
+      sqlite,
+      'uploads',
+      'storage_profile_id',
+      'storage_profile_id TEXT REFERENCES storage_profiles(id)',
+    );
+    for (const statement of STORAGE_PROFILE_REF_INDEX_STATEMENTS) {
       sqlite.exec(statement);
     }
   };

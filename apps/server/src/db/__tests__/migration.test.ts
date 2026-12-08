@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmdirSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import Database from 'better-sqlite3';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -11,6 +12,7 @@ import {
   createDatabase,
   media,
   runMigrations,
+  storageProfiles,
   uploads,
 } from '../index.js';
 
@@ -86,6 +88,7 @@ describe('SQLite WAL connection and idempotent migrations', () => {
         'media_fts',
         'media_tags',
         'sessions',
+        'storage_profiles',
         'tags',
         'uploads',
       ]) {
@@ -102,11 +105,15 @@ describe('SQLite WAL connection and idempotent migrations', () => {
       expect(indexes).toEqual(
         expect.arrayContaining([
           'idx_media_list',
+          'idx_media_storage_profile',
           'idx_collection_media_media',
           'idx_media_tags_tag',
           'idx_collections_public',
           'idx_sessions_expires',
           'idx_uploads_expires',
+          'idx_uploads_storage_profile',
+          'idx_storage_profiles_active',
+          'idx_storage_profiles_name',
         ]),
       );
 
@@ -115,7 +122,13 @@ describe('SQLite WAL connection and idempotent migrations', () => {
         .all()
         .map((col) => col.name);
       expect(mediaColumns).toEqual(
-        expect.arrayContaining(['media_type', 'duration_ms', 'poster_key', 'ingest_source']),
+        expect.arrayContaining([
+          'media_type',
+          'duration_ms',
+          'poster_key',
+          'ingest_source',
+          'storage_profile_id',
+        ]),
       );
 
       const uploadColumns = handle.sqlite
@@ -130,6 +143,7 @@ describe('SQLite WAL connection and idempotent migrations', () => {
         'meta_json',
         'created_at',
         'expires_at',
+        'storage_profile_id',
       ]);
 
       const ftsSql = handle.sqlite
@@ -222,6 +236,314 @@ describe('SQLite WAL connection and idempotent migrations', () => {
 
       expect(remainingLinks).toHaveLength(0);
       expect(updatedCollection?.coverMediaId).toBeNull();
+    } finally {
+      handle.close();
+    }
+  });
+
+  it('upgrades a legacy database without storage_profiles cleanly while preserving every existing media/upload row and defaulting storage_profile_id to NULL', () => {
+    const legacy = new Database(':memory:');
+    try {
+      legacy.pragma('foreign_keys = ON');
+      legacy.exec(`
+        CREATE TABLE media (
+          id              TEXT PRIMARY KEY,
+          sha256          TEXT UNIQUE NOT NULL,
+          media_type      TEXT NOT NULL,
+          mime_type       TEXT NOT NULL,
+          size_bytes      INTEGER NOT NULL,
+          width           INTEGER NOT NULL,
+          height          INTEGER NOT NULL,
+          duration_ms     INTEGER,
+          original_key    TEXT NOT NULL,
+          display_key     TEXT NOT NULL,
+          thumb_key       TEXT NOT NULL,
+          poster_key      TEXT,
+          public_synced   INTEGER NOT NULL DEFAULT 0,
+          thumbhash       TEXT NOT NULL,
+          dominant_color  TEXT,
+          title           TEXT,
+          note            TEXT,
+          source_url      TEXT,
+          source_app      TEXT,
+          ingest_source   TEXT NOT NULL DEFAULT 'upload',
+          ocr_text        TEXT NOT NULL DEFAULT '',
+          ocr_status      TEXT NOT NULL DEFAULT 'pending',
+          agent_summary   TEXT NOT NULL DEFAULT '',
+          ext_metadata    TEXT NOT NULL DEFAULT '{}',
+          visibility      TEXT NOT NULL DEFAULT 'private',
+          created_at      INTEGER NOT NULL,
+          updated_at      INTEGER NOT NULL,
+          deleted_at      INTEGER
+        );
+        CREATE TABLE uploads (
+          id              TEXT PRIMARY KEY,
+          sha256          TEXT NOT NULL,
+          size_bytes      INTEGER NOT NULL,
+          mime_type       TEXT NOT NULL,
+          meta_json       TEXT NOT NULL DEFAULT '{}',
+          created_at      INTEGER NOT NULL,
+          expires_at      INTEGER NOT NULL
+        );
+      `);
+
+      const now = 1_764_691_200_000;
+      legacy
+        .prepare(
+          `INSERT INTO media (
+            id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
+            original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
+            dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
+            ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, '{}', ?, ?, ?, NULL)`,
+        )
+        .run(
+          'm_legacy_1',
+          '1'.repeat(64),
+          'image',
+          'image/png',
+          12_000,
+          800,
+          600,
+          'originals/2026/12/m_legacy_1.png',
+          'display/2026/12/m_legacy_1_1920.webp',
+          'thumbs/2026/12/m_legacy_1_640.webp',
+          1,
+          'thumbhash_1',
+          '#112233',
+          'Legacy One',
+          'Legacy note',
+          'https://example.com/1',
+          'web',
+          'legacy ocr',
+          'done',
+          'summary',
+          'public',
+          now,
+          now,
+        );
+      legacy
+        .prepare(
+          `INSERT INTO media (
+            id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
+            original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
+            dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
+            ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, 'upload', ?, ?, ?, '{}', ?, ?, ?, NULL)`,
+        )
+        .run(
+          'm_legacy_2',
+          '2'.repeat(64),
+          'gif',
+          'image/gif',
+          34_000,
+          400,
+          300,
+          'originals/2026/12/m_legacy_2.gif',
+          'display/2026/12/m_legacy_2.gif',
+          'thumbs/2026/12/m_legacy_2_640.webp',
+          0,
+          'thumbhash_2',
+          null,
+          null,
+          null,
+          null,
+          null,
+          '',
+          'pending',
+          '',
+          'private',
+          now + 1,
+          now + 1,
+        );
+      legacy
+        .prepare(
+          `INSERT INTO uploads (id, sha256, size_bytes, mime_type, meta_json, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('up_legacy_1', '3'.repeat(64), 4096, 'image/webp', '{"title":"Pending"}', now, now + 900_000);
+
+      const mediaBefore = legacy.prepare('SELECT * FROM media ORDER BY id ASC').all() as Array<
+        Record<string, unknown>
+      >;
+      const uploadsBefore = legacy.prepare('SELECT * FROM uploads ORDER BY id ASC').all() as Array<
+        Record<string, unknown>
+      >;
+
+      // Run twice to verify upgrade + subsequent startup idempotency.
+      runMigrations(legacy);
+      runMigrations(legacy);
+
+      const mediaAfter = legacy.prepare('SELECT * FROM media ORDER BY id ASC').all() as Array<
+        Record<string, unknown>
+      >;
+      const uploadsAfter = legacy.prepare('SELECT * FROM uploads ORDER BY id ASC').all() as Array<
+        Record<string, unknown>
+      >;
+
+      expect(mediaAfter).toHaveLength(mediaBefore.length);
+      for (let i = 0; i < mediaBefore.length; i += 1) {
+        expect(mediaAfter[i]).toEqual({
+          ...mediaBefore[i],
+          storage_profile_id: null,
+        });
+      }
+
+      expect(uploadsAfter).toHaveLength(uploadsBefore.length);
+      for (let i = 0; i < uploadsBefore.length; i += 1) {
+        expect(uploadsAfter[i]).toEqual({
+          ...uploadsBefore[i],
+          storage_profile_id: null,
+        });
+      }
+    } finally {
+      legacy.close();
+    }
+  });
+
+  it('enforces storage_profiles foreign keys, unique active partial index, and distinct buckets', () => {
+    const handle = createDatabase(':memory:');
+    try {
+      const now = 1_764_691_200_000;
+
+      handle.db
+        .insert(storageProfiles)
+        .values({
+          id: 'sp_01',
+          name: 'Primary Custom',
+          provider: 'r2',
+          endpoint: 'https://acc1.r2.cloudflarestorage.com',
+          region: 'auto',
+          forcePathStyle: 1,
+          accessKeyId: 'AKIA1111111111',
+          secretCiphertext: 'v1.iv.tag.ct1',
+          privateBucket: 'priv-1',
+          publicBucket: 'pub-1',
+          publicBaseUrl: 'https://pub1.example.com',
+          isActive: 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+
+      // Inserting a second active profile MUST fail via idx_storage_profiles_active.
+      expect(() => {
+        handle.db
+          .insert(storageProfiles)
+          .values({
+            id: 'sp_02',
+            name: 'Second Active',
+            provider: 's3',
+            endpoint: 'https://s3.example.com',
+            region: 'us-east-1',
+            forcePathStyle: 0,
+            accessKeyId: 'AKIA2222222222',
+            secretCiphertext: 'v1.iv.tag.ct2',
+            privateBucket: 'priv-2',
+            publicBucket: 'pub-2',
+            publicBaseUrl: 'https://pub2.example.com',
+            isActive: 1,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+      }).toThrow(/UNIQUE constraint failed/i);
+
+      // Multiple inactive profiles are allowed.
+      handle.db
+        .insert(storageProfiles)
+        .values({
+          id: 'sp_02',
+          name: 'Backup Inactive',
+          provider: 's3',
+          endpoint: 'https://s3.example.com',
+          region: 'us-east-1',
+          forcePathStyle: 0,
+          accessKeyId: 'AKIA2222222222',
+          secretCiphertext: 'v1.iv.tag.ct2',
+          privateBucket: 'priv-2',
+          publicBucket: 'pub-2',
+          publicBaseUrl: 'https://pub2.example.com',
+          isActive: 0,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+
+      // Same private & public bucket MUST fail via CHECK constraint.
+      expect(() => {
+        handle.db
+          .insert(storageProfiles)
+          .values({
+            id: 'sp_03',
+            name: 'Same Bucket',
+            provider: 's3',
+            endpoint: 'https://s3.example.com',
+            region: 'us-east-1',
+            forcePathStyle: 1,
+            accessKeyId: 'AKIA3333333333',
+            secretCiphertext: 'v1.iv.tag.ct3',
+            privateBucket: 'dup-bucket',
+            publicBucket: 'dup-bucket',
+            publicBaseUrl: 'https://pub3.example.com',
+            isActive: 0,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+      }).toThrow(/CHECK constraint failed/i);
+
+      // Attach a media row and an upload row to sp_01 -> deleting sp_01 MUST fail via FK.
+      handle.db
+        .insert(media)
+        .values({
+          id: 'm_sp_01',
+          sha256: 'c'.repeat(64),
+          mediaType: 'image',
+          mimeType: 'image/png',
+          sizeBytes: 1024,
+          width: 100,
+          height: 100,
+          originalKey: 'originals/2026/12/m_sp_01.png',
+          displayKey: 'display/2026/12/m_sp_01_1920.webp',
+          thumbKey: 'thumbs/2026/12/m_sp_01_640.webp',
+          thumbhash: '1QcSHQRnh493V4dIh4eXh1h4kJUI',
+          storageProfileId: 'sp_01',
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+
+      expect(() => {
+        handle.sqlite.prepare('DELETE FROM storage_profiles WHERE id = ?').run('sp_01');
+      }).toThrow(/FOREIGN KEY constraint failed/i);
+
+      // Even after media is removed, a referencing upload row also blocks deletion.
+      handle.db
+        .insert(uploads)
+        .values({
+          id: 'up_sp_01',
+          sha256: 'd'.repeat(64),
+          sizeBytes: 1024,
+          mimeType: 'image/png',
+          metaJson: '{}',
+          storageProfileId: 'sp_01',
+          createdAt: now,
+          expiresAt: now + 900_000,
+        })
+        .run();
+      handle.db.delete(media).where(eq(media.id, 'm_sp_01')).run();
+
+      expect(() => {
+        handle.sqlite.prepare('DELETE FROM storage_profiles WHERE id = ?').run('sp_01');
+      }).toThrow(/FOREIGN KEY constraint failed/i);
+
+      // Once both references are gone, deletion succeeds.
+      handle.db.delete(uploads).where(eq(uploads.id, 'up_sp_01')).run();
+      const deleted = handle.sqlite
+        .prepare('DELETE FROM storage_profiles WHERE id = ?')
+        .run('sp_01');
+      expect(deleted.changes).toBe(1);
     } finally {
       handle.close();
     }

@@ -1,12 +1,46 @@
-import type { IngestSource, MediaType, OcrStatus, Visibility } from '@shizuku/shared';
+import type {
+  IngestSource,
+  MediaType,
+  OcrStatus,
+  StorageProvider,
+  Visibility,
+} from '@shizuku/shared';
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
+
+export const storageProfiles = sqliteTable(
+  'storage_profiles',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    provider: text('provider').$type<StorageProvider>().notNull().default('s3'),
+    endpoint: text('endpoint').notNull(),
+    region: text('region').notNull().default('auto'),
+    forcePathStyle: integer('force_path_style').notNull().default(1),
+    accessKeyId: text('access_key_id').notNull(),
+    secretCiphertext: text('secret_ciphertext').notNull(),
+    privateBucket: text('private_bucket').notNull(),
+    publicBucket: text('public_bucket').notNull(),
+    publicBaseUrl: text('public_base_url').notNull(),
+    isActive: integer('is_active').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_storage_profiles_active')
+      .on(table.isActive)
+      .where(sql`${table.isActive} = 1`),
+    uniqueIndex('idx_storage_profiles_name').on(table.name),
+  ],
+);
 
 export const media = sqliteTable(
   'media',
@@ -36,12 +70,18 @@ export const media = sqliteTable(
     agentSummary: text('agent_summary').notNull().default(''),
     extMetadata: text('ext_metadata').notNull().default('{}'),
     visibility: text('visibility').$type<Visibility>().notNull().default('private'),
+    storageProfileId: text('storage_profile_id').references(
+      (): AnySQLiteColumn => storageProfiles.id,
+    ),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },
   (table) => [
     index('idx_media_list').on(table.deletedAt, table.visibility, table.createdAt, table.id),
+    index('idx_media_storage_profile')
+      .on(table.storageProfileId)
+      .where(sql`${table.storageProfileId} IS NOT NULL`),
   ],
 );
 
@@ -134,13 +174,22 @@ export const uploads = sqliteTable(
     sizeBytes: integer('size_bytes').notNull(),
     mimeType: text('mime_type').notNull(),
     metaJson: text('meta_json').notNull().default('{}'),
+    storageProfileId: text('storage_profile_id').references(
+      (): AnySQLiteColumn => storageProfiles.id,
+    ),
     createdAt: integer('created_at').notNull(),
     expiresAt: integer('expires_at').notNull(),
   },
-  (table) => [index('idx_uploads_expires').on(table.expiresAt)],
+  (table) => [
+    index('idx_uploads_expires').on(table.expiresAt),
+    index('idx_uploads_storage_profile')
+      .on(table.storageProfileId)
+      .where(sql`${table.storageProfileId} IS NOT NULL`),
+  ],
 );
 
 export const schema = {
+  storageProfiles,
   media,
   collections,
   collectionMedia,
@@ -151,6 +200,8 @@ export const schema = {
   uploads,
 };
 
+export type StorageProfileSelectRow = typeof storageProfiles.$inferSelect;
+export type StorageProfileInsertRow = typeof storageProfiles.$inferInsert;
 export type MediaSelectRow = typeof media.$inferSelect;
 export type MediaInsertRow = typeof media.$inferInsert;
 export type CollectionSelectRow = typeof collections.$inferSelect;
