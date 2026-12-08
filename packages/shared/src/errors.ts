@@ -13,6 +13,8 @@ export const ApiErrorCodeSchema = z.enum([
   'UPLOAD_EXPIRED',
   'RATE_LIMITED',
   'INGEST_URL_NOT_IMPLEMENTED',
+  'STORAGE_TEST_FAILED',
+  'STORAGE_UNAVAILABLE',
   'INTERNAL_ERROR',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

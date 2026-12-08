@@ -61,6 +61,8 @@ export const PRIVATE_MEDIA_FORBIDDEN_KEYS = [
   'ingest_source',
   'updatedAt',
   'updated_at',
+  'storageProfileId',
+  'storage_profile_id',
 ] as const;
 
 export const PublicMediaDTOSchema = z
