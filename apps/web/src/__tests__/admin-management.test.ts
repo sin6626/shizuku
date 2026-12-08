@@ -112,12 +112,16 @@ describe('T12 admin management helpers & API contract', () => {
     }
   });
 
-  it('lazy-loads /login and /library/* routes to keep the public gallery bundle light', () => {
+  it('lazy-loads /login and groups /library/* under persistent nested LibraryLayout without full-screen sub-route suspense', () => {
     const appSource = readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
     expect(appSource).toContain("import('./routes/LoginPage')");
-    expect(appSource).toContain("import('./routes/LibraryPage')");
-    expect(appSource).toContain("import('./routes/LibraryCollectionPage')");
-    expect(appSource).toContain("import('./routes/LibrarySettingsPage')");
+    expect(appSource).toContain('<Route path="/library" element={<LibraryLayout />}>');
+    expect(appSource).toContain('<Route index element={<LibraryPage />} />');
+    expect(appSource).toContain('<Route path="collections/:slug" element={<LibraryCollectionPage />} />');
+    expect(appSource).toContain('<Route path="settings" element={<LibrarySettingsPage />} />');
+    expect(appSource).not.toContain("import('./routes/LibraryPage')");
+    expect(appSource).not.toContain("import('./routes/LibraryCollectionPage')");
+    expect(appSource).not.toContain("import('./routes/LibrarySettingsPage')");
     expect(appSource).toContain('<Suspense');
   });
 });
