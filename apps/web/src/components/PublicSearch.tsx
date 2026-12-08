@@ -2,7 +2,7 @@ import { Hash, Search, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
+import { MOTION_CURVE, MOTION_DURATIONS, SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
 import { parsePublicSearchInput, type ParsedPublicSearch } from '../lib/search';
 import { useMedia } from '../lib/use-media';
 import { Icon } from './Icon';
@@ -10,7 +10,6 @@ import { Tip } from './ui/tooltip';
 
 const LIVE_SEARCH_DELAY_MS = 280;
 const FIELD_WIDTH = 340;
-const ICON_WIDTH = 40;
 /** Phones lay the open field over the whole bar instead of squeezing the collection names. */
 const PHONE = '(max-width: 699px)';
 
@@ -47,6 +46,8 @@ export function PublicSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const askedRef = useRef(searchQuery);
+  /** Esc hands focus back to the icon once the field has folded into it, so its tooltip opens where it stays. */
+  const refocusRef = useRef(false);
 
   // Follow the URL (back button, "clear search") without overwriting what is being typed.
   useEffect(() => {
@@ -82,6 +83,7 @@ export function PublicSearch({
   }, [draft, open, searchTag]);
 
   const openSearch = () => {
+    refocusRef.current = false;
     setOpen(true);
     setPanel(true);
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -93,9 +95,8 @@ export function PublicSearch({
     setOpen(false);
     setPanel(false);
     ask({});
-    if (returnFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus());
-    } else {
+    refocusRef.current = returnFocus;
+    if (!returnFocus) {
       inputRef.current?.blur();
     }
   };
@@ -147,21 +148,52 @@ export function PublicSearch({
         : [];
   const spring = springOrFade(SPRINGS.dialog, reduced);
 
+  // The field grows out of the icon and folds back into it. The icon floats over the field's left end, where the
+  // field's own glyph sits `nudge` further right; on a phone the field hangs from the bar's right end, so it also
+  // slides `x` over to the icon, whose right edge is the slot's.
+  const iconWidth = phone ? 44 : 40;
+  const nudge = phone ? 2 : 4;
+  const fieldWidth = phone ? document.documentElement.clientWidth - 16 : FIELD_WIDTH;
+  const atIcon = {
+    width: iconWidth,
+    x:
+      phone && rootRef.current
+        ? rootRef.current.getBoundingClientRect().right - (document.documentElement.clientWidth - 8)
+        : 0,
+  };
+  const foldSeconds = (phone ? MOTION_DURATIONS.mobile : MOTION_DURATIONS.desktop).panelMs / 1000;
+  // Fades only once it is nearly the icon's size, as the icon fades in on top of it
+  const handOver = { duration: foldSeconds / 2, delay: foldSeconds / 2, ease: 'linear' } as const;
+
   return (
     <div ref={rootRef} className="sz-search-slot" data-open={open} onKeyDown={onKeyDown}>
-      <AnimatePresence initial={false} mode="popLayout">
+      <AnimatePresence
+        initial={false}
+        onExitComplete={() => {
+          if (refocusRef.current) {
+            refocusRef.current = false;
+            triggerRef.current?.focus();
+          }
+        }}
+      >
         {open ? (
           <motion.form
             key="field"
             data-testid="public-search-form"
             className="sz-find"
             role="search"
-            initial={{ width: ICON_WIDTH, opacity: 0.4 }}
-            animate={{
-              width: phone ? document.documentElement.clientWidth - 16 : FIELD_WIDTH,
-              opacity: 1,
-            }}
-            exit={{ width: ICON_WIDTH, opacity: 0, transition: { duration: 0.16, ease: 'easeIn' } }}
+            // A phone's field lies over the collection names, so it is solid from the start: nothing reads through it
+            initial={reduced ? { width: fieldWidth, x: 0, opacity: 0 } : { ...atIcon, opacity: phone ? 1 : 0.4 }}
+            animate={{ width: fieldWidth, x: 0, opacity: 1 }}
+            exit={
+              reduced
+                ? { opacity: 0, transition: spring }
+                : {
+                    ...atIcon,
+                    opacity: 0,
+                    transition: { duration: foldSeconds, ease: MOTION_CURVE, opacity: handOver },
+                  }
+            }
             transition={spring}
             onSubmit={(event) => {
               event.preventDefault();
@@ -231,10 +263,10 @@ export function PublicSearch({
         ) : (
           <motion.span
             key="icon"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={springOrFade(SPRINGS.pop, reduced)}
+            initial={{ opacity: 0, x: reduced ? 0 : nudge }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: reduced ? 0 : nudge, transition: { duration: reduced ? 0.15 : 0.08 } }}
+            transition={reduced ? spring : handOver}
             className="sz-search-icon"
           >
             <Tip label="搜索">

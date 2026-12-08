@@ -121,10 +121,16 @@
   display: flex;
   flex: none;
   justify-content: flex-end;
+  min-width: 40px;
+  min-height: 40px;
   margin-left: 8px;
 }
 
+/* Floats on the field's left end, so only the field sizes the slot and the icon rides its edge in and out */
 .sz-search-icon {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: inline-flex;
 }
 
@@ -590,7 +596,13 @@ html:has(.sz-page[data-view="hall"]) {
   /* The open field lies over the whole bar, from the search icon to the left edge */
   .sz-search-slot {
     position: static;
+    min-width: 0;
+    min-height: 0;
     margin-left: 0;
+  }
+
+  .sz-search-icon {
+    position: static;
   }
 
   .sz-search-slot .sz-find {
@@ -601,9 +613,18 @@ html:has(.sz-page[data-view="hall"]) {
     height: 44px;
   }
 
-  /* Whatever the open field lies over steps out, so no corner of it shows past the field's round ends */
-  .sz-top:has(.sz-search-slot .sz-find) > :not(.sz-search-slot) {
+  /* Whatever the open field lies over fades out, so no corner of it shows past the field's round ends,
+     and fades back in while the field folds into the icon */
+  .sz-top > :not(.sz-search-slot) {
+    transition: opacity var(--motion-quick) var(--motion-curve);
+  }
+
+  .sz-top:has(.sz-search-slot[data-open="true"]) > :not(.sz-search-slot) {
     visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity var(--motion-quick) var(--motion-curve),
+      visibility 0s var(--motion-quick);
   }
 
   .sz-search-panel {
