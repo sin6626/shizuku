@@ -21,6 +21,7 @@ import {
   inferContentTypeFromKey,
   joinPublicBaseUrl,
   readStreamWithByteLimit,
+  resolvePresignGetWindow,
   resolvePublicCacheControl,
   StorageNotFoundError,
   StoragePayloadTooLargeError,
@@ -47,6 +48,7 @@ export interface R2StorageConfig {
   readonly maxAttempts?: S3ClientConfig['maxAttempts'];
   readonly requestHandler?: S3ClientConfig['requestHandler'];
   readonly client?: S3Client;
+  readonly now?: () => number;
 }
 
 function encodeCopySource(bucket: string, key: string): string {
@@ -105,12 +107,14 @@ export class R2StorageAdapter implements StorageAdapter {
   private readonly publicBucket: string;
   private readonly publicBaseUrl: string;
   private readonly metadata: R2StorageMetadata;
+  private readonly now: () => number;
 
   constructor(config: R2StorageConfig) {
     const forcePathStyle = config.forcePathStyle ?? true;
     this.privateBucket = config.privateBucket;
     this.publicBucket = config.publicBucket;
     this.publicBaseUrl = config.publicBaseUrl;
+    this.now = config.now ?? (() => Date.now());
     this.metadata = {
       endpoint: config.endpoint.replace(/\/+$/, ''),
       region: config.region,
@@ -171,6 +175,12 @@ export class R2StorageAdapter implements StorageAdapter {
       throw new StoragePolicyError('expiresInSeconds must be a positive integer');
     }
 
+    const window = resolvePresignGetWindow(
+      this.now(),
+      params.expiresInSeconds,
+      params.stableBucket,
+    );
+
     const command = new GetObjectCommand({
       Bucket: this.privateBucket,
       Key: safeKey,
@@ -181,6 +191,7 @@ export class R2StorageAdapter implements StorageAdapter {
 
     return getSignedUrl(this.client, command, {
       expiresIn: params.expiresInSeconds,
+      signingDate: new Date(window.signingDateMs),
     });
   }
 

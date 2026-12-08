@@ -1,6 +1,6 @@
 import {
   AdminCollectionDTOSchema,
-  PRESIGNED_URL_TTL_SECONDS,
+  PRESIGNED_GET_TTL_SECONDS,
   SLUG_REGEX,
   TagSummarySchema,
   type AdminCollectionDTO,
@@ -134,7 +134,8 @@ async function mapCollectionRowToAdminDTO(
       ? await router.forProfile(row.cover_storage_profile_id).createPresignedGetUrl({
           bucket: 'private',
           key: row.cover_thumb_key,
-          expiresInSeconds: PRESIGNED_URL_TTL_SECONDS,
+          expiresInSeconds: PRESIGNED_GET_TTL_SECONDS,
+          stableBucket: true,
         })
       : null;
 

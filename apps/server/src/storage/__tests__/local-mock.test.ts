@@ -6,7 +6,12 @@ import v8 from 'node:v8';
 import vm from 'node:vm';
 
 import { serve } from '@hono/node-server';
-import { MAX_UPLOAD_BYTES, PUBLIC_CACHE_CONTROL } from '@shizuku/shared';
+import {
+  MAX_UPLOAD_BYTES,
+  PRESIGNED_GET_TTL_SECONDS,
+  PRIVATE_CACHE_CONTROL,
+  PUBLIC_CACHE_CONTROL,
+} from '@shizuku/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { LocalS3MockAdapter, StorageKeyError, destroyReadableSafely } from '../index.js';
@@ -426,5 +431,88 @@ describe('LocalS3MockAdapter HTTP routes, HMAC signatures, 25MB abort, and CORS'
       process.off('uncaughtException', onUncaught);
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+
+  it('aligns long-TTL private GET signatures to 30m buckets, keeps short-TTL probes exact, and returns private cacheable Cache-Control', async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), 'shizuku-mock-stable-'));
+    tempDirs.push(rootDir);
+
+    const bucketStart = Date.UTC(2026, 11, 8, 12, 0, 0);
+    let currentMs = bucketStart + 3_000;
+
+    const adapter = new LocalS3MockAdapter({
+      rootDir,
+      baseUrl: 'http://127.0.0.1:4190',
+      signingSecret: 'stable-bucket-secret',
+      now: () => currentMs,
+    });
+    const app = adapter.createRoutes();
+
+    const payload = Buffer.from('private-thumb-bytes');
+    await adapter.putObject('private', 'thumbs/2026/12/item_640.webp', payload, 'image/webp');
+    // Simulate a legacy private object stored with no-store metadata
+    await adapter.putObject(
+      'private',
+      'thumbs/2026/12/legacy_640.webp',
+      payload,
+      'image/webp',
+      'private, no-store',
+    );
+
+    const url1 = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/item_640.webp',
+      expiresInSeconds: PRESIGNED_GET_TTL_SECONDS,
+      stableBucket: true,
+    });
+
+    currentMs = bucketStart + 8_000;
+    const url2 = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/item_640.webp',
+      expiresInSeconds: PRESIGNED_GET_TTL_SECONDS,
+      stableBucket: true,
+    });
+
+    currentMs = bucketStart + 29 * 60_000;
+    const urlNearEnd = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/item_640.webp',
+      expiresInSeconds: PRESIGNED_GET_TTL_SECONDS,
+      stableBucket: true,
+    });
+
+    expect(url2).toBe(url1);
+    expect(urlNearEnd).toBe(url1);
+
+    const res = await app.request(url1);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe(PRIVATE_CACHE_CONTROL);
+    expect(res.headers.get('cache-control')).toBe('private, max-age=1800');
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(payload);
+
+    // Even legacy no-store private object metadata is served with cacheable private Cache-Control
+    const legacyUrl = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/legacy_640.webp',
+      expiresInSeconds: PRESIGNED_GET_TTL_SECONDS,
+      stableBucket: true,
+    });
+    const legacyRes = await app.request(legacyUrl);
+    expect(legacyRes.status).toBe(200);
+    expect(legacyRes.headers.get('cache-control')).toBe('private, max-age=1800');
+
+    // Short-TTL (60s) near bucket end (+29m) stays valid right now and expires after 61s
+    const shortUrl = await adapter.createPresignedGetUrl({
+      bucket: 'private',
+      key: 'thumbs/2026/12/item_640.webp',
+      expiresInSeconds: 60,
+      stableBucket: true,
+    });
+    expect((await app.request(shortUrl)).status).toBe(200);
+    currentMs += 61_000;
+    expect((await app.request(shortUrl)).status).toBe(403);
+    // Meanwhile the bucketed 2h URL is still valid (~90m left)
+    expect((await app.request(url1)).status).toBe(200);
   });
 });

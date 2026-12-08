@@ -1,6 +1,6 @@
 import {
   AdminMediaDTOSchema,
-  PRESIGNED_URL_TTL_SECONDS,
+  PRESIGNED_GET_TTL_SECONDS,
   type AdminMediaDTO,
 } from '@shizuku/shared';
 
@@ -84,7 +84,7 @@ export async function buildAdminMediaDTO(
   options: { readonly includeOriginalUrl?: boolean; readonly urlTtlSeconds?: number } = {},
 ): Promise<AdminMediaDTO> {
   const storage = router.forProfile(row.storage_profile_id);
-  const expiresInSeconds = options.urlTtlSeconds ?? PRESIGNED_URL_TTL_SECONDS;
+  const expiresInSeconds = options.urlTtlSeconds ?? PRESIGNED_GET_TTL_SECONDS;
   const tags = getMediaTags(sqlite, row.id);
   const collectionIds = getMediaCollectionIds(sqlite, row.id);
 
@@ -93,17 +93,20 @@ export async function buildAdminMediaDTO(
       bucket: 'private',
       key: row.thumb_key,
       expiresInSeconds,
+      stableBucket: true,
     }),
     storage.createPresignedGetUrl({
       bucket: 'private',
       key: row.display_key,
       expiresInSeconds,
+      stableBucket: true,
     }),
     options.includeOriginalUrl
       ? storage.createPresignedGetUrl({
           bucket: 'private',
           key: row.original_key,
           expiresInSeconds,
+          stableBucket: true,
           downloadFilename: row.title ? `${row.title}.${row.original_key.split('.').pop() ?? 'bin'}` : undefined,
         })
       : Promise.resolve(undefined),

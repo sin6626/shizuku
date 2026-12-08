@@ -15,6 +15,7 @@ import {
   MediaHttpError,
   deleteAdminMedia,
   executeAdminMediaBatch,
+  getAdminMediaCounts,
   getAdminMediaDetail,
   listAdminMedia,
   restoreAdminMedia,
@@ -73,6 +74,11 @@ export function createMediaRoutes(config: MediaRoutesConfig): Hono<AuthEnv> {
       }
       throw err;
     }
+  });
+
+  app.get('/api/v1/media/counts', requireRead, (c) => {
+    const counts = getAdminMediaCounts(config.sqlite);
+    return c.json(counts, 200);
   });
 
   app.post('/api/v1/media/batch', requireWrite, async (c) => {

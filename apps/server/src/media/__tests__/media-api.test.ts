@@ -356,4 +356,100 @@ describe('Admin Media & External Agent Collaboration API', () => {
       h.dbHandle.close();
     }
   });
+
+  it('returns stable bucketed URLs across seconds, accurate /api/v1/media/counts, and combined collection search/filter totals', async () => {
+    const h = await setupMediaApiHarness();
+    try {
+      // Unauthenticated counts request is blocked
+      expect((await h.app.request('/api/v1/media/counts')).status).toBe(401);
+
+      // Initial counts: 3 all, 3 unorganized, 0 trash
+      const counts1Res = await h.app.request('/api/v1/media/counts', {
+        headers: { Authorization: h.readAuth },
+      });
+      expect(counts1Res.status).toBe(200);
+      expect(counts1Res.headers.get('cache-control')).toBe('no-store');
+      expect(await counts1Res.json()).toEqual({ all: 3, unorganized: 3, trash: 0 });
+
+      // Cross-second media list calls return byte-identical thumbUrl/displayUrl and accurate total across pagination
+      const listA = (await (
+        await h.app.request('/api/v1/media?limit=2', { headers: { Authorization: h.readAuth } })
+      ).json()) as {
+        items: Array<{ id: string; thumbUrl: string; displayUrl: string }>;
+        total: number;
+      };
+      expect(listA.total).toBe(3);
+
+      h.advanceMs(5_000);
+      const listB = (await (
+        await h.app.request('/api/v1/media?limit=2', { headers: { Authorization: h.readAuth } })
+      ).json()) as {
+        items: Array<{ id: string; thumbUrl: string; displayUrl: string }>;
+        total: number;
+      };
+      expect(listB.total).toBe(3);
+      expect(listB.items.map((i) => i.thumbUrl)).toEqual(listA.items.map((i) => i.thumbUrl));
+      expect(listB.items.map((i) => i.displayUrl)).toEqual(listA.items.map((i) => i.displayUrl));
+
+      // Organize m1 and m2 into col_pub (slug: featured), tag m1, make m1 public, trash m3
+      await h.app.request('/api/v1/media/m1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: h.writeAuth },
+        body: JSON.stringify({
+          collectionIds: ['col_pub'],
+          tags: ['插画'],
+          visibility: 'public',
+        }),
+      });
+      await h.app.request('/api/v1/media/m2', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: h.writeAuth },
+        body: JSON.stringify({
+          collectionIds: ['col_pub'],
+          visibility: 'private',
+        }),
+      });
+      await h.app.request('/api/v1/media/m3', {
+        method: 'DELETE',
+        headers: { Authorization: h.writeAuth },
+      });
+
+      // Collection cover thumbUrl is also stable across seconds
+      const colsA = (await (
+        await h.app.request('/api/v1/collections', { headers: { Authorization: h.readAuth } })
+      ).json()) as { items: Array<{ id: string; coverThumbUrl: string | null }> };
+      h.advanceMs(5_000);
+      const colsB = (await (
+        await h.app.request('/api/v1/collections', { headers: { Authorization: h.readAuth } })
+      ).json()) as { items: Array<{ id: string; coverThumbUrl: string | null }> };
+      expect(colsA.items[0]?.coverThumbUrl).toBeTruthy();
+      expect(colsB.items[0]?.coverThumbUrl).toBe(colsA.items[0]?.coverThumbUrl);
+
+      // Counts update accurately: 2 active (both organized -> 0 unorganized), 1 trashed
+      const counts2 = (await (
+        await h.app.request('/api/v1/media/counts', { headers: { Authorization: h.readAuth } })
+      ).json()) as { all: number; unorganized: number; trash: number };
+      expect(counts2).toEqual({ all: 2, unorganized: 0, trash: 1 });
+
+      // Combined collection + q + visibility + mediaType + tag filter returns exact items and total
+      const colSearchRes = (await (
+        await h.app.request(
+          '/api/v1/media?collection=featured&q=%E6%A9%98%E7%8C%AB&visibility=public&mediaType=image&tag=%E6%8F%92%E7%94%BB',
+          { headers: { Authorization: h.readAuth } },
+        )
+      ).json()) as { items: Array<{ id: string }>; total: number };
+      expect(colSearchRes.items.map((i) => i.id)).toEqual(['m1']);
+      expect(colSearchRes.total).toBe(1);
+
+      const colPrivateRes = (await (
+        await h.app.request('/api/v1/media?collection=featured&visibility=private', {
+          headers: { Authorization: h.readAuth },
+        })
+      ).json()) as { items: Array<{ id: string }>; total: number };
+      expect(colPrivateRes.items.map((i) => i.id)).toEqual(['m2']);
+      expect(colPrivateRes.total).toBe(1);
+    } finally {
+      h.dbHandle.close();
+    }
+  });
 });

@@ -68,6 +68,7 @@ export interface MediaCursor {
 export interface MediaSearchPage<TRow = MediaRecordRow> {
   readonly rows: TRow[];
   readonly nextCursor: string | null;
+  readonly total?: number;
 }
 
 export class InvalidCursorError extends Error {
@@ -364,6 +365,12 @@ export function searchAdminMedia(
     params.push(pattern, pattern, pattern, pattern, pattern);
   }
 
+  const countWhereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const countRow = sqlite
+    .prepare<unknown[], { readonly total: number }>(`SELECT COUNT(*) AS total FROM media m ${countWhereSql}`)
+    .get(...params);
+  const total = countRow?.total ?? 0;
+
   applyCursorFilter(options.cursor, whereClauses, params);
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -377,7 +384,7 @@ export function searchAdminMedia(
   params.push(limit + 1);
 
   const rows = sqlite.prepare<unknown[], MediaRecordRow>(sql).all(...params);
-  return paginateRows(rows, limit);
+  return { ...paginateRows(rows, limit), total };
 }
 
 /**

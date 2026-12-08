@@ -17,8 +17,10 @@ export const MAX_BATCH_SIZE = 100;
 export const MAX_SHARP_INPUT_PIXELS = 100_000_000;
 
 export const PUBLIC_CACHE_CONTROL = 'public, max-age=3600';
-export const PRIVATE_CACHE_CONTROL = 'private, max-age=3600';
+export const PRIVATE_CACHE_CONTROL = 'private, max-age=1800';
 export const PRESIGNED_URL_TTL_SECONDS = 900;
+export const PRESIGNED_GET_BUCKET_SECONDS = 1800;
+export const PRESIGNED_GET_TTL_SECONDS = 7200;
 export const TRASH_RETENTION_DAYS = 30;
 export const API_TOKEN_PREFIX = 'shz_';
 

@@ -16,6 +16,7 @@ import {
   inferContentTypeFromKey,
   joinPublicBaseUrl,
   readStreamWithByteLimit,
+  resolvePresignGetWindow,
   resolvePublicCacheControl,
   StorageKeyError,
   StorageNotFoundError,
@@ -283,7 +284,11 @@ export class LocalS3MockAdapter implements StorageAdapter {
     if (!Number.isInteger(params.expiresInSeconds) || params.expiresInSeconds <= 0) {
       throw new StoragePolicyError('expiresInSeconds must be a positive integer');
     }
-    const expiresAtSec = Math.floor(this.now() / 1000) + params.expiresInSeconds;
+    const { expiresAtSec } = resolvePresignGetWindow(
+      this.now(),
+      params.expiresInSeconds,
+      params.stableBucket,
+    );
     const download = params.downloadFilename ?? '';
     const payload = this.buildGetSigningPayload(safeKey, download, expiresAtSec);
     const sig = this.signPayload(payload);
@@ -840,8 +845,14 @@ export class LocalS3MockAdapter implements StorageAdapter {
     if (head.contentLength !== undefined) {
       c.header('Content-Length', String(head.contentLength));
     }
-    if (head.cacheControl) {
-      c.header('Cache-Control', head.cacheControl);
+    const resolvedCacheControl =
+      bucket === 'private'
+        ? !head.cacheControl || /\bno-store\b/i.test(head.cacheControl)
+          ? PRIVATE_CACHE_CONTROL
+          : head.cacheControl
+        : head.cacheControl;
+    if (resolvedCacheControl) {
+      c.header('Cache-Control', resolvedCacheControl);
     }
     if (bucket === 'private' && downloadFilename.length > 0) {
       c.header('Content-Disposition', buildContentDispositionHeader(downloadFilename));

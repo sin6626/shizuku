@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import {
   ALLOWED_IMAGE_MIME_TYPE_SET,
   MAX_UPLOAD_BYTES,
+  PRESIGNED_GET_BUCKET_SECONDS,
   PUBLIC_CACHE_CONTROL,
 } from '@shizuku/shared';
 
@@ -21,6 +22,56 @@ export interface PresignGetParams {
   readonly key: string;
   readonly expiresInSeconds: number;
   readonly downloadFilename?: string;
+  /** Align signing timestamp to a fixed 30m bucket when remaining lifetime stays >= 30m. */
+  readonly stableBucket?: boolean;
+}
+
+export const STABLE_PRESIGN_BUCKET_SECONDS = PRESIGNED_GET_BUCKET_SECONDS;
+export const STABLE_PRESIGN_MIN_TTL_SECONDS = 3600;
+export const STABLE_PRESIGN_MIN_REMAINING_SECONDS = 1800;
+
+export interface PresignGetWindow {
+  readonly signingDateMs: number;
+  readonly expiresAtSec: number;
+  readonly bucketed: boolean;
+}
+
+/**
+ * Computes signing timestamp and expiry for private GET presigned URLs.
+ * Long-lived GET URLs (>= 3600s or explicit `stableBucket: true`) snap to 30m buckets so repeated
+ * reads return byte-identical URLs for browser HTTP caching, while short-TTL URLs (e.g. 60s probes)
+ * fall back to exact `nowMs` so bucket alignment never produces an already-expired signature.
+ */
+export function resolvePresignGetWindow(
+  nowMs: number,
+  expiresInSeconds: number,
+  stableBucket?: boolean,
+): PresignGetWindow {
+  const nowSec = Math.floor(nowMs / 1000);
+  const wantsBucket =
+    stableBucket === true ||
+    (stableBucket !== false && expiresInSeconds >= STABLE_PRESIGN_MIN_TTL_SECONDS);
+
+  if (wantsBucket) {
+    const bucketMs = STABLE_PRESIGN_BUCKET_SECONDS * 1000;
+    const bucketStartMs = Math.floor(nowMs / bucketMs) * bucketMs;
+    const bucketStartSec = Math.floor(bucketStartMs / 1000);
+    const bucketExpiresAtSec = bucketStartSec + expiresInSeconds;
+    const remainingSec = bucketExpiresAtSec - nowSec;
+    if (remainingSec >= STABLE_PRESIGN_MIN_REMAINING_SECONDS) {
+      return {
+        signingDateMs: bucketStartMs,
+        expiresAtSec: bucketExpiresAtSec,
+        bucketed: true,
+      };
+    }
+  }
+
+  return {
+    signingDateMs: nowMs,
+    expiresAtSec: nowSec + expiresInSeconds,
+    bucketed: false,
+  };
 }
 
 export interface ObjectStreamResult {

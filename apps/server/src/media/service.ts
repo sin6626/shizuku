@@ -1,13 +1,15 @@
-import type {
-  AdminMediaDTO,
-  AdminMediaDetailResponse,
-  ApiErrorCode,
-  MediaBatchRequest,
-  MediaBatchResponse,
-  MediaListQuery,
-  MediaListResponse,
-  MediaOcrUpdateInput,
-  MediaUpdateInput,
+import {
+  MediaCountsResponseSchema,
+  type AdminMediaDTO,
+  type AdminMediaDetailResponse,
+  type ApiErrorCode,
+  type MediaBatchRequest,
+  type MediaBatchResponse,
+  type MediaCountsResponse,
+  type MediaListQuery,
+  type MediaListResponse,
+  type MediaOcrUpdateInput,
+  type MediaUpdateInput,
 } from '@shizuku/shared';
 
 import { listAdminCollectionsForMedia } from '../collections/service.js';
@@ -102,7 +104,39 @@ export async function listAdminMedia(
   return {
     items,
     nextCursor: page.nextCursor,
+    total: page.total ?? items.length,
   };
+}
+
+export function getAdminMediaCounts(sqlite: SqliteClient): MediaCountsResponse {
+  const row = sqlite
+    .prepare<
+      [],
+      {
+        readonly all_count: number;
+        readonly unorganized_count: number;
+        readonly trash_count: number;
+      }
+    >(
+      `SELECT
+        COUNT(CASE WHEN m.deleted_at IS NULL THEN 1 END) AS all_count,
+        COUNT(
+          CASE
+            WHEN m.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM collection_media cm WHERE cm.media_id = m.id)
+            THEN 1
+          END
+        ) AS unorganized_count,
+        COUNT(CASE WHEN m.deleted_at IS NOT NULL THEN 1 END) AS trash_count
+       FROM media m`,
+    )
+    .get();
+
+  return MediaCountsResponseSchema.parse({
+    all: row?.all_count ?? 0,
+    unorganized: row?.unorganized_count ?? 0,
+    trash: row?.trash_count ?? 0,
+  });
 }
 
 export async function getAdminMediaDetail(

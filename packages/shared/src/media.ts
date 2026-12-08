@@ -207,9 +207,19 @@ export const MediaListResponseSchema = z
   .object({
     items: z.array(AdminMediaDTOSchema),
     nextCursor: CursorSchema.nullable(),
+    total: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type MediaListResponse = z.infer<typeof MediaListResponseSchema>;
+
+export const MediaCountsResponseSchema = z
+  .object({
+    all: z.number().int().nonnegative(),
+    unorganized: z.number().int().nonnegative(),
+    trash: z.number().int().nonnegative(),
+  })
+  .strict();
+export type MediaCountsResponse = z.infer<typeof MediaCountsResponseSchema>;
 
 export const MediaUpdateInputSchema = z
   .object({
