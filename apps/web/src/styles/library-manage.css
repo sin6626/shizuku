@@ -1,67 +1,47 @@
-/* Batch bar, collection head and settings: the parts of the library that manage rather than show */
-/* ---- Acting on many: a floating pill above the pictures ---- */
+/* Batch bar, upload dock, collection head and settings: the parts of the library that manage rather than show */
+/* ---- Acting on many: one white bar above the pictures ---- */
 .sz-batch {
   position: fixed;
   bottom: calc(24px + env(safe-area-inset-bottom));
-  left: 232px;
+  left: var(--side);
   right: 0;
   z-index: 40;
   display: flex;
   align-items: center;
   gap: 2px;
   width: max-content;
-  max-width: calc(100vw - 16px);
-  height: 60px;
+  max-width: calc(100vw - var(--side) - 32px);
+  height: 52px;
   margin: 0 auto;
-  padding: 0 10px 0 12px;
-  border-radius: 999px;
+  padding: 0 8px 0 16px;
+  border-radius: var(--radius-pop);
   background: #ffffff;
-  box-shadow:
-    0 0 0 1px rgba(29, 99, 196, 0.1),
-    0 4px 12px -4px rgba(14, 62, 138, 0.14),
-    0 24px 56px -16px rgba(14, 62, 138, 0.36);
+  box-shadow: var(--shadow-pop);
   white-space: nowrap;
 }
 
-.sz-batch > b {
+.sz-batch-count {
   display: inline-flex;
   align-items: baseline;
-  gap: 2px;
-  height: 32px;
-  margin-right: 8px;
-  padding: 5px 12px 0;
-  border-radius: 999px;
-  background: var(--color-sky-100);
-  color: var(--color-sky-800);
-  font-weight: 650;
+  gap: 4px;
+  margin-right: 4px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
-.sz-batch > b > span {
+.sz-batch-count b {
   display: inline-block;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
-.sz-batch .sz-btn {
-  height: 40px;
-  padding: 0 12px 0 8px;
-}
-
-.sz-stack {
-  display: flex;
-  margin-right: 10px;
-  padding-left: 4px;
-}
-
-.sz-stack img {
-  width: 34px;
-  height: 34px;
-  border: 2px solid #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 2px 6px rgba(14, 62, 138, 0.28);
-  object-fit: cover;
-}
-
-.sz-stack img + img {
-  margin-left: -18px;
+.sz-batch-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--color-line-strong);
 }
 
 .sz-menu-button {
@@ -76,11 +56,19 @@
   outline: none;
 }
 
+.sz-menu-button[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.sz-menu-button[data-tone="danger"]:hover {
+  background: var(--color-danger-soft);
+}
+
 .sz-menu-thumb {
   flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
   background: var(--color-sky-100);
   box-shadow: 0 0 0 1px var(--color-line);
   object-fit: cover;
@@ -90,51 +78,220 @@
   width: 320px;
 }
 
-/* ---- Collection head ---- */
+/* ---- Taking pictures in: a small card in the corner, above the batch bar when there is one ---- */
+.sz-dock-slot {
+  position: fixed;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 45;
+  width: 320px;
+  pointer-events: none;
+  transition: transform 280ms var(--motion-curve);
+}
+
+.sz-library:has(.sz-batch) .sz-dock-slot {
+  transform: translateY(-64px);
+}
+
+.sz-dock {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+
+.sz-dock-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 8px 8px 8px 10px;
+}
+
+.sz-dock-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-left: 6px;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.sz-dock-title span {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  font-weight: 450;
+}
+
+.sz-dock-glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-sky-50);
+  color: var(--color-accent);
+}
+
+.sz-dock-glyph[data-failed] {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.sz-dock-print {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: #ffffff;
+}
+
+.sz-dock-print > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-dock-toggle .inline-flex {
+  transition: transform 220ms var(--motion-curve);
+}
+
+.sz-dock-toggle[aria-expanded="true"] .inline-flex {
+  transform: rotate(180deg);
+}
+
+.sz-dock-level {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--color-accent);
+  transform-origin: left;
+  transition: transform 500ms var(--motion-curve);
+}
+
+.sz-dock-list {
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 8px;
+  box-shadow: inset 0 1px 0 var(--color-line);
+}
+
+.sz-dock-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 4px 4px 2px;
+}
+
+.sz-dock-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.sz-dock-text b {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sz-dock-text > span,
+.sz-dock-text > p {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.sz-dock-text > p {
+  color: var(--color-danger);
+}
+
+.sz-dock-text button {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.sz-dock-text button:hover {
+  text-decoration: underline;
+}
+
+.sz-dock-done {
+  flex: none;
+  color: var(--color-accent);
+}
+
+/* ---- Collection head: the name, how many, and three quiet controls ---- */
 .sz-collection-head {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
-  padding: 16px 0 24px;
+  gap: 16px;
+  padding: 8px 0 24px;
 }
 
-.sz-collection-head > div {
+.sz-collection-head > div:first-child {
   flex: 1;
   min-width: 0;
 }
 
 .sz-collection-head h1 {
   color: var(--color-sky-900);
-  font-size: 40px;
-  font-weight: 600;
-  line-height: 48px;
-  letter-spacing: -0.03em;
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 36px;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 .sz-collection-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 8px;
+  gap: 4px 12px;
+  margin-top: 4px;
   color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .sz-collection-meta > span:first-child {
-  color: var(--color-sky-700);
-  font-weight: 500;
+  color: var(--color-text-tertiary);
+}
+
+.sz-collection-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
 }
 
 .sz-public-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  margin-right: 8px;
-  padding: 0 8px 0 14px;
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow: var(--shadow-lift);
+  height: var(--wb-control);
+  margin-right: 4px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -143,47 +300,45 @@
 
 .sz-public-toggle .sz-drop {
   color: var(--color-text-tertiary);
-  transition: color var(--motion-quick) var(--motion-curve);
+  transition: color 120ms var(--motion-curve);
 }
 
 .sz-public-toggle[data-public="true"] {
-  color: var(--color-sky-800);
+  color: var(--color-sky-900);
 }
 
 .sz-public-toggle[data-public="true"] .sz-drop {
-  color: var(--color-sky-600);
+  color: var(--color-accent);
 }
 
-.sz-collection-head > .sz-btn {
-  height: 40px;
-  background: #ffffff;
-  box-shadow: var(--shadow-lift);
-}
-
-.sz-collection-head > .sz-btn:hover {
-  background: var(--color-sky-50);
-}
-
-.sz-icon-danger:hover {
-  background: var(--color-danger-soft);
+.sz-menu-item.sz-menu-danger:not([data-disabled]) {
   color: var(--color-danger);
 }
 
-/* ---- Settings: white panels on the sky ---- */
+.sz-menu-item > .inline-flex {
+  margin-left: -4px;
+  color: var(--color-text-tertiary);
+}
+
+.sz-menu-item.sz-menu-danger:not([data-disabled]) > .inline-flex {
+  color: inherit;
+}
+
+/* ---- Settings: a page of plain sections; each answer sits in one hairline box ---- */
 .sz-settings {
   display: grid;
-  gap: 20px;
-  max-width: 800px;
+  gap: 32px;
+  max-width: 760px;
   margin: 0 auto;
-  padding-top: 8px;
+  padding: 24px 0 24px;
 }
 
 .sz-settings > h1 {
-  margin: 8px 4px 4px;
+  margin-bottom: -12px;
   color: var(--color-sky-900);
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 650;
-  line-height: 38px;
+  line-height: 32px;
   letter-spacing: -0.02em;
 }
 
@@ -192,48 +347,42 @@
 }
 
 .sz-panel {
-  padding: 24px;
-  border-radius: 24px;
-  background: #ffffff;
-  box-shadow:
-    0 0 0 1px rgba(29, 99, 196, 0.07),
-    0 1px 2px rgba(14, 62, 138, 0.05),
-    0 20px 48px -28px rgba(14, 62, 138, 0.28);
-}
-
-.sz-panel h2 {
-  color: var(--color-text);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 24px;
+  display: grid;
+  gap: 12px;
 }
 
 .sz-panel-head {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 20px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 4px;
 }
 
-.sz-panel-head p,
-.sz-session p {
+.sz-panel h2 {
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.sz-panel-head p {
   color: var(--color-text-tertiary);
   font-size: 13px;
   line-height: 20px;
 }
 
-.sz-panel-icon {
-  display: grid;
+.sz-panel-head .sz-btn {
   flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: var(--gradient-drop);
+}
+
+.sz-panel-body {
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    var(--shadow-glow);
-  color: #ffffff;
+    0 0 0 1px var(--color-line-strong),
+    0 1px 2px rgba(14, 62, 138, 0.04);
 }
 
 .sz-panel-empty {
@@ -242,26 +391,21 @@
 }
 
 .sz-token-list {
-  margin: 0 -8px 12px;
+  margin: -8px -8px 8px;
 }
 
 .sz-token-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 72px 120px 72px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 64px 112px 64px;
   gap: 12px;
   align-items: center;
-  min-height: 56px;
+  min-height: 48px;
   padding: 0 8px;
-  border-radius: 14px;
-  transition: background-color var(--motion-quick) var(--motion-curve);
+  border-radius: var(--radius-control);
 }
 
 .sz-token-list li + li {
   box-shadow: 0 -1px 0 var(--color-line);
-}
-
-.sz-token-list li:hover {
-  background: var(--color-sky-25);
 }
 
 .sz-token-list b {
@@ -271,8 +415,8 @@
 
 .sz-token-list code {
   justify-self: start;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
   background: var(--color-sky-50);
   color: var(--color-text-secondary);
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
@@ -286,33 +430,30 @@
 
 .sz-scope {
   justify-self: start;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--color-sky-100);
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line);
   color: var(--color-sky-800);
   font-size: 12px;
   font-weight: 500;
+  line-height: 20px;
 }
 
 .sz-scope[data-scope="write"] {
-  background: var(--color-sky-600);
-  color: #ffffff;
+  background: var(--color-sky-100);
+  color: var(--color-sky-900);
 }
 
 .sz-scope[data-scope="revoked"] {
-  background: var(--color-mist);
+  background: transparent;
   color: var(--color-text-tertiary);
 }
 
 .sz-token-list li .sz-btn {
   justify-self: end;
-  height: 32px;
-  opacity: 0;
-}
-
-.sz-token-list li:hover .sz-btn,
-.sz-token-list li .sz-btn:focus-visible {
-  opacity: 1;
+  height: 28px;
+  padding: 0 8px;
 }
 
 .sz-token-list li[data-token-status="revoked"] b {
@@ -323,26 +464,31 @@
 .sz-token-form {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-top: 16px;
+  gap: 8px;
+  margin: 0 -20px -16px;
+  padding: 12px 20px;
+  border-radius: 0 0 12px 12px;
+  background: var(--color-sky-25);
   box-shadow: 0 -1px 0 var(--color-line);
+}
+
+.sz-token-form:first-child {
+  margin-top: -16px;
+  border-radius: 12px;
+  box-shadow: none;
 }
 
 .sz-token-form .sz-field {
   flex: 1;
   min-width: 0;
-  height: 42px;
-  border-radius: 999px;
-  padding: 0 18px;
 }
 
 .sz-token-form .sz-btn {
-  height: 42px;
-  padding: 0 18px 0 14px;
+  flex: none;
 }
 
-.sz-token-form + [role="alert"] {
-  margin-top: 8px;
+.sz-panel-body > p[role="alert"] {
+  margin-bottom: 12px;
   font-size: 13px;
 }
 
@@ -354,19 +500,19 @@
 }
 
 .sz-session p {
-  margin-top: 2px;
+  color: var(--color-text-secondary);
 }
 
-/* Fresh token: shown once, in a pool of clear blue */
+/* Fresh token: shown once, set apart by a flat pale field */
 .sz-fresh {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 16px;
-  padding: 16px 12px 16px 20px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #e8f2fe 0%, #d9e9fc 100%) #e1edfd;
-  box-shadow: inset 0 0 0 1px rgba(29, 99, 196, 0.14);
+  margin: 0 0 12px;
+  padding: 12px 8px 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--color-sky-50);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
 }
 
 .sz-fresh > div {
@@ -385,84 +531,112 @@
   margin-top: 4px;
   color: var(--color-sky-900);
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
   user-select: all;
 }
 
 .sz-copy-btn {
-  min-width: 92px;
+  min-width: 84px;
 }
 
 @media (max-width: 1023px) {
   .sz-batch {
     left: 0;
+    max-width: calc(100vw - 32px);
   }
 }
 
 @media (max-width: 767px) {
+  /* A thumb's reach of actions; how many and "all" live in the top bar */
   .sz-batch {
     right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
     left: 8px;
-    justify-content: space-between;
     width: auto;
-    height: 68px;
-    padding: 0 8px 0 10px;
-    border-radius: 24px;
+    max-width: none;
+    height: 64px;
+    padding: 0 4px;
+    gap: 0;
   }
 
-  .sz-batch > b {
-    margin: 0;
-    padding: 5px 10px 0;
+  .sz-batch-count,
+  .sz-batch-sep,
+  .sz-batch-select-all,
+  .sz-batch [data-testid="batch-clear-btn"] {
+    display: none;
   }
 
-  .sz-batch > .sz-btn {
+  .sz-batch .sz-btn {
+    flex: 1 1 0;
     flex-direction: column;
     gap: 0;
-    min-width: 46px;
+    min-width: 0;
     height: 56px;
     padding: 0;
-    border-radius: 16px;
     font-size: 11px;
     line-height: 14px;
   }
 
-  .sz-stack,
-  .sz-batch-select-all {
-    display: none;
+  .sz-batch .sz-btn > .inline-flex:first-child {
+    margin: 0;
+  }
+
+  .sz-dock-slot {
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 8px;
+    width: auto;
+  }
+
+  .sz-library:has(.sz-batch) .sz-dock-slot {
+    transform: translateY(-72px);
   }
 
   .sz-collection-head {
     flex-wrap: wrap;
-    padding: 12px 8px 16px;
+    gap: 12px;
+    padding: 8px 8px 16px;
   }
 
-  .sz-collection-head > div {
+  .sz-collection-head > div:first-child {
     flex: 1 0 100%;
-    margin-bottom: 12px;
   }
 
   .sz-collection-head h1 {
-    font-size: 32px;
-    line-height: 40px;
+    font-size: 24px;
+    line-height: 32px;
   }
 
   .sz-settings {
-    gap: 12px;
-    padding: 4px 8px;
+    gap: 24px;
+    padding: 8px 8px 24px;
   }
 
+  /* The top bar carries the title on a phone */
   .sz-settings > h1 {
-    font-size: 26px;
+    display: none;
   }
 
-  .sz-panel {
-    padding: 20px 16px;
-    border-radius: 20px;
+  .sz-panel-head {
+    align-items: center;
+  }
+
+  .sz-panel-head p {
+    display: none;
+  }
+
+  .sz-panel-body {
+    padding: 12px 16px;
+  }
+
+  .sz-token-list {
+    margin-top: -4px;
   }
 
   .sz-token-list li {
     grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 52px;
   }
 
   .sz-token-list li code,
@@ -471,16 +645,22 @@
   }
 
   .sz-token-list li .sz-btn {
-    opacity: 1;
+    height: 44px;
+    padding: 0 12px;
   }
 
   .sz-token-form {
     flex-wrap: wrap;
+    margin: 0 -16px -12px;
+    padding: 12px 16px;
+  }
+
+  .sz-token-form:first-child {
+    margin-top: -12px;
   }
 
   .sz-token-form .sz-field {
     flex: 1 0 100%;
-    font-size: 16px;
   }
 
   .sz-token-form .sz-btn {

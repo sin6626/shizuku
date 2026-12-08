@@ -3,7 +3,7 @@ import {
   type AdminMediaDTO,
   type PublicMediaDTO,
 } from '@shizuku/shared';
-import { Check, Link2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Ellipsis, Link2, Pencil, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -20,6 +20,7 @@ import { AddPicturesNotice } from '../components/LibraryNotice';
 import { LibraryToolbar } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
 import { NoMatchNotice } from '../components/Notice';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../components/ui/menu';
 import { Switch } from '../components/ui/switch';
 import { Tip } from '../components/ui/tooltip';
 import { computeShiftSelectionRange } from '../lib/admin-helpers';
@@ -525,51 +526,62 @@ export function LibraryCollectionPage() {
               {current.description && <span>{current.description}</span>}
             </p>
           </div>
-          <label className="sz-public-toggle" data-public={isPublic}>
-            <Drop size={10} />
-            <span>{isPublic ? '已公开' : '只有自己'}</span>
-            <Switch
-              checked={isPublic}
-              onCheckedChange={() => void handleToggleVisibility()}
-              disabled={visibilityBusy}
-              label="公开合集"
-              testId="collection-visibility-toggle"
-            />
-          </label>
-          {isPublic && (
-            <button
-              type="button"
-              onClick={() => void handleCopyPublicLink()}
-              data-testid="collection-copy-public-link"
-              className="sz-btn"
-            >
-              <Icon icon={copiedLink ? Check : Link2} />
-              {copiedLink ? '已复制' : '链接'}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setEditColOpen(true)}
-            data-testid="collection-edit-btn"
-            className="sz-btn"
-          >
-            <Icon icon={Pencil} />
-            编辑
-          </button>
-          <Tip label="删除合集">
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteConfirmOpen(true);
-              }}
-              data-testid="collection-delete-btn"
-              aria-label="删除合集"
-              className="sz-icon-btn sz-icon-danger"
-            >
-              <Icon icon={Trash2} />
-            </button>
-          </Tip>
+          <div className="sz-collection-actions">
+            <label className="sz-public-toggle" data-public={isPublic}>
+              <Drop size={10} />
+              <span>{isPublic ? '已公开' : '仅自己可见'}</span>
+              <Switch
+                checked={isPublic}
+                onCheckedChange={() => void handleToggleVisibility()}
+                disabled={visibilityBusy}
+                label="公开合集"
+                testId="collection-visibility-toggle"
+              />
+            </label>
+            {isPublic && (
+              <Tip label={copiedLink ? '已复制' : '复制公开链接'}>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPublicLink()}
+                  aria-label="复制公开链接"
+                  data-testid="collection-copy-public-link"
+                  data-copied={copiedLink || undefined}
+                  className="sz-icon-btn"
+                >
+                  <Icon icon={copiedLink ? Check : Link2} />
+                </button>
+              </Tip>
+            )}
+            <Menu>
+              <Tip label="更多操作">
+                <MenuTrigger
+                  aria-label="合集操作"
+                  data-testid="collection-more-btn"
+                  className="sz-icon-btn"
+                >
+                  <Icon icon={Ellipsis} />
+                </MenuTrigger>
+              </Tip>
+              <MenuContent aria-label="合集操作" align="end" className="w-[200px]">
+                <MenuItem onClick={() => setEditColOpen(true)} data-testid="collection-edit-btn">
+                  <Icon icon={Pencil} />
+                  <span className="sz-menu-label">编辑合集</span>
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteConfirmOpen(true);
+                  }}
+                  data-testid="collection-delete-btn"
+                  className="sz-menu-danger"
+                >
+                  <Icon icon={Trash2} />
+                  <span className="sz-menu-label">删除合集</span>
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </div>
         </div>
       )}
 
@@ -620,7 +632,7 @@ export function LibraryCollectionPage() {
           />
           <LoadMore pages={feed.more} />
         </>
-      ) : answeredCurrent && uploads.entries.length === 0 ? (
+      ) : answeredCurrent ? (
         snapshot.query || snapshot.filtered ? (
           <NoMatchNotice
             title={snapshot.query ? `没有找到「${snapshot.query}」` : '没有符合筛选的图'}

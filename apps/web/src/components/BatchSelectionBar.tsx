@@ -1,6 +1,5 @@
 import type { AdminCollectionDTO, AdminMediaDTO, MediaBatchRequest } from '@shizuku/shared';
 import {
-  CheckSquare,
   Eye,
   FolderMinus,
   FolderPlus,
@@ -14,6 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { apiClient, formatApiErrorMessage } from '../lib/api';
+import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -31,7 +31,7 @@ export interface BatchCompletedOptions {
 
 export interface BatchSelectionBarProps {
   readonly selectedIds: readonly string[];
-  /** Where the little stack of selected pictures comes from. */
+  /** Where the picture on the done toast comes from. */
   readonly previewItems: readonly AdminMediaDTO[];
   readonly collections: readonly AdminCollectionDTO[];
   readonly currentCollectionId?: string;
@@ -48,7 +48,7 @@ export interface BatchSelectionBarProps {
   readonly onError: (message: string) => void;
 }
 
-type ActivePopover = 'collection' | 'tag' | null;
+type ActivePopover = 'collection' | 'tag' | 'visibility' | null;
 
 type BatchActionInput =
   | { readonly action: 'add_collections'; readonly payload: { readonly collectionIds: string[] } }
@@ -74,6 +74,7 @@ export function BatchSelectionBar({
   onError,
 }: BatchSelectionBarProps) {
   const reducedMotion = useReducedMotionFlag();
+  const phone = useMedia(PHONE_QUERY);
 
   const [busy, setBusy] = useState(false);
   const [activePopover, setActivePopover] = useState<ActivePopover>(null);
@@ -87,9 +88,7 @@ export function BatchSelectionBar({
   const count = selectedIds.length;
   const visible = count > 0;
   const allSelected = totalCount !== undefined && totalCount > 0 && count >= totalCount;
-  const stack = selectedIds
-    .slice(-3)
-    .flatMap((id) => previewItems.find((item) => item.id === id) ?? []);
+  const lastPicked = previewItems.find((item) => item.id === selectedIds[selectedIds.length - 1]);
 
   useEffect(() => {
     if (!visible) {
@@ -115,7 +114,7 @@ export function BatchSelectionBar({
       return;
     }
     const ids = [...selectedIds];
-    const thumbUrl = stack[stack.length - 1]?.thumbUrl;
+    const thumbUrl = lastPicked?.thumbUrl;
 
     setActivePopover(null);
     const { restoreOptimistic } = onOptimisticTrash(ids);
@@ -225,7 +224,7 @@ export function BatchSelectionBar({
           request = { ids: [...selectedIds], action: 'purge' };
           break;
       }
-      const thumbUrl = stack[stack.length - 1]?.thumbUrl;
+      const thumbUrl = lastPicked?.thumbUrl;
       await apiClient.library.batchMedia(request);
       if (input.action === 'trash') {
         const ids = request.ids;
@@ -285,6 +284,118 @@ export function BatchSelectionBar({
   const toggle = (which: Exclude<ActivePopover, null>) => (open: boolean) =>
     setActivePopover(open ? which : null);
 
+  const collectionPicker = (
+    <Popover
+      open={activePopover === 'collection'}
+      onOpenChange={toggle('collection')}
+      label="选择目标合集"
+      testId="batch-collection-popover"
+      className="w-[260px]"
+      trigger={
+        <button
+          type="button"
+          disabled={busy}
+          data-testid="batch-add-collection-btn"
+          data-tone="quiet"
+          className="sz-btn"
+        >
+          <Icon icon={FolderPlus} />
+          <span>{phone ? '合集' : '加入合集'}</span>
+        </button>
+      }
+    >
+      <div className="sz-menu-heading">加入合集</div>
+      {collections.length > 0 ? (
+        collections.map((col) => (
+          <button
+            key={col.id}
+            type="button"
+            disabled={busy || col.id === currentCollectionId}
+            onClick={() =>
+              void executeBatch(
+                { action: 'add_collections', payload: { collectionIds: [col.id] } },
+                `${count} 张加入了「${col.name}」`,
+              )
+            }
+            data-testid={`batch-collection-option-${col.id}`}
+            className="sz-menu-item sz-menu-button"
+          >
+            {col.coverThumbUrl ? (
+              <img src={col.coverThumbUrl} alt="" className="sz-menu-thumb" />
+            ) : (
+              <span className="sz-menu-thumb" />
+            )}
+            <span className="sz-menu-label">{col.name}</span>
+            <span className="sz-menu-meta tabular-nums">{col.mediaCount}</span>
+          </button>
+        ))
+      ) : (
+        <div className="sz-menu-heading">还没有合集</div>
+      )}
+      {currentCollectionId && (
+        <>
+          <div className="sz-menu-separator" />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void executeBatch(
+                {
+                  action: 'remove_collections',
+                  payload: { collectionIds: [currentCollectionId] },
+                },
+                `${count} 张移出了这个合集`,
+              )
+            }
+            data-testid="batch-remove-collection-btn"
+            data-tone="danger"
+            className="sz-menu-item sz-menu-button"
+          >
+            <Icon icon={FolderMinus} />
+            <span className="sz-menu-label">移出这个合集</span>
+          </button>
+        </>
+      )}
+    </Popover>
+  );
+
+  const visibilityButtons = (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void executeBatch(
+            { action: 'set_visibility', payload: { visibility: 'public' } },
+            `${count} 张挂上了公开图墙`,
+          )
+        }
+        data-testid="batch-set-public-btn"
+        data-tone="quiet"
+        className={phone ? 'sz-menu-item sz-menu-button' : 'sz-btn'}
+      >
+        <Icon icon={Eye} />
+        <span className={phone ? 'sz-menu-label' : undefined}>公开</span>
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void executeBatch(
+            { action: 'set_visibility', payload: { visibility: 'private' } },
+            `${count} 张收回了私库`,
+          )
+        }
+        data-testid="batch-set-private-btn"
+        data-tone="quiet"
+        className={phone ? 'sz-menu-item sz-menu-button' : 'sz-btn'}
+      >
+        <Icon icon={Lock} />
+        <span className={phone ? 'sz-menu-label' : undefined}>私密</span>
+      </button>
+    </>
+  );
+
   return (
     <>
       <AnimatePresence>
@@ -293,38 +404,31 @@ export function BatchSelectionBar({
             role="toolbar"
             aria-label="批量图片操作"
             data-testid="batch-selection-bar"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 28, scale: 0.92 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={
               reducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, y: 20, scale: 0.96, transition: { duration: 0.16, ease: 'easeIn' } }
+                : { opacity: 0, y: 12, transition: { duration: 0.16, ease: 'easeIn' } }
             }
             transition={springOrFade(SPRINGS.dialog, reducedMotion)}
             data-batch-bar=""
             className="sz-batch"
           >
-            <span className="sz-stack" aria-hidden="true">
-              {stack.map((item, index) => (
-                <img
-                  key={item.id}
-                  src={item.thumbUrl}
-                  alt=""
-                  style={{ rotate: `${(index - (stack.length - 1) / 2) * 8}deg` }}
-                />
-              ))}
+            <span className="sz-batch-count">
+              已选
+              <b data-testid="batch-selected-count" className="tabular-nums">
+                <motion.span
+                  key={count}
+                  initial={reducedMotion ? false : { y: -6, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={springOrFade(SPRINGS.pop, reducedMotion)}
+                >
+                  {count}
+                </motion.span>{' '}
+                张
+              </b>
             </span>
-            <b data-testid="batch-selected-count" className="tabular-nums">
-              <motion.span
-                key={count}
-                initial={reducedMotion ? false : { y: -8, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={springOrFade(SPRINGS.pop, reducedMotion)}
-              >
-                {count}
-              </motion.span>{' '}
-              张
-            </b>
 
             {onToggleSelectAll && totalCount !== undefined && totalCount > 0 && (
               <button
@@ -335,10 +439,11 @@ export function BatchSelectionBar({
                 data-tone="quiet"
                 className="sz-btn sz-batch-select-all"
               >
-                <Icon icon={CheckSquare} />
-                <span>{allSelected ? '取消全选' : '全选'}</span>
+                {allSelected ? '取消全选' : '全选'}
               </button>
             )}
+
+            <span className="sz-batch-sep" aria-hidden="true" />
 
             {isTrashView ? (
               <>
@@ -351,7 +456,7 @@ export function BatchSelectionBar({
                   className="sz-btn"
                 >
                   <Icon icon={RotateCcw} />
-                  <span>放回</span>
+                  <span>放回图库</span>
                 </button>
                 <button
                   type="button"
@@ -370,75 +475,7 @@ export function BatchSelectionBar({
               </>
             ) : (
               <>
-                <Popover
-                  open={activePopover === 'collection'}
-                  onOpenChange={toggle('collection')}
-                  label="选择目标合集"
-                  testId="batch-collection-popover"
-                  className="w-[248px]"
-                  trigger={
-                    <button
-                      type="button"
-                      disabled={busy}
-                      data-testid="batch-add-collection-btn"
-                      data-tone="quiet"
-                      className="sz-btn"
-                    >
-                      <Icon icon={FolderPlus} />
-                      <span>加入合集</span>
-                    </button>
-                  }
-                >
-                  <div className="sz-menu-heading">加入合集</div>
-                  {collections.length > 0 ? (
-                    collections.map((col) => (
-                      <button
-                        key={col.id}
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void executeBatch(
-                            { action: 'add_collections', payload: { collectionIds: [col.id] } },
-                            `${count} 张加入了「${col.name}」`,
-                          )
-                        }
-                        data-testid={`batch-collection-option-${col.id}`}
-                        className="sz-menu-item sz-menu-button"
-                      >
-                        {col.coverThumbUrl ? (
-                          <img src={col.coverThumbUrl} alt="" className="sz-menu-thumb" />
-                        ) : (
-                          <span className="sz-menu-thumb" />
-                        )}
-                        <span className="sz-menu-label">{col.name}</span>
-                        <span className="sz-menu-meta tabular-nums">{col.mediaCount}</span>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="sz-menu-heading">还没有合集</div>
-                  )}
-                </Popover>
-                {currentCollectionId && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void executeBatch(
-                        {
-                          action: 'remove_collections',
-                          payload: { collectionIds: [currentCollectionId] },
-                        },
-                        `${count} 张移出了这个合集`,
-                      )
-                    }
-                    data-testid="batch-remove-collection-btn"
-                    data-tone="quiet"
-                    className="sz-btn"
-                  >
-                    <Icon icon={FolderMinus} />
-                    <span>移出合集</span>
-                  </button>
-                )}
+                {collectionPicker}
                 <Popover
                   open={activePopover === 'tag'}
                   onOpenChange={toggle('tag')}
@@ -483,38 +520,31 @@ export function BatchSelectionBar({
                     </button>
                   </form>
                 </Popover>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void executeBatch(
-                      { action: 'set_visibility', payload: { visibility: 'public' } },
-                      `${count} 张挂上了公开图墙`,
-                    )
-                  }
-                  data-testid="batch-set-public-btn"
-                  data-tone="quiet"
-                  className="sz-btn"
-                >
-                  <Icon icon={Eye} />
-                  <span>公开</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void executeBatch(
-                      { action: 'set_visibility', payload: { visibility: 'private' } },
-                      `${count} 张收回了私库`,
-                    )
-                  }
-                  data-testid="batch-set-private-btn"
-                  data-tone="quiet"
-                  className="sz-btn"
-                >
-                  <Icon icon={Lock} />
-                  <span>私密</span>
-                </button>
+                {phone ? (
+                  <Popover
+                    open={activePopover === 'visibility'}
+                    onOpenChange={toggle('visibility')}
+                    label="谁能看到"
+                    testId="batch-visibility-popover"
+                    className="w-[200px]"
+                    trigger={
+                      <button
+                        type="button"
+                        disabled={busy}
+                        data-testid="batch-visibility-btn"
+                        data-tone="quiet"
+                        className="sz-btn"
+                      >
+                        <Icon icon={Eye} />
+                        <span>可见</span>
+                      </button>
+                    }
+                  >
+                    {visibilityButtons}
+                  </Popover>
+                ) : (
+                  visibilityButtons
+                )}
                 <button
                   type="button"
                   disabled={busy}
@@ -529,6 +559,7 @@ export function BatchSelectionBar({
               </>
             )}
 
+            <span className="sz-batch-sep" aria-hidden="true" />
             <button
               type="button"
               disabled={busy}
