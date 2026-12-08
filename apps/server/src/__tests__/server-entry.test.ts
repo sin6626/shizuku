@@ -110,6 +110,37 @@ describe('Server configuration validation and graceful HTTP lifecycle', () => {
       PUBLIC_MEDIA_BASE_URL: 'https://cdn.example.com',
     });
     expect(validR2Cfg.storage.mode).toBe('r2');
+    expect(validR2Cfg.storageEncryptionKey).toBeUndefined();
+    expect(validR2Cfg.storageAllowPrivateEndpoints).toBe(false);
+
+    // STORAGE_ENCRYPTION_KEY validation & STORAGE_ALLOW_PRIVATE_ENDPOINTS default
+    expect(() =>
+      loadServerConfig({
+        ADMIN_PASSWORD_HASH: validHash,
+        SESSION_SECRET: VALID_SESSION_SECRET,
+        STORAGE_ENCRYPTION_KEY: 'too-short-key',
+      }),
+    ).toThrow(ConfigValidationError);
+
+    expect(() =>
+      loadServerConfig({
+        ADMIN_PASSWORD_HASH: validHash,
+        SESSION_SECRET: VALID_SESSION_SECRET,
+        STORAGE_ENCRYPTION_KEY: 'replace_with_64_char_storage_encryption_key_placeholder',
+      }),
+    ).toThrow(ConfigValidationError);
+
+    const customStorageCfg = loadServerConfig({
+      NODE_ENV: 'production',
+      ADMIN_PASSWORD_HASH: validHash,
+      SESSION_SECRET: VALID_SESSION_SECRET,
+      STORAGE_ENCRYPTION_KEY: 'dedicated-storage-encryption-key-0123456789abcdef',
+      STORAGE_ALLOW_PRIVATE_ENDPOINTS: 'true',
+    });
+    expect(customStorageCfg.storageEncryptionKey).toBe(
+      'dedicated-storage-encryption-key-0123456789abcdef',
+    );
+    expect(customStorageCfg.storageAllowPrivateEndpoints).toBe(true);
   });
 
   it('reads GitHub / Google sign-in settings and rejects half-configured or unsafe ones', async () => {

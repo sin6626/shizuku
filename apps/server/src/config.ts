@@ -68,6 +68,8 @@ export interface ServerConfig {
   readonly databasePath: string;
   readonly adminPasswordHash: string;
   readonly sessionSecret: string;
+  readonly storageEncryptionKey?: string;
+  readonly storageAllowPrivateEndpoints: boolean;
   readonly sessionTtlDays: number;
   readonly secureCookie: boolean;
   readonly trustProxy: boolean;
@@ -277,6 +279,22 @@ export function loadServerConfig(
     );
   }
 
+  const storageEncryptionKey = readTrimmedEnv(env, 'STORAGE_ENCRYPTION_KEY');
+  if (
+    storageEncryptionKey !== undefined &&
+    (isPlaceholderSecret(storageEncryptionKey) ||
+      storageEncryptionKey.length < MIN_SESSION_SECRET_LENGTH)
+  ) {
+    issues.push(
+      `STORAGE_ENCRYPTION_KEY must be at least ${MIN_SESSION_SECRET_LENGTH} characters and not a placeholder`,
+    );
+  }
+
+  const storageAllowPrivateEndpoints = parseBooleanEnv(
+    readTrimmedEnv(env, 'STORAGE_ALLOW_PRIVATE_ENDPOINTS'),
+    false,
+  );
+
   const sessionTtlDays = parseIntEnv(
     readTrimmedEnv(env, 'SESSION_TTL_DAYS'),
     DEFAULT_SESSION_TTL_DAYS,
@@ -378,6 +396,8 @@ export function loadServerConfig(
     databasePath,
     adminPasswordHash,
     sessionSecret,
+    ...(storageEncryptionKey !== undefined ? { storageEncryptionKey } : {}),
+    storageAllowPrivateEndpoints,
     sessionTtlDays,
     secureCookie,
     trustProxy,
