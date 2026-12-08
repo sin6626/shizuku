@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createApiToken, type AuthEnv } from '../../auth/index.js';
 import { collections, createDatabase, media, searchAdminMedia } from '../../db/index.js';
-import { LocalS3MockAdapter } from '../../storage/index.js';
+import { LocalS3MockAdapter, singleStorageRouter } from '../../storage/index.js';
 import { UploadService, createUploadRoutes } from '../index.js';
 
 const tempDirs: string[] = [];
@@ -112,9 +112,10 @@ function createTestHarness(options: { readonly limitInputPixels?: number } = {})
     currentMs,
   );
 
+  const storageRouter = singleStorageRouter(storage);
   const uploadService = new UploadService({
     sqlite: dbHandle.sqlite,
-    storage,
+    storage: storageRouter,
     limitInputPixels: options.limitInputPixels,
     now,
   });
@@ -125,7 +126,7 @@ function createTestHarness(options: { readonly limitInputPixels?: number } = {})
     '/',
     createUploadRoutes({
       sqlite: dbHandle.sqlite,
-      storage,
+      storage: storageRouter,
       uploadService,
       auth: { sqlite: dbHandle.sqlite, sessionSecret, now },
       now,

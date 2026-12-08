@@ -13,6 +13,12 @@ import { createMediaRoutes } from './media/routes.js';
 import type { SerialTaskQueue } from './media/serial-queue.js';
 import { createPublicRoutes } from './public/routes.js';
 import { LocalS3MockAdapter } from './storage/local-mock.js';
+import {
+  StorageProfileUnavailableError,
+  StorageRegistry,
+  createGuardedProfileAdapter,
+} from './storage/registry.js';
+import { buildStorageSecretKeys } from './storage/secret-box.js';
 import type { StorageAdapter } from './storage/types.js';
 import { createUploadRoutes } from './uploads/routes.js';
 import { createWebRoutes } from './web/routes.js';
@@ -24,6 +30,11 @@ export type ErrorLogger = Pick<Console, 'error'>;
 export interface CreateAppConfig {
   readonly sqlite: SqliteClient;
   readonly storage: StorageAdapter;
+  readonly storageRegistry?: StorageRegistry;
+  readonly storageProfiles?: {
+    readonly allowPrivateEndpoints?: boolean;
+    readonly encryptionKey?: string;
+  };
   readonly adminPasswordHash: string;
   readonly sessionSecret: string;
   readonly sessionTtlDays?: number;
@@ -83,6 +94,21 @@ export function createApp(config: CreateAppConfig): Hono {
     now,
   };
 
+  const allowPrivateEndpoints = config.storageProfiles?.allowPrivateEndpoints ?? false;
+  const secretKeys = buildStorageSecretKeys({
+    sessionSecret: config.sessionSecret,
+    storageEncryptionKey: config.storageProfiles?.encryptionKey,
+  });
+  const storageRegistry =
+    config.storageRegistry ??
+    new StorageRegistry({
+      sqlite: config.sqlite,
+      envAdapter: config.storage,
+      secretKeys,
+      createAdapter: (profile) =>
+        createGuardedProfileAdapter(profile, { allowPrivate: allowPrivateEndpoints }),
+    });
+
   app.onError((err, c) => {
     const reqPath = c.req.path;
     const errorName = err instanceof Error ? err.name : 'UnknownError';
@@ -93,6 +119,18 @@ export function createApp(config: CreateAppConfig): Hono {
       `[shizuku] Unhandled error on ${c.req.method} ${reqPath}: ${errorName}: ${safeMessage}`,
     );
 
+    if (err instanceof StorageProfileUnavailableError) {
+      if (reqPath.startsWith('/api/') || reqPath === '/api' || reqPath.startsWith('/_mock-s3/')) {
+        return c.json(
+          createApiErrorResponse('STORAGE_UNAVAILABLE', 'Storage profile is currently unavailable'),
+          503,
+        );
+      }
+      c.header('Content-Type', 'text/plain; charset=utf-8');
+      c.header('Cache-Control', 'no-store');
+      return c.body('Service Unavailable', 503);
+    }
+
     if (reqPath.startsWith('/api/') || reqPath === '/api' || reqPath.startsWith('/_mock-s3/')) {
       return c.json(createApiErrorResponse('INTERNAL_ERROR', 'Internal server error'), 500);
     }
@@ -102,9 +140,10 @@ export function createApp(config: CreateAppConfig): Hono {
   });
 
   // 1. Local Mock S3 routes (mounted when LocalS3MockAdapter is active; keeps its own 25MB limit)
-  const shouldMountMockS3 = config.mountMockS3 ?? config.storage instanceof LocalS3MockAdapter;
-  if (shouldMountMockS3 && config.storage instanceof LocalS3MockAdapter) {
-    app.route('/', config.storage.createRoutes());
+  const envStorageAdapter = storageRegistry.forProfile(null);
+  const shouldMountMockS3 = config.mountMockS3 ?? envStorageAdapter instanceof LocalS3MockAdapter;
+  if (shouldMountMockS3 && envStorageAdapter instanceof LocalS3MockAdapter) {
+    app.route('/', envStorageAdapter.createRoutes());
   }
 
   // Enforce 1MB request body limit across all /api/* endpoints without affecting /_mock-s3 uploads.
@@ -128,7 +167,7 @@ export function createApp(config: CreateAppConfig): Hono {
     '/',
     createPublicRoutes({
       sqlite: config.sqlite,
-      storage: config.storage,
+      storage: storageRegistry,
       version: config.version,
       checkStorage: config.checkStorage,
     }),
@@ -178,7 +217,7 @@ export function createApp(config: CreateAppConfig): Hono {
     '/',
     createUploadRoutes({
       sqlite: config.sqlite,
-      storage: config.storage,
+      storage: storageRegistry,
       auth: authDeps,
       serialQueue: config.uploadQueue,
       now,
@@ -190,7 +229,7 @@ export function createApp(config: CreateAppConfig): Hono {
     '/',
     createMediaRoutes({
       sqlite: config.sqlite,
-      storage: config.storage,
+      storage: storageRegistry,
       auth: authDeps,
       now,
     }),
@@ -199,7 +238,7 @@ export function createApp(config: CreateAppConfig): Hono {
     '/',
     createCollectionRoutes({
       sqlite: config.sqlite,
-      storage: config.storage,
+      storage: storageRegistry,
       auth: authDeps,
       now,
     }),
@@ -213,7 +252,7 @@ export function createApp(config: CreateAppConfig): Hono {
   // 7. Static web assets, dynamic OG HTML (/, /c/:slug, /m/:id), and 4 private SPA shells
   const web = createWebRoutes({
     sqlite: config.sqlite,
-    storage: config.storage,
+    storage: storageRegistry,
     sessionSecret: config.sessionSecret,
     siteTitle,
     siteDescription,

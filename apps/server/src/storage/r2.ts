@@ -7,6 +7,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
+  type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { MAX_UPLOAD_BYTES, PRIVATE_CACHE_CONTROL } from '@shizuku/shared';
@@ -41,6 +42,9 @@ export interface R2StorageConfig {
   readonly privateBucket: string;
   readonly publicBucket: string;
   readonly publicBaseUrl: string;
+  readonly forcePathStyle?: boolean;
+  readonly maxAttempts?: S3ClientConfig['maxAttempts'];
+  readonly requestHandler?: S3ClientConfig['requestHandler'];
   readonly client?: S3Client;
 }
 
@@ -99,9 +103,11 @@ export class R2StorageAdapter implements StorageAdapter {
       new S3Client({
         region: config.region,
         endpoint: config.endpoint,
-        forcePathStyle: true,
+        forcePathStyle: config.forcePathStyle ?? true,
         requestChecksumCalculation: 'WHEN_REQUIRED',
         responseChecksumValidation: 'WHEN_REQUIRED',
+        ...(config.maxAttempts !== undefined ? { maxAttempts: config.maxAttempts } : {}),
+        ...(config.requestHandler !== undefined ? { requestHandler: config.requestHandler } : {}),
         credentials: {
           accessKeyId: config.accessKeyId,
           secretAccessKey: config.secretAccessKey,

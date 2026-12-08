@@ -16,7 +16,7 @@ import {
 import type { SqliteClient } from '../db/connection.js';
 import { searchPublicMedia, type PublicMediaRecordRow } from '../db/search.js';
 import { getMediaTags } from '../media/dto.js';
-import type { StorageAdapter } from '../storage/types.js';
+import type { StorageRouter } from '../storage/registry.js';
 
 interface PublicCollectionRow {
   readonly id: string;
@@ -25,6 +25,7 @@ interface PublicCollectionRow {
   readonly description: string;
   readonly cover_thumb_key: string | null;
   readonly cover_display_key: string | null;
+  readonly cover_storage_profile_id: string | null;
   readonly public_media_count: number;
   readonly sort_order: number;
 }
@@ -48,38 +49,9 @@ const PUBLIC_COLLECTION_SELECT = `
     c.slug,
     c.name,
     c.description,
-    COALESCE(
-      (
-        SELECT m_check.thumb_key
-        FROM media m_check
-        WHERE m_check.id = c.cover_media_id
-          AND ${EFFECTIVE_PUBLIC_MEDIA_PREDICATE}
-      ),
-      (
-        SELECT m_latest.thumb_key
-        FROM collection_media cm_latest
-        JOIN media m_latest ON m_latest.id = cm_latest.media_id
-        WHERE cm_latest.collection_id = c.id AND m_latest.deleted_at IS NULL
-        ORDER BY cm_latest.added_at DESC, m_latest.created_at DESC, m_latest.id DESC
-        LIMIT 1
-      )
-    ) AS cover_thumb_key,
-    COALESCE(
-      (
-        SELECT m_check.display_key
-        FROM media m_check
-        WHERE m_check.id = c.cover_media_id
-          AND ${EFFECTIVE_PUBLIC_MEDIA_PREDICATE}
-      ),
-      (
-        SELECT m_latest.display_key
-        FROM collection_media cm_latest
-        JOIN media m_latest ON m_latest.id = cm_latest.media_id
-        WHERE cm_latest.collection_id = c.id AND m_latest.deleted_at IS NULL
-        ORDER BY cm_latest.added_at DESC, m_latest.created_at DESC, m_latest.id DESC
-        LIMIT 1
-      )
-    ) AS cover_display_key,
+    m_cover.thumb_key AS cover_thumb_key,
+    m_cover.display_key AS cover_display_key,
+    m_cover.storage_profile_id AS cover_storage_profile_id,
     (
       SELECT COUNT(*)
       FROM collection_media cm_cnt
@@ -88,18 +60,36 @@ const PUBLIC_COLLECTION_SELECT = `
     ) AS public_media_count,
     c.sort_order
   FROM collections c
+  LEFT JOIN media m_cover ON m_cover.id = COALESCE(
+    (
+      SELECT m_check.id
+      FROM media m_check
+      WHERE m_check.id = c.cover_media_id
+        AND ${EFFECTIVE_PUBLIC_MEDIA_PREDICATE}
+    ),
+    (
+      SELECT m_latest.id
+      FROM collection_media cm_latest
+      JOIN media m_latest ON m_latest.id = cm_latest.media_id
+      WHERE cm_latest.collection_id = c.id AND m_latest.deleted_at IS NULL
+      ORDER BY cm_latest.added_at DESC, m_latest.created_at DESC, m_latest.id DESC
+      LIMIT 1
+    )
+  )
 `;
 
 function toPublicCollectionDTO(
   row: PublicCollectionRow,
-  storage: StorageAdapter,
+  storage: StorageRouter,
 ): PublicCollectionDTO {
   return PublicCollectionDTOSchema.parse({
     id: row.id,
     slug: row.slug,
     name: row.name,
     description: row.description,
-    coverThumbUrl: row.cover_thumb_key ? storage.getPublicUrl(row.cover_thumb_key) : null,
+    coverThumbUrl: row.cover_thumb_key
+      ? storage.forProfile(row.cover_storage_profile_id).getPublicUrl(row.cover_thumb_key)
+      : null,
     publicMediaCount: row.public_media_count,
     sortOrder: row.sort_order,
   });
@@ -107,10 +97,11 @@ function toPublicCollectionDTO(
 
 function projectPublicMediaRow(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   row: PublicMediaRecordRow,
 ): PublicMediaDTO {
   const tags = getMediaTags(sqlite, row.id);
+  const adapter = storage.forProfile(row.storage_profile_id);
   return toPublicMediaDTO({
     id: row.id,
     mediaType: row.media_type,
@@ -119,8 +110,8 @@ function projectPublicMediaRow(
     width: row.width,
     height: row.height,
     durationMs: row.duration_ms,
-    thumbUrl: storage.getPublicUrl(row.thumb_key),
-    displayUrl: storage.getPublicUrl(row.display_key),
+    thumbUrl: adapter.getPublicUrl(row.thumb_key),
+    displayUrl: adapter.getPublicUrl(row.display_key),
     thumbhash: row.thumbhash,
     dominantColor: row.dominant_color,
     title: row.title,
@@ -132,7 +123,7 @@ function projectPublicMediaRow(
 
 export function listPublicCollections(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
 ): PublicCollectionDTO[] {
   const rows = sqlite
     .prepare<[], PublicCollectionRow>(
@@ -147,7 +138,7 @@ export function listPublicCollections(
 
 export function listPublicWall(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   query: PublicWallQuery,
 ): PublicWallResponse {
   const page = searchPublicMedia(sqlite, {
@@ -171,7 +162,7 @@ export interface PublicCollectionWithOg {
 
 export function getPublicCollectionForOg(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   slug: string,
 ): PublicCollectionWithOg | null {
   const row = sqlite
@@ -188,13 +179,15 @@ export function getPublicCollectionForOg(
 
   return {
     collection: toPublicCollectionDTO(row, storage),
-    ogImageUrl: row.cover_display_key ? storage.getPublicUrl(row.cover_display_key) : null,
+    ogImageUrl: row.cover_display_key
+      ? storage.forProfile(row.cover_storage_profile_id).getPublicUrl(row.cover_display_key)
+      : null,
   };
 }
 
 export function getPublicCollectionDetail(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   slug: string,
   query: PublicCollectionDetailQuery,
 ): PublicCollectionDetailResponse | null {
@@ -220,7 +213,7 @@ export function getPublicCollectionDetail(
 
 export function getPublicMediaDetail(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
 ): PublicMediaDetailResponse | null {
   // Select strictly public columns and enforce effectivePublic predicate in SQL.
@@ -240,6 +233,7 @@ export function getPublicMediaDetail(
         m.dominant_color,
         m.title,
         m.source_url,
+        m.storage_profile_id,
         m.created_at
       FROM media m
       WHERE m.id = ?
@@ -284,11 +278,11 @@ export function getPublicMediaDetail(
 
 export function getLatestPublicWallOgImage(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
 ): string | null {
   const row = sqlite
-    .prepare<[], { readonly display_key: string }>(
-      `SELECT display_key
+    .prepare<[], { readonly display_key: string; readonly storage_profile_id: string | null }>(
+      `SELECT display_key, storage_profile_id
        FROM media
        WHERE deleted_at IS NULL AND visibility = 'public'
        ORDER BY created_at DESC, id DESC
@@ -296,7 +290,7 @@ export function getLatestPublicWallOgImage(
     )
     .get();
 
-  return row ? storage.getPublicUrl(row.display_key) : null;
+  return row ? storage.forProfile(row.storage_profile_id).getPublicUrl(row.display_key) : null;
 }
 
 export function hasActiveMediaRecord(sqlite: SqliteClient, mediaId: string): boolean {

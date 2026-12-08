@@ -15,6 +15,8 @@ import {
 } from './maintenance/daily.js';
 import { LocalS3MockAdapter } from './storage/local-mock.js';
 import { R2StorageAdapter } from './storage/r2.js';
+import { StorageRegistry, createGuardedProfileAdapter } from './storage/registry.js';
+import { buildStorageSecretKeys } from './storage/secret-box.js';
 import type { StorageAdapter } from './storage/types.js';
 
 export interface StartedServer {
@@ -24,6 +26,7 @@ export interface StartedServer {
   readonly baseUrl: string;
   readonly db: DatabaseHandle;
   readonly storage: StorageAdapter;
+  readonly storageRegistry: StorageRegistry;
   readonly maintenance: MaintenanceSchedulerHandle | null;
   readonly httpServer: ServerType;
   close(): Promise<void>;
@@ -105,10 +108,27 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   const config = options.config ?? loadServerConfig(options.env ?? process.env, { cwd: options.cwd });
   const db = createDatabase(config.databasePath);
   const storage = createStorageFromConfig(config);
+  const secretKeys = buildStorageSecretKeys({
+    sessionSecret: config.sessionSecret,
+    storageEncryptionKey: config.storageEncryptionKey,
+  });
+  const storageRegistry = new StorageRegistry({
+    sqlite: db.sqlite,
+    envAdapter: storage,
+    secretKeys,
+    createAdapter: (profile) =>
+      createGuardedProfileAdapter(profile, { allowPrivate: config.storageAllowPrivateEndpoints }),
+  });
+  storageRegistry.reload();
 
   const app = createApp({
     sqlite: db.sqlite,
     storage,
+    storageRegistry,
+    storageProfiles: {
+      allowPrivateEndpoints: config.storageAllowPrivateEndpoints,
+      encryptionKey: config.storageEncryptionKey,
+    },
     adminPasswordHash: config.adminPasswordHash,
     sessionSecret: config.sessionSecret,
     sessionTtlDays: config.sessionTtlDays,
@@ -128,7 +148,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     const logger = options.logger ?? console;
     maintenance = startDailyMaintenanceScheduler({
       sqlite: db.sqlite,
-      storage,
+      storage: storageRegistry,
       initialDelayMs: options.maintenanceInitialDelayMs,
       intervalMs: options.maintenanceIntervalMs,
       logger,
@@ -199,6 +219,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     baseUrl: `http://${config.host}:${actualPort}`,
     db,
     storage,
+    storageRegistry,
     maintenance,
     httpServer,
     close,

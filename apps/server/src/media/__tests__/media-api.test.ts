@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApiToken, type AuthEnv } from '../../auth/index.js';
 import { createCollectionRoutes } from '../../collections/index.js';
 import { collections, createDatabase, media, rebuildMediaFts } from '../../db/index.js';
-import { LocalS3MockAdapter } from '../../storage/index.js';
+import { LocalS3MockAdapter, singleStorageRouter } from '../../storage/index.js';
 import { createMediaRoutes } from '../index.js';
 
 const tempDirs: string[] = [];
@@ -61,10 +61,14 @@ async function setupMediaApiHarness() {
   );
 
   const auth = { sqlite: dbHandle.sqlite, sessionSecret, now };
+  const storageRouter = singleStorageRouter(storage);
   const app = new Hono<AuthEnv>();
   app.route('/', storage.createRoutes());
-  app.route('/', createMediaRoutes({ sqlite: dbHandle.sqlite, storage, auth, now }));
-  app.route('/', createCollectionRoutes({ sqlite: dbHandle.sqlite, storage, auth, now }));
+  app.route('/', createMediaRoutes({ sqlite: dbHandle.sqlite, storage: storageRouter, auth, now }));
+  app.route(
+    '/',
+    createCollectionRoutes({ sqlite: dbHandle.sqlite, storage: storageRouter, auth, now }),
+  );
 
   dbHandle.db
     .insert(collections)

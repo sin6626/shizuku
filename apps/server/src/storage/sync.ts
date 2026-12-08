@@ -1,7 +1,8 @@
 import { PUBLIC_CACHE_CONTROL, type MediaType, type Visibility } from '@shizuku/shared';
 
 import type { SqliteClient } from '../db/connection.js';
-import { inferContentTypeFromKey, type StorageAdapter } from './types.js';
+import type { StorageRouter } from './registry.js';
+import { inferContentTypeFromKey } from './types.js';
 
 interface MediaSyncRow {
   readonly id: string;
@@ -11,6 +12,7 @@ interface MediaSyncRow {
   readonly display_key: string;
   readonly public_synced: number;
   readonly visibility: Visibility;
+  readonly storage_profile_id: string | null;
   readonly deleted_at: number | null;
 }
 
@@ -68,12 +70,13 @@ function resolveDisplayContentType(row: MediaSyncRow): string {
  */
 export async function syncPublicObjects(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  router: StorageRouter,
   mediaId: string,
 ): Promise<SyncPublicObjectsResult> {
   const row = sqlite
     .prepare<[string], MediaSyncRow>(
-      `SELECT id, media_type, mime_type, thumb_key, display_key, public_synced, visibility, deleted_at
+      `SELECT id, media_type, mime_type, thumb_key, display_key, public_synced, visibility,
+              storage_profile_id, deleted_at
        FROM media
        WHERE id = ?`,
     )
@@ -88,6 +91,7 @@ export async function syncPublicObjects(
     };
   }
 
+  const storage = router.forProfile(row.storage_profile_id);
   const effectivePublic =
     row.deleted_at === null &&
     (row.visibility === 'public' || hasPublicCollectionMembership(sqlite, row.id));
@@ -133,7 +137,7 @@ export async function syncPublicObjects(
  */
 export async function reconcileStalePublicObjects(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  router: StorageRouter,
 ): Promise<ReconcileStalePublicResult> {
   const dirtyRows = sqlite
     .prepare<[], { readonly id: string }>(
@@ -160,7 +164,7 @@ export async function reconcileStalePublicObjects(
 
   for (const row of dirtyRows) {
     try {
-      await syncPublicObjects(sqlite, storage, row.id);
+      await syncPublicObjects(sqlite, router, row.id);
       reconciled += 1;
     } catch {
       failedIds.push(row.id);

@@ -6,8 +6,8 @@ import {
   permanentlyDeleteMediaRecord,
   type MediaStorageKeysRow,
 } from '../media/service.js';
+import type { StorageRouter } from '../storage/registry.js';
 import { reconcileStalePublicObjects } from '../storage/sync.js';
-import type { StorageAdapter } from '../storage/types.js';
 
 const MS_PER_DAY = 86_400_000;
 const PURGE_BATCH_SIZE = 100;
@@ -16,7 +16,7 @@ const DEFAULT_INTERVAL_MS = MS_PER_DAY;
 
 export interface DailyMaintenanceDeps {
   readonly sqlite: SqliteClient;
-  readonly storage: StorageAdapter;
+  readonly storage: StorageRouter;
   readonly now?: () => number;
   readonly trashRetentionDays?: number;
 }
@@ -57,7 +57,7 @@ export async function runDailyMaintenance(
   while (true) {
     const expiredTrash = deps.sqlite
       .prepare<[number, number, number, string, number], MediaStorageKeysRow & { readonly deleted_at: number }>(
-        `SELECT id, original_key, display_key, thumb_key, poster_key, deleted_at
+        `SELECT id, original_key, display_key, thumb_key, poster_key, storage_profile_id, deleted_at
          FROM media
          WHERE deleted_at IS NOT NULL
            AND deleted_at <= ?
@@ -86,14 +86,16 @@ export async function runDailyMaintenance(
   let purgedUploadsCount = 0;
   const failedUploadIds: string[] = [];
   const expiredUploads = deps.sqlite
-    .prepare<[number], { readonly id: string }>(
-      'SELECT id FROM uploads WHERE expires_at <= ? ORDER BY expires_at ASC, id ASC',
+    .prepare<[number], { readonly id: string; readonly storage_profile_id: string | null }>(
+      'SELECT id, storage_profile_id FROM uploads WHERE expires_at <= ? ORDER BY expires_at ASC, id ASC',
     )
     .all(nowMs);
 
   for (const upload of expiredUploads) {
     try {
-      await deps.storage.deleteObject('private', `staging/${upload.id}`);
+      await deps.storage
+        .forProfile(upload.storage_profile_id)
+        .deleteObject('private', `staging/${upload.id}`);
       deps.sqlite.prepare('DELETE FROM uploads WHERE id = ?').run(upload.id);
       purgedUploadsCount += 1;
     } catch {

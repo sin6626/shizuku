@@ -11,6 +11,7 @@ import {
   LocalS3MockAdapter,
   isMediaEffectivelyPublic,
   reconcileStalePublicObjects,
+  singleStorageRouter,
   syncPublicObjects,
   type StorageAdapter,
 } from '../index.js';
@@ -111,8 +112,9 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
   it('syncs and revokes derivatives across single toggle, overlapping public collections, and soft delete while keeping originals private', async () => {
     const { dbHandle, storage, originalKey, thumbKey, displayKey, now } = await setupFixture();
     try {
+      const router = singleStorageRouter(storage);
       // Initially private: nothing in public bucket
-      const initRes = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const initRes = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(initRes.effectivePublic).toBe(false);
       expect(initRes.publicSynced).toBe(false);
       expect((await storage.headObject('public', thumbKey)).exists).toBe(false);
@@ -128,7 +130,7 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
         ])
         .run();
 
-      const synced = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const synced = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(synced.effectivePublic).toBe(true);
       expect(synced.publicSynced).toBe(true);
 
@@ -142,14 +144,14 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
       expect((await storage.headObject('public', originalKey)).exists).toBe(false);
 
       // Re-running syncPublicObjects repeatedly is idempotent
-      const syncedAgain = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const syncedAgain = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(syncedAgain.publicSynced).toBe(true);
 
       // Removing from col_a while still in col_b must keep public copies intact
       dbHandle.sqlite
         .prepare('DELETE FROM collection_media WHERE collection_id = ? AND media_id = ?')
         .run('col_a', 'm1');
-      const stillPublic = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const stillPublic = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(stillPublic.effectivePublic).toBe(true);
       expect((await storage.headObject('public', thumbKey)).exists).toBe(true);
 
@@ -159,7 +161,7 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
         .set({ visibility: 'private' })
         .where(eq(collections.id, 'col_b'))
         .run();
-      const revoked = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const revoked = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(revoked.effectivePublic).toBe(false);
       expect(revoked.publicSynced).toBe(false);
       expect((await storage.headObject('public', thumbKey)).exists).toBe(false);
@@ -170,12 +172,12 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
 
       // Toggle media directly to public, then soft delete -> must immediately revoke public copies
       dbHandle.db.update(media).set({ visibility: 'public' }).where(eq(media.id, 'm1')).run();
-      await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(isMediaEffectivelyPublic(dbHandle.sqlite, 'm1')).toBe(true);
       expect((await storage.headObject('public', displayKey)).exists).toBe(true);
 
       dbHandle.db.update(media).set({ deletedAt: now + 1000 }).where(eq(media.id, 'm1')).run();
-      const afterTrash = await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      const afterTrash = await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect(afterTrash.effectivePublic).toBe(false);
       expect(afterTrash.publicSynced).toBe(false);
       expect((await storage.headObject('public', thumbKey)).exists).toBe(false);
@@ -189,9 +191,10 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
   it('keeps public_synced = 1 when public deletion fails and recovers via reconcileStalePublicObjects', async () => {
     const { dbHandle, storage, thumbKey, displayKey } = await setupFixture();
     try {
+      const router = singleStorageRouter(storage);
       // Make public and sync
       dbHandle.db.update(media).set({ visibility: 'public' }).where(eq(media.id, 'm1')).run();
-      await syncPublicObjects(dbHandle.sqlite, storage, 'm1');
+      await syncPublicObjects(dbHandle.sqlite, router, 'm1');
       expect((await storage.headObject('public', thumbKey)).exists).toBe(true);
 
       // Switch back to private, then simulate R2 public deletion failure
@@ -214,7 +217,9 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
         getPublicUrl: (k) => storage.getPublicUrl(k),
       };
 
-      await expect(syncPublicObjects(dbHandle.sqlite, failingStorage, 'm1')).rejects.toThrow(
+      await expect(
+        syncPublicObjects(dbHandle.sqlite, singleStorageRouter(failingStorage), 'm1'),
+      ).rejects.toThrow(
         'Simulated R2 delete timeout',
       );
 
@@ -224,7 +229,7 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
       expect((await storage.headObject('public', thumbKey)).exists).toBe(true);
 
       // Daily reconciliation sweep detects dirty public_synced = 1 and cleans up once storage recovers
-      const reconcileResult = await reconcileStalePublicObjects(dbHandle.sqlite, storage);
+      const reconcileResult = await reconcileStalePublicObjects(dbHandle.sqlite, router);
       expect(reconcileResult).toEqual({
         scanned: 1,
         reconciled: 1,
@@ -272,7 +277,7 @@ describe('syncPublicObjects idempotency, multi-collection overlap, and failure s
         })
         .run();
 
-      const synced = await syncPublicObjects(dbHandle.sqlite, storage, 'gif1');
+      const synced = await syncPublicObjects(dbHandle.sqlite, singleStorageRouter(storage), 'gif1');
       expect(synced.effectivePublic).toBe(true);
       expect(synced.publicSynced).toBe(true);
 

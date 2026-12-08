@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createApiToken, type AuthEnv } from '../../auth/index.js';
 import { collectionMedia, createDatabase, media, mediaTags, tags } from '../../db/index.js';
-import { LocalS3MockAdapter } from '../../storage/index.js';
+import { LocalS3MockAdapter, singleStorageRouter } from '../../storage/index.js';
 import { createCollectionRoutes } from '../index.js';
 
 const tempDirs: string[] = [];
@@ -66,7 +66,7 @@ describe('Collections & Tags Admin API with public R2 sync revocation', () => {
       '/',
       createCollectionRoutes({
         sqlite: dbHandle.sqlite,
-        storage,
+        storage: singleStorageRouter(storage),
         auth: { sqlite: dbHandle.sqlite, sessionSecret: 'col-secret-1234567890', now },
         now,
       }),

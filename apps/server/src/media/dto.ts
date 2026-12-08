@@ -6,7 +6,7 @@ import {
 
 import type { SqliteClient } from '../db/connection.js';
 import type { MediaRecordRow } from '../db/search.js';
-import type { StorageAdapter } from '../storage/types.js';
+import type { StorageRouter } from '../storage/registry.js';
 
 function parseExtMetadata(raw: string): Record<string, unknown> {
   try {
@@ -52,7 +52,8 @@ export function getMediaRowById(sqlite: SqliteClient, mediaId: string): MediaRec
         id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
         original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
         dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
-        ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+        ocr_status, agent_summary, ext_metadata, visibility, storage_profile_id,
+        created_at, updated_at, deleted_at
        FROM media
        WHERE id = ?`,
     )
@@ -67,7 +68,8 @@ export function getMediaRowBySha256(sqlite: SqliteClient, sha256: string): Media
         id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
         original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
         dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
-        ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+        ocr_status, agent_summary, ext_metadata, visibility, storage_profile_id,
+        created_at, updated_at, deleted_at
        FROM media
        WHERE sha256 = ?`,
     )
@@ -77,10 +79,11 @@ export function getMediaRowBySha256(sqlite: SqliteClient, sha256: string): Media
 
 export async function buildAdminMediaDTO(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  router: StorageRouter,
   row: MediaRecordRow,
   options: { readonly includeOriginalUrl?: boolean; readonly urlTtlSeconds?: number } = {},
 ): Promise<AdminMediaDTO> {
+  const storage = router.forProfile(row.storage_profile_id);
   const expiresInSeconds = options.urlTtlSeconds ?? PRESIGNED_URL_TTL_SECONDS;
   const tags = getMediaTags(sqlite, row.id);
   const collectionIds = getMediaCollectionIds(sqlite, row.id);

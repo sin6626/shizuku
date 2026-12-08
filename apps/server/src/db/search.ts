@@ -36,6 +36,7 @@ export interface MediaRecordRow {
   readonly agent_summary: string;
   readonly ext_metadata: string;
   readonly visibility: Visibility;
+  readonly storage_profile_id: string | null;
   readonly created_at: number;
   readonly updated_at: number;
   readonly deleted_at: number | null;
@@ -55,6 +56,7 @@ export interface PublicMediaRecordRow {
   readonly dominant_color: string | null;
   readonly title: string | null;
   readonly source_url: string | null;
+  readonly storage_profile_id: string | null;
   readonly created_at: number;
 }
 
@@ -128,6 +130,7 @@ const MEDIA_SELECT_COLUMNS = `
   m.agent_summary,
   m.ext_metadata,
   m.visibility,
+  m.storage_profile_id,
   m.created_at,
   m.updated_at,
   m.deleted_at
@@ -147,6 +150,7 @@ const PUBLIC_MEDIA_SELECT_COLUMNS = `
   m.dominant_color,
   m.title,
   m.source_url,
+  m.storage_profile_id,
   m.created_at
 `;
 

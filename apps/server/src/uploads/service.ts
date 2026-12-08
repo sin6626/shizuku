@@ -31,12 +31,12 @@ import {
   mergeUploadMetadataInTx,
   processImageBuffer,
 } from '../media/index.js';
+import type { StorageRouter } from '../storage/registry.js';
 import { syncPublicObjects } from '../storage/sync.js';
 import {
   destroyReadableSafely,
   StorageNotFoundError,
   StoragePayloadTooLargeError,
-  type StorageAdapter,
 } from '../storage/types.js';
 
 export class UploadHttpError extends Error {
@@ -60,7 +60,7 @@ export class UploadHttpError extends Error {
 
 export interface UploadServiceDeps {
   readonly sqlite: SqliteClient;
-  readonly storage: StorageAdapter;
+  readonly storage: StorageRouter;
   readonly serialQueue?: SerialTaskQueue;
   readonly limitInputPixels?: number;
   readonly uploadTtlSeconds?: number;
@@ -73,6 +73,7 @@ interface UploadSessionRow {
   readonly size_bytes: number;
   readonly mime_type: string;
   readonly meta_json: string;
+  readonly storage_profile_id: string | null;
   readonly created_at: number;
   readonly expires_at: number;
 }
@@ -202,7 +203,7 @@ async function readAndHashStreamWithLimit(
 
 export class UploadService {
   private readonly sqlite: SqliteClient;
-  private readonly storage: StorageAdapter;
+  private readonly storage: StorageRouter;
   readonly serialQueue: SerialTaskQueue;
   private readonly limitInputPixels: number;
   private readonly uploadTtlSeconds: number;
@@ -218,9 +219,18 @@ export class UploadService {
     this.now = deps.now ?? (() => Date.now());
   }
 
-  private async cleanupUploadSession(uploadId: string): Promise<void> {
-    await this.storage.deleteObject('private', stagingKeyFor(uploadId)).catch(() => undefined);
-    this.sqlite.prepare('DELETE FROM uploads WHERE id = ?').run(uploadId);
+  private async cleanupUploadSession(uploadRow: {
+    readonly id: string;
+    readonly storage_profile_id: string | null;
+  }): Promise<void> {
+    try {
+      await this.storage
+        .forProfile(uploadRow.storage_profile_id)
+        .deleteObject('private', stagingKeyFor(uploadRow.id));
+    } catch {
+      // Best-effort staging object cleanup; remove the session row below.
+    }
+    this.sqlite.prepare('DELETE FROM uploads WHERE id = ?').run(uploadRow.id);
   }
 
   async initUpload(input: UploadInitInput): Promise<UploadInitResponse> {
@@ -263,7 +273,8 @@ export class UploadService {
     const uploadId = ulid(nowMs);
     const expiresAt = nowMs + this.uploadTtlSeconds * 1000;
     const metaJson = JSON.stringify(extractMetadataFields(input));
-    const putUrl = await this.storage.createPresignedPutUrl({
+    const target = this.storage.active();
+    const putUrl = await target.adapter.createPresignedPutUrl({
       bucket: 'private',
       key: stagingKeyFor(uploadId),
       contentType: input.mimeType,
@@ -273,10 +284,19 @@ export class UploadService {
 
     this.sqlite
       .prepare(
-        `INSERT INTO uploads (id, sha256, size_bytes, mime_type, meta_json, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uploads (id, sha256, size_bytes, mime_type, meta_json, storage_profile_id, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(uploadId, input.sha256, input.sizeBytes, input.mimeType, metaJson, nowMs, expiresAt);
+      .run(
+        uploadId,
+        input.sha256,
+        input.sizeBytes,
+        input.mimeType,
+        metaJson,
+        target.ref,
+        nowMs,
+        expiresAt,
+      );
 
     return {
       status: 'upload_required',
@@ -307,7 +327,7 @@ export class UploadService {
     const nowMs = this.now();
     const uploadRow = this.sqlite
       .prepare<[string], UploadSessionRow>(
-        'SELECT id, sha256, size_bytes, mime_type, meta_json, created_at, expires_at FROM uploads WHERE id = ?',
+        'SELECT id, sha256, size_bytes, mime_type, meta_json, storage_profile_id, created_at, expires_at FROM uploads WHERE id = ?',
       )
       .get(input.uploadId);
 
@@ -316,9 +336,11 @@ export class UploadService {
     }
 
     if (uploadRow.expires_at <= nowMs) {
-      await this.cleanupUploadSession(uploadRow.id);
+      await this.cleanupUploadSession(uploadRow);
       throw new UploadHttpError(410, 'UPLOAD_EXPIRED', 'Upload session has expired');
     }
+
+    const sessionStorage = this.storage.forProfile(uploadRow.storage_profile_id);
 
     const savedMeta = parseSavedMetaJson(uploadRow.meta_json);
     const mergedMeta = mergeInitAndCompleteMeta(savedMeta, extractMetadataFields(input));
@@ -343,7 +365,7 @@ export class UploadService {
     const queuedResult = await this.serialQueue.enqueue(async () => {
       let streamResult;
       try {
-        streamResult = await this.storage.getObjectStream('private', stagingKeyFor(uploadRow.id));
+        streamResult = await sessionStorage.getObjectStream('private', stagingKeyFor(uploadRow.id));
       } catch (err) {
         if (err instanceof StorageNotFoundError) {
           throw new UploadHttpError(
@@ -360,7 +382,7 @@ export class UploadService {
         streamResult.contentLength > MAX_UPLOAD_BYTES
       ) {
         destroyReadableSafely(streamResult.stream);
-        await this.cleanupUploadSession(uploadRow.id);
+        await this.cleanupUploadSession(uploadRow);
         throw new UploadHttpError(
           413,
           'PAYLOAD_TOO_LARGE',
@@ -373,7 +395,7 @@ export class UploadService {
         localStreamed = await readAndHashStreamWithLimit(streamResult.stream, MAX_UPLOAD_BYTES);
       } catch (err) {
         if (err instanceof StoragePayloadTooLargeError) {
-          await this.cleanupUploadSession(uploadRow.id);
+          await this.cleanupUploadSession(uploadRow);
           throw new UploadHttpError(
             413,
             'PAYLOAD_TOO_LARGE',
@@ -384,7 +406,7 @@ export class UploadService {
       }
 
       if (localStreamed.sha256 !== uploadRow.sha256) {
-        await this.cleanupUploadSession(uploadRow.id);
+        await this.cleanupUploadSession(uploadRow);
         throw new UploadHttpError(
           400,
           'SHA256_MISMATCH',
@@ -394,7 +416,7 @@ export class UploadService {
 
       const detected = detectImageMagicBytes(localStreamed.buffer);
       if (detected === null || detected.mimeType !== uploadRow.mime_type) {
-        await this.cleanupUploadSession(uploadRow.id);
+        await this.cleanupUploadSession(uploadRow);
         throw new UploadHttpError(
           400,
           'UNSUPPORTED_MEDIA_TYPE',
@@ -409,7 +431,7 @@ export class UploadService {
         });
       } catch (err) {
         if (err instanceof ImageProcessingError) {
-          await this.cleanupUploadSession(uploadRow.id);
+          await this.cleanupUploadSession(uploadRow);
           throw new UploadHttpError(
             err.httpStatus,
             err.reason === 'PIXEL_LIMIT_EXCEEDED' ? 'VALIDATION_ERROR' : 'UNSUPPORTED_MEDIA_TYPE',
@@ -443,7 +465,7 @@ export class UploadService {
 
     const writtenPrivateKeys: string[] = [];
     try {
-      await this.storage.putObject(
+      await sessionStorage.putObject(
         'private',
         originalKey,
         streamed.buffer,
@@ -452,7 +474,7 @@ export class UploadService {
       );
       writtenPrivateKeys.push(originalKey);
 
-      await this.storage.putObject(
+      await sessionStorage.putObject(
         'private',
         thumbKey,
         processed.thumbBuffer,
@@ -461,7 +483,7 @@ export class UploadService {
       );
       writtenPrivateKeys.push(thumbKey);
 
-      await this.storage.putObject(
+      await sessionStorage.putObject(
         'private',
         displayKey,
         processed.displayBuffer,
@@ -470,7 +492,7 @@ export class UploadService {
       );
       writtenPrivateKeys.push(displayKey);
     } catch (err) {
-      await this.storage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
+      await sessionStorage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
       throw err;
     }
 
@@ -501,12 +523,13 @@ export class UploadService {
               id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
               original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
               dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
-              ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+              ocr_status, agent_summary, ext_metadata, visibility, storage_profile_id,
+              created_at, updated_at, deleted_at
             ) VALUES (
               ?, ?, ?, ?, ?, ?, ?, NULL,
               ?, ?, ?, NULL, 0, ?,
               ?, ?, ?, ?, ?, 'upload', ?,
-              ?, '', '{}', ?, ?, ?, NULL
+              ?, '', '{}', ?, ?, ?, ?, NULL
             )`,
           )
           .run(
@@ -529,6 +552,7 @@ export class UploadService {
             ocrText,
             ocrStatus,
             visibility,
+            uploadRow.storage_profile_id,
             completedAt,
             completedAt,
           );
@@ -543,7 +567,7 @@ export class UploadService {
         return { rowId: mediaId, createdNew: true };
       })();
     } catch (err) {
-      await this.storage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
+      await sessionStorage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
       if (err instanceof InvalidCollectionIdsError) {
         throw new UploadHttpError(400, 'VALIDATION_ERROR', err.message, {
           missingCollectionIds: err.missingIds,
@@ -554,11 +578,11 @@ export class UploadService {
 
     // If a concurrent upload won the unique sha256 race, remove our redundant private derivatives.
     if (!persisted.createdNew) {
-      await this.storage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
+      await sessionStorage.deleteObjects('private', writtenPrivateKeys).catch(() => undefined);
     }
 
     // Remove staging object and upload session ONLY after the DB transaction commits.
-    await this.cleanupUploadSession(uploadRow.id);
+    await this.cleanupUploadSession(uploadRow);
 
     await syncPublicObjects(this.sqlite, this.storage, persisted.rowId);
 

@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 
 import { requireAuth, type AuthEnv, type AuthMiddlewareDeps } from '../auth/middleware.js';
 import type { SqliteClient } from '../db/connection.js';
-import type { StorageAdapter } from '../storage/types.js';
+import type { StorageRouter } from '../storage/registry.js';
 import {
   CollectionHttpError,
   createAdminCollection,
@@ -19,7 +19,7 @@ import {
 
 export interface CollectionRoutesConfig {
   readonly sqlite: SqliteClient;
-  readonly storage: StorageAdapter;
+  readonly storage: StorageRouter;
   readonly auth: AuthMiddlewareDeps;
   readonly now?: () => number;
 }

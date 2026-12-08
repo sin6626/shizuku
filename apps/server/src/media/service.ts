@@ -15,7 +15,7 @@ import type { SqliteClient } from '../db/connection.js';
 import { rebuildMediaFts } from '../db/fts.js';
 import { searchAdminMedia, type MediaRecordRow } from '../db/search.js';
 import { syncPublicObjects } from '../storage/sync.js';
-import type { StorageAdapter } from '../storage/types.js';
+import type { StorageRouter } from '../storage/registry.js';
 import {
   InvalidCollectionIdsError,
   assertCollectionsExist,
@@ -48,6 +48,7 @@ export interface MediaStorageKeysRow {
   readonly display_key: string;
   readonly thumb_key: string;
   readonly poster_key: string | null;
+  readonly storage_profile_id: string | null;
 }
 
 /**
@@ -56,9 +57,10 @@ export interface MediaStorageKeysRow {
  */
 export async function permanentlyDeleteMediaRecord(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  router: StorageRouter,
   row: MediaStorageKeysRow,
 ): Promise<void> {
+  const storage = router.forProfile(row.storage_profile_id);
   await storage.deleteObjects('public', [row.thumb_key, row.display_key]);
 
   const privateKeys = [row.original_key, row.thumb_key, row.display_key];
@@ -75,7 +77,7 @@ export async function permanentlyDeleteMediaRecord(
 
 export async function listAdminMedia(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   query: MediaListQuery,
 ): Promise<MediaListResponse> {
   const page = searchAdminMedia(sqlite, {
@@ -105,7 +107,7 @@ export async function listAdminMedia(
 
 export async function getAdminMediaDetail(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
 ): Promise<AdminMediaDetailResponse> {
   const row = getMediaRowById(sqlite, mediaId);
@@ -123,7 +125,7 @@ export async function getAdminMediaDetail(
 
 export async function updateAdminMedia(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
   input: MediaUpdateInput,
   nowMs: number,
@@ -208,7 +210,7 @@ export async function updateAdminMedia(
 
 export async function updateAdminMediaOcr(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
   input: MediaOcrUpdateInput,
   nowMs: number,
@@ -234,7 +236,7 @@ export async function updateAdminMediaOcr(
 
 export async function deleteAdminMedia(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
   options: { readonly permanent: boolean; readonly nowMs: number },
 ): Promise<
@@ -267,7 +269,7 @@ export async function deleteAdminMedia(
 
 export async function restoreAdminMedia(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
   nowMs: number,
 ): Promise<AdminMediaDTO> {
@@ -304,7 +306,8 @@ function selectExistingMediaRows(sqlite: SqliteClient, ids: readonly string[]): 
         id, sha256, media_type, mime_type, size_bytes, width, height, duration_ms,
         original_key, display_key, thumb_key, poster_key, public_synced, thumbhash,
         dominant_color, title, note, source_url, source_app, ingest_source, ocr_text,
-        ocr_status, agent_summary, ext_metadata, visibility, created_at, updated_at, deleted_at
+        ocr_status, agent_summary, ext_metadata, visibility, storage_profile_id,
+        created_at, updated_at, deleted_at
        FROM media
        WHERE id IN (${placeholders})`,
     )
@@ -313,7 +316,7 @@ function selectExistingMediaRows(sqlite: SqliteClient, ids: readonly string[]): 
 
 export async function executeAdminMediaBatch(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   request: MediaBatchRequest,
   nowMs: number,
 ): Promise<MediaBatchResponse> {

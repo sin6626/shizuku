@@ -12,7 +12,7 @@ import {
   getPublicMediaDetail,
   hasActiveMediaRecord,
 } from '../public/service.js';
-import type { StorageAdapter } from '../storage/types.js';
+import type { StorageRouter } from '../storage/registry.js';
 import {
   SpaTemplateLoader,
   buildSiteDefaultOgImage,
@@ -23,7 +23,7 @@ import {
 
 export interface WebRoutesConfig {
   readonly sqlite: SqliteClient;
-  readonly storage: StorageAdapter;
+  readonly storage: StorageRouter;
   readonly sessionSecret: string;
   readonly siteTitle: string;
   readonly siteDescription: string;

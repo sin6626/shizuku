@@ -13,8 +13,8 @@ import {
 import { ulid } from 'ulid';
 
 import type { SqliteClient } from '../db/connection.js';
+import type { StorageRouter } from '../storage/registry.js';
 import { syncPublicObjects } from '../storage/sync.js';
-import type { StorageAdapter } from '../storage/types.js';
 
 export class CollectionHttpError extends Error {
   readonly status: 400 | 404 | 409;
@@ -42,6 +42,7 @@ interface CollectionWithStatsRow {
   readonly description: string;
   readonly cover_media_id: string | null;
   readonly cover_thumb_key: string | null;
+  readonly cover_storage_profile_id: string | null;
   readonly visibility: Visibility;
   readonly sort_order: number;
   readonly media_count: number;
@@ -56,17 +57,8 @@ const COLLECTION_WITH_STATS_SELECT = `
     c.name,
     c.description,
     c.cover_media_id,
-    COALESCE(
-      (SELECT cm_cover.thumb_key FROM media cm_cover WHERE cm_cover.id = c.cover_media_id AND cm_cover.deleted_at IS NULL),
-      (
-        SELECT m_latest.thumb_key
-        FROM collection_media cm_latest
-        JOIN media m_latest ON m_latest.id = cm_latest.media_id
-        WHERE cm_latest.collection_id = c.id AND m_latest.deleted_at IS NULL
-        ORDER BY cm_latest.added_at DESC, m_latest.created_at DESC
-        LIMIT 1
-      )
-    ) AS cover_thumb_key,
+    m_cover.thumb_key AS cover_thumb_key,
+    m_cover.storage_profile_id AS cover_storage_profile_id,
     c.visibility,
     c.sort_order,
     (
@@ -78,6 +70,17 @@ const COLLECTION_WITH_STATS_SELECT = `
     c.created_at,
     c.updated_at
   FROM collections c
+  LEFT JOIN media m_cover ON m_cover.id = COALESCE(
+    (SELECT cm_cover.id FROM media cm_cover WHERE cm_cover.id = c.cover_media_id AND cm_cover.deleted_at IS NULL),
+    (
+      SELECT m_latest.id
+      FROM collection_media cm_latest
+      JOIN media m_latest ON m_latest.id = cm_latest.media_id
+      WHERE cm_latest.collection_id = c.id AND m_latest.deleted_at IS NULL
+      ORDER BY cm_latest.added_at DESC, m_latest.created_at DESC
+      LIMIT 1
+    )
+  )
 `;
 
 function isSqliteUniqueError(err: unknown): boolean {
@@ -123,12 +126,12 @@ function assertCoverMediaValid(sqlite: SqliteClient, coverMediaId: string | null
 }
 
 async function mapCollectionRowToAdminDTO(
-  storage: StorageAdapter,
+  router: StorageRouter,
   row: CollectionWithStatsRow,
 ): Promise<AdminCollectionDTO> {
   const coverThumbUrl =
     row.cover_thumb_key !== null
-      ? await storage.createPresignedGetUrl({
+      ? await router.forProfile(row.cover_storage_profile_id).createPresignedGetUrl({
           bucket: 'private',
           key: row.cover_thumb_key,
           expiresInSeconds: PRESIGNED_URL_TTL_SECONDS,
@@ -152,7 +155,7 @@ async function mapCollectionRowToAdminDTO(
 
 export async function listAdminCollections(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
 ): Promise<AdminCollectionDTO[]> {
   const rows = sqlite
     .prepare<[], CollectionWithStatsRow>(
@@ -166,7 +169,7 @@ export async function listAdminCollections(
 
 export async function listAdminCollectionsForMedia(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   mediaId: string,
 ): Promise<AdminCollectionDTO[]> {
   const rows = sqlite
@@ -183,7 +186,7 @@ export async function listAdminCollectionsForMedia(
 
 async function getAdminCollectionById(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   collectionId: string,
 ): Promise<AdminCollectionDTO | null> {
   const row = sqlite
@@ -200,7 +203,7 @@ async function getAdminCollectionById(
 
 export async function createAdminCollection(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   input: CollectionCreateInput,
   nowMs: number,
 ): Promise<AdminCollectionDTO> {
@@ -242,7 +245,7 @@ export async function createAdminCollection(
 
 export async function updateAdminCollection(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   collectionId: string,
   input: CollectionUpdateInput,
   nowMs: number,
@@ -327,7 +330,7 @@ export async function updateAdminCollection(
 
 export async function deleteAdminCollection(
   sqlite: SqliteClient,
-  storage: StorageAdapter,
+  storage: StorageRouter,
   collectionId: string,
 ): Promise<{ readonly id: string; readonly deleted: true }> {
   const existing = sqlite

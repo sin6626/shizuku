@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createDatabase, media, rebuildMediaFts, sessions, uploads } from '../../db/index.js';
-import { LocalS3MockAdapter } from '../../storage/index.js';
+import { LocalS3MockAdapter, singleStorageRouter } from '../../storage/index.js';
 import { runDailyMaintenance, startDailyMaintenanceScheduler } from '../index.js';
 
 const tempDirs: string[] = [];
@@ -165,7 +165,7 @@ describe('Daily maintenance and reconciliation job', () => {
 
       const report = await runDailyMaintenance({
         sqlite: dbHandle.sqlite,
-        storage,
+        storage: singleStorageRouter(storage),
         now: () => baseNow,
       });
 
@@ -219,7 +219,7 @@ describe('Daily maintenance and reconciliation job', () => {
       const cleanLogger = { error: vi.fn() };
       const scheduler = startDailyMaintenanceScheduler({
         sqlite: dbHandle.sqlite,
-        storage,
+        storage: singleStorageRouter(storage),
         initialDelayMs: 60_000,
         intervalMs: MS_PER_DAY,
         logger: cleanLogger,
@@ -302,7 +302,7 @@ describe('Daily maintenance and reconciliation job', () => {
       const loggedErrors: string[] = [];
       const scheduler = startDailyMaintenanceScheduler({
         sqlite: dbHandle.sqlite,
-        storage: failingStorage,
+        storage: singleStorageRouter(failingStorage),
         initialDelayMs: 60_000,
         intervalMs: MS_PER_DAY,
         now: () => baseNow,

@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import type { SqliteClient } from '../db/connection.js';
 import { InvalidCursorError } from '../db/search.js';
 import { LocalS3MockAdapter } from '../storage/local-mock.js';
+import { LockedStorageAdapter, type StorageRouter } from '../storage/registry.js';
 import type { StorageAdapter } from '../storage/types.js';
 import {
   getPublicCollectionDetail,
@@ -23,7 +24,7 @@ import {
 
 export interface PublicRoutesConfig {
   readonly sqlite: SqliteClient;
-  readonly storage: StorageAdapter;
+  readonly storage: StorageRouter;
   readonly version?: string;
   readonly checkStorage?: () => Promise<boolean> | boolean;
 }
@@ -52,10 +53,19 @@ function checkSqliteHealth(sqlite: SqliteClient): boolean {
   }
 }
 
-async function checkDefaultStorageHealth(storage: StorageAdapter): Promise<boolean> {
-  if (storage instanceof LocalS3MockAdapter) {
+async function checkDefaultStorageHealth(storage: StorageRouter): Promise<boolean> {
+  let activeAdapter: StorageAdapter;
+  try {
+    activeAdapter = storage.active().adapter;
+  } catch {
+    return false;
+  }
+  if (activeAdapter instanceof LockedStorageAdapter) {
+    return false;
+  }
+  if (activeAdapter instanceof LocalS3MockAdapter) {
     try {
-      await access(storage.rootDir);
+      await access(activeAdapter.rootDir);
       return true;
     } catch {
       return false;
