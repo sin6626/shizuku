@@ -524,6 +524,8 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
     features: [
       { name: 'hover', value: 'none' },
       { name: 'pointer', value: 'coarse' },
+      // Every suite but the dark one sees a light system, whatever this computer is set to
+      { name: 'prefers-color-scheme', value: 'light' },
     ],
   });
   try {
@@ -627,7 +629,7 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
     await page.waitForTimeout(500);
   } finally {
     await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
-    await page.cdp('Emulation.setEmulatedMedia', { features: [] });
+    await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   }
 }
 

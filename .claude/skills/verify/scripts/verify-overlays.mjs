@@ -309,7 +309,7 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
 
     // 5. prefers-reduced-motion: reduce -> lightbox degrades to <= 150ms opacity fade (no spatial FLIP transform)
     await page.cdp('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'light' }],
     });
     await page.waitForTimeout(80);
     const reducedMediaMatched = await page.evaluate(
@@ -384,7 +384,7 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
     // Always restore default motion preference and log out cleanly
     try {
       await page.cdp('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
+        features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, { name: 'prefers-color-scheme', value: 'light' }],
       });
     } catch {
       // Ignore cleanup errors if page already closed

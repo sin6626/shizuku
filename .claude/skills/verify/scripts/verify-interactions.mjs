@@ -6,7 +6,7 @@ import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'feeds', 'empty', 'guards', 'storage']);
+const VALID_SUITES = new Set(['smoke', 'all', 'public', 'private', 'overlays', 'feeds', 'empty', 'guards', 'storage', 'dark']);
 
 function parseArgs(argv) {
   const opts = {
@@ -52,6 +52,7 @@ const { runFeedsSuite } = await import(cfg.feedsModuleUrl);
 const { runEmptyStatesSuite } = await import(cfg.emptyStatesModuleUrl);
 const { runGuardsSuite } = await import(cfg.guardsModuleUrl);
 const { runStorageSuite } = await import(cfg.storageModuleUrl);
+const { runDarkSuite } = await import(cfg.darkModuleUrl);
 
 const checks = [];
 const screenshots = [];
@@ -89,6 +90,16 @@ try {
     \`,
   });
 
+  // The app follows the system theme by default. Every suite sees a light system and starts with no
+  // saved choice, so this computer's own appearance (or a choice left by an earlier run) never leaks in;
+  // the dark suite sets the theme itself and clears it again.
+  await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+  await page.goto(cfg.webUrl + '/');
+  await page.evaluate(() => {
+    localStorage.removeItem('shizuku-theme');
+    return true;
+  });
+
   if (cfg.suite === 'smoke' || cfg.suite === 'public') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'private') {
@@ -103,6 +114,8 @@ try {
     await runGuardsSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'storage') {
     await runStorageSuite({ page, cfg, checks, screenshots });
+  } else if (cfg.suite === 'dark') {
+    await runDarkSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'all') {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
@@ -111,6 +124,7 @@ try {
     await runGuardsSuite({ page, cfg, checks, screenshots });
     await runStorageSuite({ page, cfg, checks, screenshots });
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
+    await runDarkSuite({ page, cfg, checks, screenshots });
   } else {
     throw new Error('Unknown suite: ' + cfg.suite);
   }
@@ -193,6 +207,7 @@ async function main() {
     guardsModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-guards.mjs')).href,
     emptyStatesModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-empty-states.mjs')).href,
     storageModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-storage.mjs')).href,
+    darkModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-dark.mjs')).href,
     fakeS3Url: envData.fakeS3Url,
     fakeS3Dir: envData.fakeS3Dir,
     seed: {
