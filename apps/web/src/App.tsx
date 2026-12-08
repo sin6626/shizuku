@@ -30,7 +30,7 @@ export const APP_ROUTE_PATHS = [
 ] as const;
 
 function RouteChunkFallback() {
-  return <div className="min-h-screen w-full bg-[#FFFFFF]" />;
+  return <div className="min-h-screen w-full bg-[var(--color-bg)]" />;
 }
 
 function AppRoutes() {

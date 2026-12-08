@@ -6,6 +6,26 @@
     <meta name="color-scheme" content="only light" />
     <meta name="darkreader-lock" />
     <meta name="theme-color" content="#ffffff" />
+    <!-- The theme is on <html> before the first frame: a dark page never flashes white, even before the CSS arrives -->
+    <style>
+      html { background: #ffffff; }
+      html[data-theme="dark"] { background: #0f1318; color-scheme: dark; }
+    </style>
+    <script>
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem('shizuku-theme');
+        } catch (e) {}
+        var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var theme = dark ? 'dark' : 'light';
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#0f1318' : '#ffffff';
+        document.querySelector('meta[name="color-scheme"]').content = dark ? 'dark' : 'only light';
+      })();
+    </script>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/svg+xml" href="/icon-light.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />

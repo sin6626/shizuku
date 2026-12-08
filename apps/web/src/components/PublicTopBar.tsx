@@ -7,6 +7,7 @@ import type { ParsedPublicSearch } from '../lib/search';
 import type { ViewMode } from '../lib/view-mode';
 import { Icon } from './Icon';
 import { PublicSearch } from './PublicSearch';
+import { ThemeToggle } from './ThemeMenu';
 import { Glide } from './ui/glide';
 import { Tip } from './ui/tooltip';
 import { ViewSwitch } from './ViewSwitch';
@@ -121,6 +122,7 @@ export function PublicTopBar({
 
       <div className="sz-acts">
         {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} />}
+        <ThemeToggle />
         <Tip label="进入私库">
           <Link
             to="/library"

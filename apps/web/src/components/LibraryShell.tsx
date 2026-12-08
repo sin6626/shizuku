@@ -20,7 +20,8 @@ import { LayoutGroup } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { warmSettings } from '../lib/settings-cache';
+import { apiClient } from '../lib/api';
+import { settingsCache } from '../lib/settings-cache';
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { Drop } from './Drop';
 import { FilePickButton } from './FilePickButton';
@@ -33,6 +34,7 @@ import {
 } from './LibraryFilterMenu';
 import { Glide } from './ui/glide';
 import { Segmented } from './ui/segmented';
+import { ThemeMenu } from './ThemeMenu';
 import { Sheet } from './ui/sheet';
 import { Tip } from './ui/tooltip';
 
@@ -310,6 +312,26 @@ export function LibraryToolbar({
   );
 }
 
+let warming = false;
+
+/** The pointer or focus is on its way to 设置: ask now, the answer usually lands before the click. */
+function warmSettings(): void {
+  if (warming || (settingsCache.storage && settingsCache.tokens)) {
+    return;
+  }
+  warming = true;
+  Promise.all([apiClient.library.storage.list(), apiClient.library.tokens()])
+    .then(([storage, tokens]) => {
+      settingsCache.storage ??= storage;
+      settingsCache.tokens ??= tokens.items;
+    })
+    // The page asks again on its own and shows any error there; this was only a head start
+    .catch((err: unknown) => console.warn('[settings warm-up]', err))
+    .finally(() => {
+      warming = false;
+    });
+}
+
 const NAV_ITEMS: ReadonlyArray<{
   readonly key: 'all' | 'unorganized' | 'trash';
   readonly label: string;
@@ -432,18 +454,21 @@ export function LibraryShell({
           <span>公开图墙</span>
           <Icon icon={ArrowUpRight} className="sz-side-out" />
         </Link>
-        <Link
-          to="/library/settings"
-          onClick={() => setDrawerOpen(false)}
-          onPointerEnter={warmSettings}
-          onFocus={warmSettings}
-          aria-current={activeNav === 'settings' ? 'page' : undefined}
-          data-testid="library-nav-settings"
-        >
-          <Here on={activeNav === 'settings'} />
-          <Icon icon={Settings} className="sz-side-icon" />
-          <span>设置</span>
-        </Link>
+        <div className="sz-side-row">
+          <Link
+            to="/library/settings"
+            onClick={() => setDrawerOpen(false)}
+            onPointerEnter={warmSettings}
+            onFocus={warmSettings}
+            aria-current={activeNav === 'settings' ? 'page' : undefined}
+            data-testid="library-nav-settings"
+          >
+            <Here on={activeNav === 'settings'} />
+            <Icon icon={Settings} className="sz-side-icon" />
+            <span>设置</span>
+          </Link>
+          <ThemeMenu />
+        </div>
       </nav>
     </LayoutGroup>
   );

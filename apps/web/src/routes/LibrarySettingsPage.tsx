@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
+import { THEME_META } from '../components/ThemeMenu';
 import { StoragePanel } from '../components/settings/StoragePanel';
 import { CopyButton } from '../components/ui/copy-button';
 import { Segmented } from '../components/ui/segmented';
@@ -14,6 +15,7 @@ import { formatTimestampLabel } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { markAdminUnauthenticated } from '../lib/auth-store';
 import { settingsCache } from '../lib/settings-cache';
+import { THEME_PREFERENCES, useTheme } from '../lib/theme';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { useLibraryWorkspace } from '../lib/library-workspace-context';
 
@@ -29,6 +31,7 @@ export function LibrarySettingsPage() {
   const { metaError, refreshMeta, setHasToolbar, setIsFetching, setUploadScope } =
     useLibraryWorkspace();
   const navigate = useNavigate();
+  const { preference: themePreference, setPreference: setThemePreference } = useTheme();
 
   const [tokens, setTokens] = useState<ApiTokenSummary[]>(settingsCache.tokens ?? []);
   const [tokensError, setTokensError] = useState<string | null>(null);
@@ -315,6 +318,30 @@ export function LibrarySettingsPage() {
               {creatingToken ? '创建中…' : '新建'}
             </button>
           </form>
+        </div>
+      </section>
+
+      <section className="sz-panel" aria-labelledby="appearance-title" data-testid="appearance-panel">
+        <header className="sz-panel-head">
+          <h2 id="appearance-title">外观</h2>
+        </header>
+        <div className="sz-panel-body">
+          <Segmented
+            label="外观"
+            value={themePreference}
+            onChange={setThemePreference}
+            className="sz-appearance"
+            options={THEME_PREFERENCES.map((key) => ({
+              value: key,
+              testId: `appearance-${key}`,
+              label: (
+                <>
+                  <Icon icon={THEME_META[key].icon} />
+                  {THEME_META[key].label}
+                </>
+              ),
+            }))}
+          />
         </div>
       </section>
 
