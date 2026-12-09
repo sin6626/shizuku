@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.components.ActionButton
 import app.shizuku.gallery.ui.components.BlankPrint
 import app.shizuku.gallery.ui.components.bottomSafePadding
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 /**
@@ -131,7 +131,7 @@ internal fun NoticeLayout(
             Text(
                 text = hint,
                 style = MaterialTheme.typography.bodyMedium,
-                color = ShizukuColors.InkTertiary,
+                color = ShizukuTheme.colors.inkTertiary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = ShizukuTokens.Space4),
             )

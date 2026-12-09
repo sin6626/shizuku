@@ -38,8 +38,8 @@ import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.RisingPicture
 import app.shizuku.gallery.ui.components.ShizukuBottomSheet
 import app.shizuku.gallery.ui.components.VisibilityToggle
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import java.util.Locale
 
@@ -106,6 +106,8 @@ fun ShareIngestSheet(
                 Text(
                     text = if (state.receivedNothing) "没有收到图片" else "收到 ${state.images.size} 张图片",
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (!state.receivedNothing) {
@@ -196,7 +198,7 @@ private fun ErrorText(message: String?, modifier: Modifier = Modifier) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = ShizukuColors.Danger,
+            color = ShizukuTheme.colors.danger,
             modifier = modifier.padding(top = ShizukuTokens.Space12),
         )
     }
@@ -243,14 +245,15 @@ private fun ReceivedPictures(state: ShareIngestUiState) {
 /** Blue and white while the file is being copied, then colour rises to the top. */
 @Composable
 private fun ReceivedPrint(image: ShareImagePreviewItem, inHand: Boolean) {
+    val colors = ShizukuTheme.colors
     val ratio = if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else 1f
     Box(
         modifier = Modifier
             .height(PrintHeight)
             .width((PrintHeight * ratio).coerceIn(48.dp, 200.dp))
             .clip(ShizukuTokens.ShapePrint)
-            .background(ShizukuColors.Ice)
-            .border(1.dp, ShizukuColors.PrintEdge, ShizukuTokens.ShapePrint),
+            .background(colors.ice)
+            .border(1.dp, colors.printEdge, ShizukuTokens.ShapePrint),
     ) {
         RisingPicture(
             model = image.previewUri,
@@ -267,8 +270,9 @@ private val PrintHeight = 112.dp
 
 @Composable
 private fun OcrMark(state: ShareOcrBadgeState) {
+    val colors = ShizukuTheme.colors
     val found = state is ShareOcrBadgeState.Recognized && state.charCount > 0
-    val color = if (found) ShizukuColors.Accent else ShizukuColors.InkTertiary
+    val color = if (found) colors.accentInk else colors.inkTertiary
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
@@ -300,7 +304,7 @@ private fun SummaryText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = ShizukuColors.InkTertiary,
+        color = ShizukuTheme.colors.inkTertiary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

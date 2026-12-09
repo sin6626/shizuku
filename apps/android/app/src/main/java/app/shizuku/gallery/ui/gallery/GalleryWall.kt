@@ -63,8 +63,8 @@ import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.ui.components.RisingPicture
 import app.shizuku.gallery.ui.components.bottomSafeInsets
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import coil3.compose.AsyncImage
@@ -190,7 +190,7 @@ internal fun GalleryWall(
                     Text(
                         text = "加载中…",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ShizukuColors.InkTertiary,
+                        color = ShizukuTheme.colors.inkTertiary,
                         modifier = Modifier.padding(ShizukuTokens.Space12),
                     )
                 }
@@ -220,12 +220,15 @@ private fun WallPrint(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
     val thumbHash = remember(media.thumbhash) { ThumbHashDecoder.decodeBase64ToImageBitmap(media.thumbhash) }
     val context = LocalContext.current
+    val cacheKey = remember(serverBaseUrl, media.id) { thumbCacheKey(media.id, serverBaseUrl) }
     val thumb = remember(context, serverBaseUrl, media.id, media.thumbUrl) { thumbRequest(context, serverBaseUrl, media) }
-    // Saved with the grid item: a picture that has developed once stays in colour when scrolled back to.
-    var inHand by rememberSaveable(media.id) { mutableStateOf(previewBitmap != null) }
-    var fromCache by remember(media.id) { mutableStateOf(false) }
+    val cachedInMemory = remember(context, cacheKey) { previewBitmap != null || isPrintInMemoryCache(context, cacheKey) }
+    // Saved with the grid item and seeded from Coil memory cache so switching collections never flashes blue.
+    var inHand by rememberSaveable(media.id) { mutableStateOf(cachedInMemory) }
+    var fromCache by remember(media.id) { mutableStateOf(cachedInMemory) }
     val developed = animateFloatAsState(
         targetValue = if (inHand) 1f else 0f,
         animationSpec = if (fromCache) {
@@ -266,7 +269,7 @@ private fun WallPrint(
                 }
                 .fillMaxSize()
                 .clip(ShizukuTokens.ShapePrint)
-                .background(ShizukuColors.Ice)
+                .background(colors.ice)
                 .combinedClickable(
                     role = Role.Button,
                     onLongClickLabel = "多选",
@@ -322,7 +325,7 @@ private fun WallPrint(
                     Icon(
                         imageVector = if (isPublic) ShizukuIcons.Drop else ShizukuIcons.Lock,
                         contentDescription = if (isPublic) "已公开" else "仅自己可见",
-                        tint = ShizukuColors.Accent,
+                        tint = colors.accentInk,
                         modifier = Modifier
                             .padding(start = 3.dp, top = 5.dp, end = 5.dp, bottom = 2.dp)
                             .then(if (isPublic) Modifier else Modifier.size(16.dp)),
@@ -333,10 +336,11 @@ private fun WallPrint(
                 Text(
                     text = "GIF",
                     style = MaterialTheme.typography.labelSmall,
+                    color = colors.ink,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
-                        .background(ShizukuColors.Wall, RoundedCornerShape(5.dp))
+                        .background(colors.badgeSurface, RoundedCornerShape(5.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
@@ -344,9 +348,9 @@ private fun WallPrint(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .border(3.dp, ShizukuColors.Accent, ShizukuTokens.ShapePrint)
+                        .border(3.dp, colors.accentInk, ShizukuTokens.ShapePrint)
                         .padding(3.dp)
-                        .border(2.dp, ShizukuColors.Wall, RectangleShape),
+                        .border(2.dp, colors.wall, RectangleShape),
                 )
             }
         }
@@ -361,11 +365,12 @@ private fun UploadPrint(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
             .clip(ShizukuTokens.ShapePrint)
-            .background(ShizukuColors.Ice)
+            .background(colors.ice)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         RisingPicture(
@@ -380,26 +385,27 @@ private fun UploadPrint(
             Text(
                 text = upload.shortStatus,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (upload.status == UploadQueueStatus.FAILED) ShizukuColors.Danger else ShizukuColors.Accent,
+                color = if (upload.status == UploadQueueStatus.FAILED) colors.danger else colors.accentInk,
                 modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 10.dp),
             )
         }
     }
 }
 
-/** A hairline so that a white picture still has an edge on the white wall. */
+/** A hairline so that a picture still has an edge on a matching wall. */
 @Composable
 private fun BoxScope.PrintEdge() {
     Box(
         modifier = Modifier
             .matchParentSize()
-            .border(1.dp, ShizukuColors.PrintEdge, ShizukuTokens.ShapePrint),
+            .border(1.dp, ShizukuTheme.colors.printEdge, ShizukuTokens.ShapePrint),
     )
 }
 
 /** The picture gives up its bottom-left corner to the wall, and the label stands on the wall. */
 @Composable
 internal fun BoxScope.WallNotch(content: @Composable BoxScope.() -> Unit) {
+    val wallColor = ShizukuTheme.colors.wall
     Box(
         modifier = Modifier
             .align(Alignment.BottomStart)
@@ -417,7 +423,7 @@ internal fun BoxScope.WallNotch(content: @Composable BoxScope.() -> Unit) {
                         lineTo(0f, h)
                         close()
                     },
-                    color = ShizukuColors.Wall,
+                    color = wallColor,
                 )
             },
         content = content,

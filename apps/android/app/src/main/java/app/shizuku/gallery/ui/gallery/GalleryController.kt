@@ -10,6 +10,7 @@ import app.shizuku.gallery.ShizukuContainer
 import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.config.ShizukuConfigStore
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.ingest.IngestRequest
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
@@ -44,9 +45,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private data class CachedWallPage(
+    val items: List<AdminMediaDto>,
+    val nextCursor: String?,
+)
+
 /**
- * Lifecycle-aware ViewModel holding unidirectional state for the T15 gallery, collections,
- * search, multi-select batch actions, full-screen viewer editing, upload queue, and settings.
+ * Lifecycle-aware ViewModel holding unidirectional state for the gallery, collections,
+ * search, multi-select batch actions, full-screen viewer editing, upload queue, theme and settings.
  * Survives configuration changes (orientation, split-screen, UI mode) via ViewModelProvider.
  */
 class GalleryController(
@@ -61,8 +67,14 @@ class GalleryController(
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
-    private val _state = MutableStateFlow(GalleryUiState())
+    private val _state = MutableStateFlow(
+        GalleryUiState(themeMode = configStore.peekCachedThemeMode()),
+    )
     val state: StateFlow<GalleryUiState> = _state.asStateFlow()
+
+    // Session-scoped bounded caches keep valid signed URLs and visited walls ready across tab switches.
+    private val knownMediaById = LinkedHashMap<String, AdminMediaDto>(64, 0.75f, true)
+    private val wallSnapshots = LinkedHashMap<LoadedWall, CachedWallPage>(8, 0.75f, true)
 
     val trash = TrashActions(
         apiClient = apiClient,
@@ -71,6 +83,8 @@ class GalleryController(
         change = ::change,
         onWallChanged = { refreshAll(isPullRefresh = false) },
         onCountsChanged = ::loadCollections,
+        onWallItemsTrashed = ::pruneTrashedFromSnapshots,
+        onWallCacheInvalidated = { synchronized(wallSnapshots) { wallSnapshots.clear() } },
     )
 
     private var started = false
@@ -87,10 +101,17 @@ class GalleryController(
         }
         started = true
         scope.launch {
+            configStore.themeModeFlow.collect { mode ->
+                _state.update { it.copy(themeMode = mode) }
+            }
+        }
+
+        scope.launch {
             configStore.configFlow.collect { config ->
                 val configChanged = config != lastLoadedConfig
                 lastLoadedConfig = config
                 if (configChanged) {
+                    clearSessionCaches()
                     _state.update { it.copy(mediaItems = emptyList(), nextCursor = null, loaded = null) }
                 }
                 _state.update { it.copy(config = config, configLoaded = true) }
@@ -106,6 +127,7 @@ class GalleryController(
                             nextCursor = null,
                             loadError = null,
                             selectedMediaIds = emptySet(),
+                            selectingNone = false,
                         )
                     }
                 }
@@ -132,34 +154,86 @@ class GalleryController(
 
                 _state.update { it.copy(pendingUploads = queue) }
                 if (hadNewCompletion && _state.value.config.isConfigured) {
+                    synchronized(wallSnapshots) { wallSnapshots.clear() }
                     refreshAll(isPullRefresh = false)
                 }
             }
         }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        if (_state.value.themeMode == mode) {
+            return
+        }
+        _state.update { it.copy(themeMode = mode) }
+        scope.launch {
+            configStore.setThemeMode(mode)
+        }
+    }
+
     /** Pictures first, news later: whatever the server answers meanwhile wins. */
     private suspend fun showLastWall(server: String) {
         val items = wallCache.read(server)
+        rememberMediaAddresses(items)
         _state.update { if (it.loaded == null && it.mediaItems.isEmpty()) it.copy(mediaItems = items) else it }
     }
 
     fun openCollection(collection: AdminCollectionDto) {
-        _state.update {
-            it.copy(
-                selectedCollection = collection,
-                selectedMediaIds = emptySet(),
-            )
+        val current = _state.value
+        if (current.selectedCollection?.id == collection.id) {
+            return
         }
-        loadMedia(reset = true, isPullRefresh = false)
+        val targetWall = LoadedWall(collectionId = collection.id, query = current.searchQuery.trim())
+        val cached = snapshotFor(targetWall)
+        _state.update { state ->
+            if (cached != null) {
+                state.copy(
+                    selectedCollection = collection,
+                    selectedMediaIds = emptySet(),
+                    selectingNone = false,
+                    mediaItems = cached.items,
+                    loaded = targetWall,
+                    nextCursor = cached.nextCursor,
+                    loadError = null,
+                )
+            } else {
+                state.copy(
+                    selectedCollection = collection,
+                    selectedMediaIds = emptySet(),
+                    selectingNone = false,
+                )
+            }
+        }
+        loadMedia(reset = true, isPullRefresh = false, silentRefresh = cached != null)
     }
 
     fun clearCollectionFilter() {
-        if (_state.value.selectedCollection == null) {
+        val current = _state.value
+        if (current.selectedCollection == null) {
             return
         }
-        _state.update { it.copy(selectedCollection = null, selectedMediaIds = emptySet()) }
-        loadMedia(reset = true, isPullRefresh = false)
+        val targetWall = LoadedWall(collectionId = null, query = current.searchQuery.trim())
+        val cached = snapshotFor(targetWall)
+        _state.update { state ->
+            if (cached != null) {
+                state.copy(
+                    selectedCollection = null,
+                    selectedMediaIds = emptySet(),
+                    selectingNone = false,
+                    mediaItems = cached.items,
+                    loaded = targetWall,
+                    nextCursor = cached.nextCursor,
+                    loadError = null,
+                )
+            } else {
+                state.copy(
+                    selectedCollection = null,
+                    selectedMediaIds = emptySet(),
+                    selectingNone = false,
+                )
+            }
+        }
+        loadMedia(reset = true, isPullRefresh = false, silentRefresh = cached != null)
     }
 
     fun openSearch() {
@@ -167,16 +241,33 @@ class GalleryController(
             it.copy(
                 searchActive = true,
                 selectedMediaIds = emptySet(),
+                selectingNone = false,
             )
         }
     }
 
     fun closeSearch() {
-        val hadQuery = _state.value.searchQuery.isNotBlank()
+        val current = _state.value
         searchDebounceJob?.cancel()
-        _state.update { it.copy(searchActive = false, searchQuery = "") }
-        if (hadQuery && _state.value.config.isConfigured) {
-            loadMedia(reset = true, isPullRefresh = false)
+        val targetWall = LoadedWall(collectionId = current.selectedCollection?.id, query = "")
+        val alreadyOnTarget = current.loaded == targetWall
+        val cached = if (alreadyOnTarget) null else snapshotFor(targetWall)
+        _state.update { state ->
+            if (cached != null) {
+                state.copy(
+                    searchActive = false,
+                    searchQuery = "",
+                    mediaItems = cached.items,
+                    loaded = targetWall,
+                    nextCursor = cached.nextCursor,
+                    loadError = null,
+                )
+            } else {
+                state.copy(searchActive = false, searchQuery = "")
+            }
+        }
+        if (!alreadyOnTarget && current.config.isConfigured) {
+            loadMedia(reset = true, isPullRefresh = false, silentRefresh = cached != null)
         }
     }
 
@@ -209,21 +300,28 @@ class GalleryController(
         if (!current.config.isConfigured || cursor.isNullOrBlank() || current.isLoading || current.isLoadingMore) {
             return
         }
+        val requestedWall = currentTargetWall(current)
         loadMoreJob?.cancel()
         loadMoreJob = scope.launch {
             _state.update { it.copy(isLoadingMore = true) }
             try {
                 val page = apiClient.listMedia(
-                    query = current.searchQuery.trim().takeIf { it.isNotEmpty() },
+                    query = requestedWall.query.takeIf { it.isNotEmpty() },
                     collection = current.selectedCollection?.slug,
                     cursor = cursor,
                     limit = PAGE_LIMIT,
                 )
+                val stabilized = stabilizeAddresses(page.items)
                 _state.update { state ->
+                    if (currentTargetWall(state) != requestedWall) {
+                        return@update state.copy(isLoadingMore = false)
+                    }
                     val existingIds = state.mediaItems.mapTo(HashSet()) { it.id }
-                    val appended = page.items.filterNot { it.id in existingIds }
+                    val appended = stabilized.filterNot { it.id in existingIds }
+                    val merged = state.mediaItems + appended
+                    saveSnapshot(requestedWall, merged, page.nextCursor)
                     state.copy(
-                        mediaItems = state.mediaItems + appended,
+                        mediaItems = merged,
                         nextCursor = page.nextCursor,
                         isLoadingMore = false,
                     )
@@ -307,9 +405,13 @@ class GalleryController(
         change("批量修改可见性失败") {
             apiClient.batchSetVisibility(ids.toList(), visibility.wireValue)
             val label = if (visibility == MediaVisibility.PUBLIC) "已公开 ${ids.size} 张图片" else "${ids.size} 张图片仅自己可见"
+            mapSnapshots { item ->
+                if (item.id in ids) item.copy(visibility = visibility.wireValue) else item
+            }
             _state.update { state ->
                 state.copy(
                     selectedMediaIds = emptySet(),
+                    selectingNone = false,
                     mediaItems = state.mediaItems.map { item ->
                         if (item.id in ids) item.copy(visibility = visibility.wireValue) else item
                     },
@@ -328,9 +430,17 @@ class GalleryController(
         _state.update { it.copy(showBatchCollectionSheet = false) }
         change("批量归集合集失败") {
             apiClient.batchAddCollections(ids.toList(), collectionIds)
+            // Collection membership changed: keep home wall up-to-date and drop stale collection snapshots.
+            synchronized(wallSnapshots) {
+                wallSnapshots.entries.removeIf { it.key.collectionId in collectionIds }
+            }
+            mapSnapshots { item ->
+                if (item.id in ids) item.copy(collectionIds = (item.collectionIds + collectionIds).distinct()) else item
+            }
             _state.update { state ->
                 state.copy(
                     selectedMediaIds = emptySet(),
+                    selectingNone = false,
                     mediaItems = state.mediaItems.map { item ->
                         if (item.id in ids) {
                             item.copy(collectionIds = (item.collectionIds + collectionIds).distinct())
@@ -408,6 +518,9 @@ class GalleryController(
                     collectionIds = collectionIds,
                 ),
             )
+            synchronized(wallSnapshots) {
+                wallSnapshots.entries.removeIf { it.key.collectionId != null }
+            }
             replaceMediaItem(res.media)
             _state.update { it.copy(feedback = UiFeedback("已保存修改")) }
             loadCollections()
@@ -637,11 +750,13 @@ class GalleryController(
         loadCollections()
     }
 
-    private fun loadMedia(reset: Boolean, isPullRefresh: Boolean) {
+    private fun loadMedia(reset: Boolean, isPullRefresh: Boolean, silentRefresh: Boolean = false) {
         val current = _state.value
         if (!current.config.isConfigured) {
             return
         }
+        val requestedWall = currentTargetWall(current)
+        val requestedSlug = current.selectedCollection?.slug
         if (reset) {
             loadMoreJob?.cancel()
             loadMoreJob = null
@@ -650,7 +765,7 @@ class GalleryController(
         fetchJob = scope.launch {
             _state.update {
                 it.copy(
-                    isLoading = reset && !isPullRefresh,
+                    isLoading = reset && !isPullRefresh && !silentRefresh,
                     isRefreshing = isPullRefresh,
                     isLoadingMore = if (reset) false else it.isLoadingMore,
                     loadError = null,
@@ -658,15 +773,19 @@ class GalleryController(
             }
             try {
                 val page = apiClient.listMedia(
-                    query = current.searchQuery.trim().takeIf { it.isNotEmpty() },
-                    collection = current.selectedCollection?.slug,
+                    query = requestedWall.query.takeIf { it.isNotEmpty() },
+                    collection = requestedSlug,
                     limit = PAGE_LIMIT,
                 )
-                _state.update {
-                    val known = it.mediaItems.associateBy(AdminMediaDto::id)
-                    it.copy(
-                        mediaItems = page.items.map { item -> item.keepingAddressesOf(known[item.id]) },
-                        loaded = LoadedWall(current.selectedCollection?.id, current.searchQuery.trim()),
+                val stabilized = stabilizeAddresses(page.items)
+                saveSnapshot(requestedWall, stabilized, page.nextCursor)
+                _state.update { state ->
+                    if (currentTargetWall(state) != requestedWall) {
+                        return@update state.copy(isLoading = false, isRefreshing = false)
+                    }
+                    state.copy(
+                        mediaItems = stabilized,
+                        loaded = requestedWall,
                         nextCursor = page.nextCursor,
                         isLoading = false,
                         isRefreshing = false,
@@ -677,13 +796,16 @@ class GalleryController(
                 throw cancelled
             } catch (err: Exception) {
                 val message = err.message ?: "加载图库失败，请检查网络或配置"
-                _state.update {
-                    it.copy(
+                _state.update { state ->
+                    if (currentTargetWall(state) != requestedWall) {
+                        return@update state.copy(isLoading = false, isRefreshing = false)
+                    }
+                    state.copy(
                         isLoading = false,
                         isRefreshing = false,
                         loadError = message,
-                        // With the last wall still up there is no empty place to say it in.
-                        feedback = if (it.mediaItems.isEmpty()) it.feedback else UiFeedback(message, isError = true),
+                        // With a wall still on screen there is no empty place to say it in.
+                        feedback = if (state.mediaItems.isEmpty()) state.feedback else UiFeedback(message, isError = true),
                     )
                 }
             }
@@ -699,9 +821,13 @@ class GalleryController(
             _state.update { it.copy(collectionsLoading = true, collectionsError = null) }
             try {
                 val cols = apiClient.listCollections()
-                _state.update {
-                    it.copy(
+                _state.update { state ->
+                    val refreshedSelected = state.selectedCollection?.let { picked ->
+                        cols.firstOrNull { it.id == picked.id } ?: picked
+                    }
+                    state.copy(
                         collections = cols,
+                        selectedCollection = refreshedSelected,
                         collectionsLoading = false,
                         collectionsError = null,
                     )
@@ -743,13 +869,85 @@ class GalleryController(
     }
 
     private fun replaceMediaItem(updated: AdminMediaDto) {
+        val stabilized = stabilizeSingle(updated)
+        mapSnapshots { item -> if (item.id == stabilized.id) stabilized else item }
         _state.update { state ->
             state.copy(
                 mediaItems = state.mediaItems.map { item ->
-                    if (item.id == updated.id) updated.keepingAddressesOf(item) else item
+                    if (item.id == stabilized.id) stabilized else item
                 },
             )
         }
+    }
+
+    private fun currentTargetWall(state: GalleryUiState): LoadedWall =
+        LoadedWall(collectionId = state.selectedCollection?.id, query = state.searchQuery.trim())
+
+    private fun stabilizeSingle(fresh: AdminMediaDto): AdminMediaDto = synchronized(knownMediaById) {
+        val kept = fresh.keepingAddressesOf(knownMediaById[fresh.id])
+        knownMediaById[kept.id] = kept
+        trimKnownMediaLocked()
+        kept
+    }
+
+    private fun stabilizeAddresses(items: List<AdminMediaDto>): List<AdminMediaDto> = synchronized(knownMediaById) {
+        val merged = items.map { item ->
+            val kept = item.keepingAddressesOf(knownMediaById[item.id])
+            knownMediaById[kept.id] = kept
+            kept
+        }
+        trimKnownMediaLocked()
+        merged
+    }
+
+    private fun rememberMediaAddresses(items: List<AdminMediaDto>) = synchronized(knownMediaById) {
+        items.forEach { knownMediaById[it.id] = it }
+        trimKnownMediaLocked()
+    }
+
+    private fun trimKnownMediaLocked() {
+        while (knownMediaById.size > MAX_KNOWN_MEDIA) {
+            val oldest = knownMediaById.entries.iterator().next().key
+            knownMediaById.remove(oldest)
+        }
+    }
+
+    private fun snapshotFor(wall: LoadedWall): CachedWallPage? = synchronized(wallSnapshots) {
+        wallSnapshots[wall]
+    }
+
+    private fun saveSnapshot(wall: LoadedWall, items: List<AdminMediaDto>, nextCursor: String?) {
+        if (wall.query.isNotEmpty()) {
+            return
+        }
+        synchronized(wallSnapshots) {
+            wallSnapshots[wall] = CachedWallPage(items = items, nextCursor = nextCursor)
+            while (wallSnapshots.size > MAX_WALL_SNAPSHOTS) {
+                val oldest = wallSnapshots.entries.iterator().next().key
+                wallSnapshots.remove(oldest)
+            }
+        }
+    }
+
+    private fun mapSnapshots(transform: (AdminMediaDto) -> AdminMediaDto) {
+        synchronized(wallSnapshots) {
+            for ((wall, page) in wallSnapshots.entries.toList()) {
+                wallSnapshots[wall] = page.copy(items = page.items.map(transform))
+            }
+        }
+    }
+
+    private fun pruneTrashedFromSnapshots(ids: Set<String>) {
+        synchronized(wallSnapshots) {
+            for ((wall, page) in wallSnapshots.entries.toList()) {
+                wallSnapshots[wall] = page.copy(items = page.items.filterNot { it.id in ids })
+            }
+        }
+    }
+
+    private fun clearSessionCaches() {
+        synchronized(knownMediaById) { knownMediaById.clear() }
+        synchronized(wallSnapshots) { wallSnapshots.clear() }
     }
 
     class Factory(
@@ -776,5 +974,7 @@ class GalleryController(
         private val HOME_WALL = LoadedWall(collectionId = null, query = "")
         private const val PAGE_LIMIT = 40
         private const val DEFAULT_SEARCH_DEBOUNCE_MS = 260L
+        private const val MAX_KNOWN_MEDIA = 500
+        private const val MAX_WALL_SNAPSHOTS = 16
     }
 }

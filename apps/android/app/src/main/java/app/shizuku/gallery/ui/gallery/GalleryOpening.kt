@@ -15,8 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,8 +29,8 @@ import app.shizuku.gallery.R
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.TextAction
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 internal val WallBarHeight = 56.dp
@@ -51,11 +54,15 @@ internal fun WallBar(
     onOpenQueueSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
+    val darkBrandFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(0.86f, 0.86f, 0.86f, 1f) })
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(WallBarHeight)
-            .background(ShizukuColors.Wall)
+            .background(colors.wall)
             // Same edges as the pictures, and the words start with the collection names.
             .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.WallGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -65,6 +72,7 @@ internal fun WallBar(
             Image(
                 painter = painterResource(id = R.drawable.ic_shizuku_brand_light),
                 contentDescription = null,
+                colorFilter = if (colors.isDark) darkBrandFilter else null,
                 modifier = Modifier.size(28.dp),
             )
         }
@@ -84,7 +92,7 @@ internal fun WallBar(
         when {
             state.failedUploadCount > 0 -> TextAction(
                 label = "${state.failedUploadCount} 张上传失败",
-                color = ShizukuColors.Danger,
+                color = colors.danger,
                 onClick = onOpenQueueSheet,
             )
 
@@ -100,6 +108,7 @@ internal fun WallBar(
 /** The name grows until it fills the blank beside it. */
 @Composable
 private fun CollectionOpening(collection: AdminCollectionDto) {
+    val colors = ShizukuTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -116,6 +125,8 @@ private fun CollectionOpening(collection: AdminCollectionDto) {
                     lineHeight = 1.15.em,
                     letterSpacing = (-0.03).em,
                 ),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Row(
@@ -124,18 +135,18 @@ private fun CollectionOpening(collection: AdminCollectionDto) {
             horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
         ) {
             if (collection.visibility == "public") {
-                Icon(imageVector = ShizukuIcons.Drop, contentDescription = "已公开", tint = ShizukuColors.Accent)
+                Icon(imageVector = ShizukuIcons.Drop, contentDescription = "已公开", tint = colors.accentInk)
             }
             Text(
                 text = "${collection.mediaCount} 张",
                 style = MaterialTheme.typography.labelLarge,
-                color = ShizukuColors.InkTertiary,
+                color = colors.inkTertiary,
             )
             if (collection.description.isNotBlank()) {
                 Text(
                     text = collection.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ShizukuColors.InkSecondary,
+                    color = colors.inkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

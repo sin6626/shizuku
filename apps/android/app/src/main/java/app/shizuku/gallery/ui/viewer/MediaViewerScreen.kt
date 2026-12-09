@@ -46,8 +46,8 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.IconAction
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -167,12 +167,14 @@ fun MediaViewerScreen(
         },
         label = "words",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
+    val colors = ShizukuTheme.colors
+    val wallColor = colors.wall
     val chrome = Modifier.graphicsLayer { alpha = arrived.value * computeViewerChromeAlpha(progress()) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(ShizukuColors.Wall, alpha = computeViewerBackdropAlpha(progress())) },
+            .drawBehind { drawRect(wallColor, alpha = computeViewerBackdropAlpha(progress())) },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -261,7 +263,7 @@ fun MediaViewerScreen(
                         Text(
                             text = "${currentIndex + 1} / ${items.size}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = ShizukuColors.InkTertiary,
+                            color = colors.inkTertiary,
                         )
                     }
                 }

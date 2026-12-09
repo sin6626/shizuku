@@ -116,7 +116,7 @@ class ShizukuApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .crossfade(180)
+            .crossfade(false)
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(context.cacheDir, "pictures"))

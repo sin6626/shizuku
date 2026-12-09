@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,8 +67,8 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.TextAction
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.floatShadow
 
@@ -95,6 +96,7 @@ internal fun GalleryDock(
     onCreateCollection: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
     val mode = when {
         state.isSelectionMode -> DockMode.SELECTION
         state.searchActive -> DockMode.SEARCH
@@ -109,8 +111,8 @@ internal fun GalleryDock(
             .fillMaxWidth()
             .floatShadow(16.dp)
             .clip(ShizukuTokens.ShapeDock)
-            .background(ShizukuColors.Wall)
-            .border(1.dp, ShizukuColors.Separator, ShizukuTokens.ShapeDock),
+            .background(colors.surface)
+            .border(1.dp, colors.separator, ShizukuTokens.ShapeDock),
         transitionSpec = {
             fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
                 fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
@@ -134,7 +136,7 @@ internal fun GalleryDock(
                 IconAction(
                     icon = ShizukuIcons.Search,
                     label = "搜索",
-                    tint = ShizukuColors.Ink,
+                    tint = colors.ink,
                     onClick = onOpenSearch,
                 )
                 Box(
@@ -142,14 +144,14 @@ internal fun GalleryDock(
                         .padding(ShizukuTokens.Space4)
                         .size(ShizukuTokens.TouchTarget)
                         .clip(ShizukuTokens.ShapeMenu)
-                        .background(ShizukuColors.Accent)
+                        .background(colors.accent)
                         .clickable(role = Role.Button, onClick = onQuickAddClick),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = ShizukuIcons.Plus,
                         contentDescription = "收图",
-                        tint = ShizukuColors.OnAccent,
+                        tint = colors.onAccent,
                     )
                 }
             }
@@ -168,11 +170,13 @@ internal fun GalleryDock(
                     Text(
                         text = "已选 ${state.selectedMediaIds.size} 张",
                         style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     TextAction(
                         label = if (state.allSelected) "取消全选" else "全选",
-                        color = ShizukuColors.InkSecondary,
+                        color = colors.inkSecondary,
                         onClick = onToggleSelectAll,
                     )
                     TextAction(label = "完成", onClick = onClearSelection)
@@ -182,7 +186,7 @@ internal fun GalleryDock(
                     BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
                     BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
                     BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
-                    BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuColors.Danger)
+                    BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, colors.danger)
                 }
             }
         }
@@ -302,6 +306,7 @@ private fun CollectionName(
     count: Int? = null,
     maxNameWidth: Dp = Dp.Unspecified,
 ) {
+    val colors = ShizukuTheme.colors
     Row(
         modifier = modifier
             .height(ShizukuTokens.TouchTarget)
@@ -314,7 +319,7 @@ private fun CollectionName(
         Text(
             text = name,
             style = MaterialTheme.typography.titleMedium,
-            color = if (selected) ShizukuColors.Ink else ShizukuColors.InkTertiary,
+            color = if (selected) colors.ink else colors.inkTertiary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = maxNameWidth),
@@ -323,7 +328,7 @@ private fun CollectionName(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                color = if (selected) ShizukuColors.Accent else ShizukuColors.InkTertiary,
+                color = if (selected) colors.accentInk else colors.inkTertiary,
                 maxLines = 1,
                 modifier = Modifier
                     .padding(start = 3.dp)
@@ -335,6 +340,7 @@ private fun CollectionName(
 
 @Composable
 private fun SearchRow(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
+    val colors = ShizukuTheme.colors
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) {
@@ -354,7 +360,7 @@ private fun SearchRow(query: String, onQueryChange: (String) -> Unit, onClose: (
             onValueChange = onQueryChange,
             singleLine = true,
             textStyle = MaterialTheme.typography.titleMedium,
-            cursorBrush = SolidColor(ShizukuColors.Accent),
+            cursorBrush = SolidColor(colors.accentInk),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             modifier = Modifier
@@ -371,14 +377,14 @@ private fun SearchRow(query: String, onQueryChange: (String) -> Unit, onClose: (
                     Icon(
                         imageVector = ShizukuIcons.Search,
                         contentDescription = null,
-                        tint = ShizukuColors.InkTertiary,
+                        tint = colors.inkTertiary,
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
                             Text(
                                 text = "标题、标签、备注、图里的字",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ShizukuColors.InkTertiary,
+                                color = colors.inkTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -398,19 +404,26 @@ private fun RowScope.BatchAction(
     icon: ImageVector,
     enabled: Boolean,
     onClick: () -> Unit,
-    color: Color = ShizukuColors.Ink,
+    color: Color = ShizukuTheme.colors.ink,
 ) {
     Column(
         modifier = Modifier
             .weight(1f)
-            .height(ShizukuTokens.TouchTarget)
+            .heightIn(min = ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeMenu)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.45f),
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(vertical = ShizukuTokens.Space4, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = color)
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

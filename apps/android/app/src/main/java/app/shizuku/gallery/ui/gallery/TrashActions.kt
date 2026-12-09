@@ -4,6 +4,7 @@ import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -16,10 +17,13 @@ class TrashActions internal constructor(
     private val change: (failed: String, block: suspend () -> Unit) -> Unit,
     private val onWallChanged: () -> Unit,
     private val onCountsChanged: () -> Unit,
+    private val onWallItemsTrashed: (Set<String>) -> Unit = {},
+    private val onWallCacheInvalidated: () -> Unit = {},
 ) {
     /** The pictures last thrown away, each with its place on the wall it was taken from. */
     private var removed: List<IndexedValue<AdminMediaDto>> = emptyList()
     private var removedFrom: LoadedWall? = null
+    private var loadJob: Job? = null
 
     fun throwAway(ids: Set<String>) {
         if (ids.isEmpty() || state.value.isMutating) {
@@ -27,6 +31,7 @@ class TrashActions internal constructor(
         }
         change("移入回收站失败") {
             apiClient.batchTrash(ids.toList())
+            onWallItemsTrashed(ids)
             state.update { current ->
                 removed = current.mediaItems.withIndex().filter { it.value.id in ids }
                 removedFrom = current.loaded
@@ -34,6 +39,7 @@ class TrashActions internal constructor(
                 val viewed = current.viewerMediaId
                 current.copy(
                     selectedMediaIds = emptySet(),
+                    selectingNone = false,
                     mediaItems = left,
                     // The viewer moves on to the picture that takes the empty place, or closes with the last one.
                     viewerMediaId = if (viewed in ids) {
@@ -60,6 +66,7 @@ class TrashActions internal constructor(
         state.update { it.copy(feedback = null) }
         change("恢复失败，图片还在回收站里") {
             apiClient.batchRestore(back.map { it.value.id })
+            onWallCacheInvalidated()
             state.update { current ->
                 if (current.loaded != removedFrom) {
                     return@update current
@@ -79,11 +86,14 @@ class TrashActions internal constructor(
     }
 
     fun close() {
+        loadJob?.cancel()
+        loadJob = null
         state.update { it.copy(showTrash = false) }
     }
 
     fun load() {
-        scope.launch {
+        loadJob?.cancel()
+        loadJob = scope.launch {
             state.update { it.copy(trash = it.trash.copy(loading = true, error = null)) }
             try {
                 val items = mutableListOf<AdminMediaDto>()
@@ -106,6 +116,7 @@ class TrashActions internal constructor(
 
     fun restore(ids: Set<String>) = empty(ids, "恢复失败", "已恢复 ${ids.size} 张图片") {
         apiClient.batchRestore(ids.toList())
+        onWallCacheInvalidated()
         onWallChanged()
     }
 

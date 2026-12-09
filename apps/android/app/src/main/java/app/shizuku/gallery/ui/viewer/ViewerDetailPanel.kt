@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
@@ -49,8 +48,8 @@ import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.components.VisibilityToggle
 import app.shizuku.gallery.ui.components.bottomSafePadding
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import java.io.Serializable
 
@@ -95,6 +94,7 @@ internal fun ViewerDetailPanel(
     onTrash: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
     val toggleThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
@@ -102,7 +102,7 @@ internal fun ViewerDetailPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ShizukuColors.Wall)
+            .background(colors.wall)
             .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing))
             .bottomSafePadding()
             .imePadding()
@@ -150,7 +150,7 @@ internal fun ViewerDetailPanel(
                     Text(
                         text = formatViewerTechMeta(media),
                         style = MaterialTheme.typography.labelMedium,
-                        color = ShizukuColors.InkTertiary,
+                        color = colors.inkTertiary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -193,7 +193,8 @@ internal fun ViewerDetailPanel(
                 IconAction(
                     icon = ShizukuIcons.Trash,
                     label = "移入回收站",
-                    tint = ShizukuColors.Danger,
+                    tint = colors.danger,
+                    enabled = !isMutating,
                     onClick = onTrash,
                     modifier = alignGlyph,
                 )
@@ -282,6 +283,7 @@ private fun ColumnScope.ViewerDetails(
             )
         }
 
+        val colors = ShizukuTheme.colors
         val ocrText = media.ocrText.trim()
         if (ocrText.isNotEmpty() || media.ocrStatus != "done") {
             DetailLabel("图里的字")
@@ -290,7 +292,7 @@ private fun ColumnScope.ViewerDetails(
                     Text(
                         text = ocrText.ifEmpty { "还没识别" },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (ocrText.isEmpty()) ShizukuColors.InkTertiary else ShizukuColors.InkSecondary,
+                        color = if (ocrText.isEmpty()) colors.inkTertiary else colors.inkSecondary,
                     )
                 }
                 if (media.ocrStatus != "done") {
@@ -308,20 +310,24 @@ private fun ColumnScope.ViewerDetails(
 /** The title is written where it is read, in the same type. */
 @Composable
 private fun TitleField(title: String, onTitleChange: (String) -> Unit) {
+    val colors = ShizukuTheme.colors
     BasicTextField(
         value = title,
         onValueChange = onTitleChange,
         singleLine = true,
         textStyle = MaterialTheme.typography.titleLarge,
-        cursorBrush = SolidColor(ShizukuColors.Accent),
+        cursorBrush = SolidColor(colors.accentInk),
         modifier = Modifier.fillMaxWidth(),
         decorationBox = { field ->
-            Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.BottomStart) {
+            Box(
+                modifier = Modifier.heightIn(min = ShizukuTokens.TouchTarget),
+                contentAlignment = Alignment.BottomStart,
+            ) {
                 if (title.isEmpty()) {
                     Text(
                         text = "写个标题",
                         style = MaterialTheme.typography.titleLarge,
-                        color = ShizukuColors.InkTertiary,
+                        color = colors.inkTertiary,
                     )
                 }
                 field()
@@ -335,7 +341,7 @@ private fun DetailLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = ShizukuColors.InkTertiary,
+        color = ShizukuTheme.colors.inkTertiary,
         modifier = Modifier.padding(top = ShizukuTokens.Space20, bottom = ShizukuTokens.Space8),
     )
 }

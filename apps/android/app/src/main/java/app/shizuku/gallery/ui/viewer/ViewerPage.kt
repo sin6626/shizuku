@@ -38,7 +38,7 @@ import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.gallery.displayRequest
 import app.shizuku.gallery.ui.gallery.ratio
 import app.shizuku.gallery.ui.gallery.sharedMediaElementKey
-import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import app.shizuku.gallery.ui.theme.printShadow
@@ -167,7 +167,7 @@ internal fun ViewerPage(
                 .then(shared)
                 .printShadow { lift.value * floor() }
                 .clip(ShizukuTokens.ShapePrint)
-                .background(ShizukuColors.Ice)
+                .background(ShizukuTheme.colors.ice)
                 .cyanotype { 1f - abs(distance()) * 1.5f },
         ) {
             Picture(media, serverBaseUrl, previewBitmap)

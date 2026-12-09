@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.BuildConfig
 import app.shizuku.gallery.core.config.ShizukuConfig
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.ocr.ocrReasonText
 import app.shizuku.gallery.core.queue.PendingUploadEntity
@@ -57,13 +58,14 @@ import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.RisingPicture
 import app.shizuku.gallery.ui.components.ShizukuBottomSheet
 import app.shizuku.gallery.ui.components.TextAction
+import app.shizuku.gallery.ui.components.ThemeModeSegmentedControl
 import app.shizuku.gallery.ui.components.bottomSafePadding
 import app.shizuku.gallery.ui.gallery.ConnectionTestState
 import app.shizuku.gallery.ui.gallery.shortStatus
 import app.shizuku.gallery.ui.gallery.uploadLevel
 import app.shizuku.gallery.ui.share.formatByteSize
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 @Composable
@@ -79,7 +81,10 @@ fun ShizukuSettingsScreen(
     onOpenQueueSheet: () -> Unit,
     onOpenTrash: () -> Unit,
     modifier: Modifier = Modifier,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
 ) {
+    val colors = ShizukuTheme.colors
     var serverUrl by rememberSaveable(config.serverBaseUrl) { mutableStateOf(config.serverBaseUrl) }
     var apiToken by rememberSaveable(config.apiToken) { mutableStateOf(config.apiToken) }
     var showToken by rememberSaveable { mutableStateOf(false) }
@@ -88,7 +93,7 @@ fun ShizukuSettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ShizukuColors.Wall)
+            .background(colors.wall)
             .statusBarsPadding()
             .bottomSafePadding()
             .imePadding(),
@@ -164,7 +169,19 @@ fun ShizukuSettingsScreen(
                 )
             }
 
-            Column(modifier = Modifier.padding(top = ShizukuTokens.Space32, bottom = ShizukuTokens.Space24)) {
+            Column(modifier = Modifier.padding(top = ShizukuTokens.Space24)) {
+                Text(
+                    text = "外观",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(bottom = ShizukuTokens.Space12),
+                )
+                ThemeModeSegmentedControl(
+                    selected = themeMode,
+                    onSelect = onSelectThemeMode,
+                )
+            }
+
+            Column(modifier = Modifier.padding(top = ShizukuTokens.Space24, bottom = ShizukuTokens.Space24)) {
                 SettingRow(
                     label = "上传队列",
                     value = if (queueSize == 0) "" else "$queueSize 张在路上",
@@ -188,11 +205,12 @@ fun ShizukuSettingsScreen(
 /** Always there and always as tall, so the buttons below stay under the finger. */
 @Composable
 private fun ConnectionStatus(test: ConnectionTestState) {
+    val colors = ShizukuTheme.colors
     val (text, color) = when (test) {
-        ConnectionTestState.Idle -> "" to ShizukuColors.InkTertiary
-        ConnectionTestState.Testing -> "正在连接…" to ShizukuColors.InkTertiary
-        is ConnectionTestState.Success -> test.message to ShizukuColors.Accent
-        is ConnectionTestState.Failure -> test.message to ShizukuColors.Danger
+        ConnectionTestState.Idle -> "" to colors.inkTertiary
+        ConnectionTestState.Testing -> "正在连接…" to colors.inkTertiary
+        is ConnectionTestState.Success -> test.message to colors.accentInk
+        is ConnectionTestState.Failure -> test.message to colors.danger
     }
     Row(
         modifier = Modifier
@@ -223,6 +241,7 @@ private fun SettingRow(
     onClick: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val colors = ShizukuTheme.colors
     Row(
         modifier = Modifier
             .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
@@ -230,13 +249,25 @@ private fun SettingRow(
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text(text = value, style = MaterialTheme.typography.labelLarge, color = ShizukuColors.InkTertiary)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.inkTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (onClick != null) {
             Icon(
                 imageVector = ShizukuIcons.Right,
                 contentDescription = null,
-                tint = ShizukuColors.InkTertiary,
+                tint = colors.inkTertiary,
                 modifier = Modifier.offset(x = ShizukuTokens.Space8),
             )
         }
@@ -265,6 +296,8 @@ private fun SheetTitle(text: String, action: (@Composable () -> Unit)? = null) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         action?.invoke()
@@ -329,6 +362,7 @@ private fun UploadQueueRow(
     onRetry: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val colors = ShizukuTheme.colors
     val failed = item.status == UploadQueueStatus.FAILED
     Row(
         modifier = Modifier.padding(start = ShizukuTokens.Space20, end = ShizukuTokens.Space8, bottom = ShizukuTokens.Space8),
@@ -338,8 +372,8 @@ private fun UploadQueueRow(
             modifier = Modifier
                 .size(56.dp)
                 .clip(ShizukuTokens.ShapePrint)
-                .background(ShizukuColors.Ice)
-                .border(1.dp, ShizukuColors.PrintEdge, ShizukuTokens.ShapePrint),
+                .background(colors.ice)
+                .border(1.dp, colors.printEdge, ShizukuTokens.ShapePrint),
         ) {
             RisingPicture(
                 model = item.localUri,
@@ -357,7 +391,7 @@ private fun UploadQueueRow(
             Text(
                 text = item.shortStatus,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (failed) ShizukuColors.Danger else ShizukuColors.Ink,
+                color = if (failed) colors.danger else colors.ink,
             )
             val detail = item.lastErrorMessage?.takeIf { failed && it.isNotBlank() }
                 ?: item.ocrReason?.let(::ocrReasonText)
@@ -366,14 +400,14 @@ private fun UploadQueueRow(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.labelMedium,
-                    color = ShizukuColors.InkTertiary,
+                    color = colors.inkTertiary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (failed) {
-            IconAction(icon = ShizukuIcons.Retry, label = "重试", tint = ShizukuColors.Accent, onClick = onRetry)
+            IconAction(icon = ShizukuIcons.Retry, label = "重试", tint = colors.accentInk, onClick = onRetry)
         }
         IconAction(icon = ShizukuIcons.Close, label = "移除", onClick = onRemove)
     }
@@ -391,6 +425,7 @@ fun BatchCollectionPickerSheet(
     onConfirm: (List<String>) -> Unit,
     onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
 ) {
+    val colors = ShizukuTheme.colors
     var pickedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
     ShizukuBottomSheet(
@@ -405,7 +440,7 @@ fun BatchCollectionPickerSheet(
             ) {
                 when {
                     collections.isEmpty() && collectionsError != null -> {
-                        StatusText(collectionsError, ShizukuColors.Danger)
+                        StatusText(collectionsError, colors.danger)
                         ActionButton(
                             label = "重试",
                             primary = false,
@@ -414,7 +449,7 @@ fun BatchCollectionPickerSheet(
                         )
                     }
 
-                    collections.isEmpty() && isLoading -> StatusText("正在加载合集…", ShizukuColors.InkTertiary)
+                    collections.isEmpty() && isLoading -> StatusText("正在加载合集…", colors.inkTertiary)
 
                     else -> FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),

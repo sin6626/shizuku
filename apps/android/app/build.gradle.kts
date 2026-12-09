@@ -24,7 +24,7 @@ val resolvedVersionName =
         ?.trim()
         ?.removePrefix("v")
         ?.takeIf { it.isNotEmpty() }
-        ?: "0.1.0"
+        ?: "0.1.2"
 
 val resolvedVersionCode =
     providers.gradleProperty("shizukuVersionCode").orNull
@@ -37,7 +37,7 @@ val resolvedVersionCode =
             }
             parsed
         }
-        ?: 1
+        ?: 2
 
 android {
     namespace = "app.shizuku.gallery"

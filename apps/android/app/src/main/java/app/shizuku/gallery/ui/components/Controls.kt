@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,7 +25,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -53,8 +58,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 /** True when system animations are off: motion falls back to a 150ms fade. */
@@ -72,13 +78,15 @@ fun IconAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = ShizukuColors.InkSecondary,
+    tint: Color = ShizukuTheme.colors.inkSecondary,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
             .size(ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.45f),
         contentAlignment = Alignment.Center,
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = tint)
@@ -91,11 +99,12 @@ fun TextAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = ShizukuColors.Accent,
+    color: Color = ShizukuTheme.colors.accentInk,
     enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
+            .widthIn(min = ShizukuTokens.TouchTarget)
             .height(ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -103,7 +112,13 @@ fun TextAction(
             .padding(horizontal = ShizukuTokens.Space12),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -116,7 +131,9 @@ fun ActionButton(
     enabled: Boolean = true,
     danger: Boolean = false,
 ) {
-    val tone = if (danger) ShizukuColors.Danger else ShizukuColors.Accent
+    val colors = ShizukuTheme.colors
+    val fillTone = if (danger) colors.dangerFill else colors.accent
+    val inkTone = if (danger) colors.danger else colors.ink
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -133,7 +150,7 @@ fun ActionButton(
             .alpha(if (enabled) 1f else 0.45f)
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
-            .background(if (primary) tone else ShizukuColors.Fill)
+            .background(if (primary) fillTone else colors.fill)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -147,8 +164,9 @@ fun ActionButton(
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,
-            color = if (primary) ShizukuColors.OnAccent else if (danger) tone else ShizukuColors.Ink,
+            color = if (primary) colors.onAccent else inkTone,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -161,9 +179,10 @@ fun VisibilityToggle(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val colors = ShizukuTheme.colors
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS / 2, rememberReducedMotion())
     val track by animateColorAsState(
-        targetValue = if (isPublic) ShizukuColors.Accent else ShizukuColors.Edge,
+        targetValue = if (isPublic) colors.accent else colors.edge,
         animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing),
         label = "track",
     )
@@ -182,7 +201,7 @@ fun VisibilityToggle(
         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
     ) {
         if (isPublic) {
-            Icon(imageVector = ShizukuIcons.Drop, contentDescription = null, tint = ShizukuColors.Accent)
+            Icon(imageVector = ShizukuIcons.Drop, contentDescription = null, tint = colors.accentInk)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(text = "公开", style = MaterialTheme.typography.labelLarge)
@@ -190,7 +209,7 @@ fun VisibilityToggle(
                 Text(
                     text = "仅自己可见",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ShizukuColors.InkTertiary,
+                    color = colors.inkTertiary,
                 )
             }
         }
@@ -206,7 +225,7 @@ fun VisibilityToggle(
                     .offset { IntOffset(thumb.roundToPx(), 0) }
                     .size(20.dp)
                     .clip(ShizukuTokens.ShapeRound)
-                    .background(ShizukuColors.Wall),
+                    .background(colors.switchThumb),
             )
         }
     }
@@ -225,9 +244,10 @@ fun LineField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val colors = ShizukuTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val line = if (focused) ShizukuColors.Accent else ShizukuColors.Separator
+    val line = if (focused) colors.accentInk else colors.separator
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -237,7 +257,7 @@ fun LineField(
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         interactionSource = interaction,
         textStyle = MaterialTheme.typography.bodyLarge,
-        cursorBrush = SolidColor(ShizukuColors.Accent),
+        cursorBrush = SolidColor(colors.accentInk),
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
@@ -252,7 +272,7 @@ fun LineField(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = ShizukuColors.InkTertiary,
+                    color = colors.inkTertiary,
                     modifier = Modifier.width(52.dp),
                 )
                 Box(
@@ -265,7 +285,7 @@ fun LineField(
                         Text(
                             text = placeholder,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = ShizukuColors.InkTertiary,
+                            color = colors.inkTertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -302,11 +322,18 @@ fun NameChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = ShizukuTheme.colors
+    val borderMod = if (selected && colors.chipSelectedBorder != Color.Transparent) {
+        Modifier.border(1.dp, colors.chipSelectedBorder, ShizukuTokens.ShapeControl)
+    } else {
+        Modifier
+    }
     Row(
         modifier = modifier
-            .height(44.dp)
+            .heightIn(min = ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
-            .background(if (selected) ShizukuColors.Ice else ShizukuColors.Mist)
+            .background(if (selected) colors.chipSelected else colors.chip)
+            .then(borderMod)
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(start = if (selected) ShizukuTokens.Space8 else ShizukuTokens.Space16, end = ShizukuTokens.Space16),
         verticalAlignment = Alignment.CenterVertically,
@@ -316,15 +343,72 @@ fun NameChip(
             Icon(
                 imageVector = ShizukuIcons.Check,
                 contentDescription = null,
-                tint = ShizukuColors.Accent,
+                tint = colors.accentInk,
                 modifier = Modifier.size(20.dp),
             )
         }
         Text(
             text = name,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) ShizukuColors.Accent else ShizukuColors.InkSecondary,
+            color = if (selected) colors.accentInk else colors.inkSecondary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Three-state restrained segmented control for Follow System / Light / Dark appearance. */
+@Composable
+fun ThemeModeSegmentedControl(
+    selected: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ShizukuTheme.colors
+    val segmentShape = RoundedCornerShape(6.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(ShizukuTokens.ShapeControl)
+            .background(colors.mist)
+            .border(1.dp, colors.separator, ShizukuTokens.ShapeControl)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemeMode.entries.forEach { mode ->
+            val picked = mode == selected
+            val pickedBg = if (colors.isDark) colors.fill else colors.wall
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(segmentShape)
+                    .then(
+                        if (picked) {
+                            Modifier
+                                .background(pickedBg, segmentShape)
+                                .border(1.dp, colors.separator, segmentShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .selectable(
+                        selected = picked,
+                        role = Role.Tab,
+                        onClick = { onSelect(mode) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = mode.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (picked) colors.ink else colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

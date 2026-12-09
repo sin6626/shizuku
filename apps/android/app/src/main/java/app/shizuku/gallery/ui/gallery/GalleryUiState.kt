@@ -2,6 +2,7 @@ package app.shizuku.gallery.ui.gallery
 
 import androidx.compose.ui.graphics.ImageBitmap
 import app.shizuku.gallery.core.config.ShizukuConfig
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.queue.PendingUploadEntity
@@ -44,6 +45,7 @@ data class TrashUiState(
 data class GalleryUiState(
     val config: ShizukuConfig = ShizukuConfig(),
     val configLoaded: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val selectedCollection: AdminCollectionDto? = null,
     val searchActive: Boolean = false,
     val searchQuery: String = "",

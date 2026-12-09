@@ -46,9 +46,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ShizukuContainer
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
@@ -60,7 +62,7 @@ import app.shizuku.gallery.ui.settings.BatchCollectionPickerSheet
 import app.shizuku.gallery.ui.settings.ShizukuSettingsScreen
 import app.shizuku.gallery.ui.settings.TrashScreen
 import app.shizuku.gallery.ui.settings.UploadQueueSheet
-import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.floatShadow
 import app.shizuku.gallery.ui.viewer.MediaViewerScreen
@@ -105,6 +107,7 @@ fun ShizukuMainShell(
         onCloseSettings = controller::closeSettings,
         onTestConnection = controller::testConnection,
         onSaveSettings = controller::saveSettings,
+        onSelectThemeMode = controller::setThemeMode,
         onClearForwardCache = controller::clearForwardCache,
         onOpenQueueSheet = controller::openQueueSheet,
         onCloseQueueSheet = controller::closeQueueSheet,
@@ -187,6 +190,7 @@ fun ShizukuMainContent(
     onCloseSettings: () -> Unit = {},
     onTestConnection: (String, String) -> Unit = { _, _ -> },
     onSaveSettings: (String, String) -> Unit = { _, _ -> },
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
     onClearForwardCache: () -> Unit = {},
     onOpenQueueSheet: () -> Unit = {},
     onCloseQueueSheet: () -> Unit = {},
@@ -239,7 +243,7 @@ fun ShizukuMainContent(
     var settingsBackProgress by remember { mutableFloatStateOf(0f) }
 
     // More than a handful is worth a question; fewer can simply be undone.
-    var askBeforeTrash by remember { mutableStateOf(false) }
+    var pendingTrashConfirmCount by remember { mutableStateOf<Int?>(null) }
 
     val barHeightPx = with(LocalDensity.current) { WallBarHeight.roundToPx() }
     val ensureMediaVisibleInGrid: (String) -> Unit = { mediaId ->
@@ -255,7 +259,9 @@ fun ShizukuMainContent(
     }
 
     // Predictive Back drives live stage scaling on fullscreen viewer before triggering shared exit
-    PredictiveBackHandler(enabled = state.viewerMediaId != null && !state.showSettings) { progressFlow ->
+    PredictiveBackHandler(
+        enabled = state.viewerMediaId != null && !state.showSettings && !state.showTrash && !state.showQueueSheet,
+    ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
                 viewerBackProgress = backEvent.progress
@@ -268,7 +274,9 @@ fun ShizukuMainContent(
     }
 
     // Predictive Back drives horizontal slide preview on Settings before dismissing
-    PredictiveBackHandler(enabled = state.showSettings) { progressFlow ->
+    PredictiveBackHandler(
+        enabled = state.showSettings && !state.showTrash && !state.showQueueSheet,
+    ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
                 settingsBackProgress = backEvent.progress
@@ -309,11 +317,16 @@ fun ShizukuMainContent(
             viewerBackProgress = 0f
         }
     }
-    val isCoveredByFullscreen = isViewerOpen || state.showSettings
+    val colors = ShizukuTheme.colors
+    val isCoveredByFullscreen = isViewerOpen || state.showSettings || state.showTrash
     val viewerTransitionMs = if (reducedMotion) ShizukuTokens.MOTION_REDUCED_MS else ShizukuTokens.MOTION_FULLSCREEN_MS
     val feedbackMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.wall),
+    ) {
         SharedTransitionLayout {
             Box(modifier = Modifier.fillMaxSize()) {
                 // Keep GalleryHomeScreen permanently composed underneath so grid scroll offset and
@@ -351,7 +364,7 @@ fun ShizukuMainContent(
                         onBatchSetVisibility = onBatchSetVisibility,
                         onBatchTrash = {
                             if (state.selectedMediaIds.size > ASK_ABOVE) {
-                                askBeforeTrash = true
+                                pendingTrashConfirmCount = state.selectedMediaIds.size
                             } else {
                                 onBatchTrash()
                             }
@@ -402,12 +415,14 @@ fun ShizukuMainContent(
         SidePage(visible = state.showSettings, reducedMotion = reducedMotion) {
             ShizukuSettingsScreen(
                 config = state.config,
+                themeMode = state.themeMode,
                 connectionTest = state.connectionTest,
                 queueSize = state.actionableQueueItems.size,
                 forwardCacheBytes = state.forwardCacheBytes,
                 onBack = onCloseSettings,
                 onTestConnection = onTestConnection,
                 onSave = onSaveSettings,
+                onSelectThemeMode = onSelectThemeMode,
                 onClearForwardCache = onClearForwardCache,
                 onOpenQueueSheet = onOpenQueueSheet,
                 onOpenTrash = onOpenTrash,
@@ -457,13 +472,13 @@ fun ShizukuMainContent(
             )
         }
 
-        if (askBeforeTrash) {
+        pendingTrashConfirmCount?.let { count ->
             ChoiceSheet(
-                title = "把 ${state.selectedMediaIds.size} 张图片移入回收站？",
+                title = "把 $count 张图片移入回收站？",
                 primary = "移入回收站",
                 danger = true,
                 onPrimary = onBatchTrash,
-                onClosed = { askBeforeTrash = false },
+                onClosed = { pendingTrashConfirmCount = null },
             )
         }
 
@@ -482,16 +497,18 @@ fun ShizukuMainContent(
                     modifier = Modifier
                         .padding(ShizukuTokens.Space16)
                         .floatShadow(12.dp)
-                        .background(ShizukuColors.Wall, ShizukuTokens.ShapeMenu)
-                        .border(1.dp, ShizukuColors.Separator, ShizukuTokens.ShapeMenu)
-                        .heightIn(min = 44.dp)
+                        .background(colors.surface, ShizukuTokens.ShapeMenu)
+                        .border(1.dp, colors.separator, ShizukuTokens.ShapeMenu)
+                        .heightIn(min = 48.dp)
                         .padding(start = ShizukuTokens.Space16, end = if (feedback.canUndo) 0.dp else ShizukuTokens.Space16),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = feedback.message,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (feedback.isError) ShizukuColors.Danger else ShizukuColors.Ink,
+                        color = if (feedback.isError) colors.danger else colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .padding(vertical = ShizukuTokens.Space12),

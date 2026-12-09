@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 /** One question, two answers. Putting the sheet away without answering changes nothing. */
@@ -34,6 +35,8 @@ fun ChoiceSheet(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = ShizukuTokens.Space20, vertical = ShizukuTokens.Space8),
             )
         },

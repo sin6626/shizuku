@@ -32,7 +32,7 @@ import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.components.bottomSafePadding
-import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import kotlin.math.abs
 
@@ -64,8 +64,9 @@ fun GalleryHomeScreen(
     onQuickAddClick: () -> Unit,
     onCreateCollection: (String) -> Unit,
 ) {
-    // Another collection or another search is another wall: start it from the top.
-    val wall = "${state.selectedCollection?.id}|${state.searchQuery}"
+    // Reset scroll once the target wall's data is actually shown, avoiding a visible jump on stale items.
+    val wall = state.loaded?.let { "${it.collectionId}|${it.query}" }
+        ?: "${state.selectedCollection?.id}|${state.searchQuery}"
     var shownWall by rememberSaveable { mutableStateOf(wall) }
     val bar = remember(gridState) { WallBarScroll(atTop = { gridState.firstVisibleItemIndex == 0 }) }
     LaunchedEffect(wall) {
@@ -88,7 +89,7 @@ fun GalleryHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ShizukuColors.Wall)
+            .background(ShizukuTheme.colors.wall)
             .statusBarsPadding(),
     ) {
         PullToRefreshBox(

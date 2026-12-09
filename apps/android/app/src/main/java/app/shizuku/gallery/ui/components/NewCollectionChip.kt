@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,14 +28,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import app.shizuku.gallery.ui.theme.ShizukuColors
 import app.shizuku.gallery.ui.theme.ShizukuIcons
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 /** Same limit as the server's collection name. */
@@ -43,16 +45,17 @@ private const val MAX_NAME_LENGTH = 120
 /** Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on. */
 @Composable
 fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = ShizukuTheme.colors
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val writing = name
     val shape = modifier
-        .height(44.dp)
+        .height(ShizukuTokens.TouchTarget)
         .clip(ShizukuTokens.ShapeControl)
 
     if (writing == null) {
         Row(
             modifier = shape
-                .background(ShizukuColors.Mist)
+                .background(colors.chip)
                 .clickable(role = Role.Button, onClick = { name = "" })
                 .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space16),
             verticalAlignment = Alignment.CenterVertically,
@@ -61,10 +64,10 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
             Icon(
                 imageVector = ShizukuIcons.Plus,
                 contentDescription = null,
-                tint = ShizukuColors.Accent,
+                tint = colors.accentInk,
                 modifier = Modifier.size(20.dp),
             )
-            Text(text = "新建合集", style = MaterialTheme.typography.labelLarge, color = ShizukuColors.Accent, maxLines = 1)
+            Text(text = "新建合集", style = MaterialTheme.typography.labelLarge, color = colors.accentInk, maxLines = 1)
         }
         return
     }
@@ -77,17 +80,23 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
             onCreate(writing.trim())
         }
     }
+    val borderMod = if (colors.chipSelectedBorder != Color.Transparent) {
+        Modifier.border(1.dp, colors.chipSelectedBorder, ShizukuTokens.ShapeControl)
+    } else {
+        Modifier
+    }
     BasicTextField(
         value = writing,
         onValueChange = { name = it.take(MAX_NAME_LENGTH) },
         singleLine = true,
         textStyle = MaterialTheme.typography.labelLarge,
-        cursorBrush = SolidColor(ShizukuColors.Accent),
+        cursorBrush = SolidColor(colors.accentInk),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = shape
             .width(168.dp)
-            .background(ShizukuColors.Ice)
+            .background(colors.chipSelected)
+            .then(borderMod)
             .focusRequester(focus)
             .semantics { contentDescription = "合集名" },
         decorationBox = { field ->
@@ -100,7 +109,7 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
                         Text(
                             text = "合集名",
                             style = MaterialTheme.typography.labelLarge,
-                            color = ShizukuColors.InkTertiary,
+                            color = colors.inkTertiary,
                         )
                     }
                     field()
@@ -108,7 +117,7 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
                 IconAction(
                     icon = if (writing.isBlank()) ShizukuIcons.Close else ShizukuIcons.Check,
                     label = if (writing.isBlank()) "不建了" else "建好",
-                    tint = ShizukuColors.Accent,
+                    tint = colors.accentInk,
                     onClick = submit,
                 )
             }

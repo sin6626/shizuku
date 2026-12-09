@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -52,7 +53,7 @@ import app.shizuku.gallery.ui.share.SHARE_SHEET_DISMISS_THRESHOLD_DP
 import app.shizuku.gallery.ui.share.SHARE_SHEET_DISMISS_VELOCITY_DP_PER_SEC
 import app.shizuku.gallery.ui.share.clampSheetDragOffset
 import app.shizuku.gallery.ui.share.shouldDismissShareSheetOnRelease
-import app.shizuku.gallery.ui.theme.ShizukuColors
+import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ import kotlin.math.roundToInt
 /** The drag handle shared by sheets and the viewer's detail drawer. */
 @Composable
 fun GrabHandle() {
+    val colors = ShizukuTheme.colors
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -71,7 +73,7 @@ fun GrabHandle() {
             modifier = Modifier
                 .size(width = 32.dp, height = 4.dp)
                 .clip(ShizukuTokens.ShapeRound)
-                .background(ShizukuColors.Edge),
+                .background(colors.edge),
         )
     }
 }
@@ -169,6 +171,14 @@ fun ShizukuBottomSheet(
         }
     }
 
+    val colors = ShizukuTheme.colors
+    val scrimColor = colors.scrim
+    val sheetBorder = if (colors.isDark) {
+        Modifier.border(1.dp, colors.separator, ShizukuTokens.ShapeSheet)
+    } else {
+        Modifier
+    }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visibleState = visibleState,
@@ -180,7 +190,7 @@ fun ShizukuBottomSheet(
                     .fillMaxSize()
                     .drawBehind {
                         val pulled = if (sheetHeightPx > 0f) (pulledPx / sheetHeightPx).coerceIn(0f, 1f) else 0f
-                        drawRect(ShizukuColors.Scrim, alpha = 1f - pulled)
+                        drawRect(scrimColor, alpha = 1f - pulled)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -208,7 +218,8 @@ fun ShizukuBottomSheet(
                     )
                     .offset { IntOffset(0, pulledPx.roundToInt()) }
                     .clip(ShizukuTokens.ShapeSheet)
-                    .background(ShizukuColors.Wall)
+                    .background(colors.surface)
+                    .then(sheetBorder)
                     // Keeps touches off the scrim without turning the whole sheet into one button.
                     .pointerInput(Unit) {}
                     .bottomSafePadding()

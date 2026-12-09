@@ -56,6 +56,10 @@
     <init>();
 }
 
+# ThemeMode and PrintVariant enum stability under R8 full mode
+-keep enum app.shizuku.gallery.core.config.ThemeMode { *; }
+-keep enum app.shizuku.gallery.ui.gallery.PrintVariant { *; }
+
 # ML Kit unbundled Chinese text recognition dynamic module
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
