@@ -247,6 +247,8 @@ private fun WallPrint(
         label = "keep",
     )
 
+    val notched = marked && !(selectionMode && selected)
+
     with(sharedTransitionScope) {
         val shared = rememberSharedContentState(key = sharedMediaElementKey(media.id))
         Box(
@@ -268,7 +270,7 @@ private fun WallPrint(
                     }
                 }
                 .fillMaxSize()
-                .clip(ShizukuTokens.ShapePrint)
+                .clip(if (notched) ShapeNotchedPrint else ShizukuTokens.ShapePrint)
                 .background(colors.ice)
                 .combinedClickable(
                     role = Role.Button,
@@ -319,7 +321,7 @@ private fun WallPrint(
             }
 
             PrintEdge()
-            if (marked && !(selectionMode && selected)) {
+            if (notched) {
                 val isPublic = media.visibility == "public"
                 WallNotch {
                     Icon(
@@ -369,7 +371,7 @@ private fun UploadPrint(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(ShizukuTokens.ShapePrint)
+            .clip(ShapeNotchedPrint)
             .background(colors.ice)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
@@ -431,6 +433,17 @@ internal fun BoxScope.WallNotch(content: @Composable BoxScope.() -> Unit) {
 }
 
 private val NotchRadius = 7.dp
+
+/**
+ * The notch covers the picture's bottom-left corner, so that corner stays square. Rounding it as
+ * well would leave a faint arc of picture and hairline in the anti-aliased edge under the notch.
+ */
+private val ShapeNotchedPrint = RoundedCornerShape(
+    topStart = ShizukuTokens.RadiusPrint,
+    topEnd = ShizukuTokens.RadiusPrint,
+    bottomEnd = ShizukuTokens.RadiusPrint,
+    bottomStart = 0.dp,
+)
 
 /** Dark pictures would otherwise start as solid blue bricks on the white wall. */
 private const val THUMB_HASH_ALPHA = 0.45f
