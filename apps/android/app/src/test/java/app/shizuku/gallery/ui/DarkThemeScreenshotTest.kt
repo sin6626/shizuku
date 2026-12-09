@@ -76,7 +76,7 @@ import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w390dp-h844dp-xxhdpi-night")
+@Config(sdk = [34], qualifiers = "w390dp-h844dp-night-xxhdpi")
 class DarkThemeScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
