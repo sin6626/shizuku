@@ -1,5 +1,6 @@
 package app.shizuku.gallery.core.config
 
+import android.app.UiModeManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -101,5 +102,26 @@ class ShizukuConfigStoreTest {
 
         store.setThemeMode(ThemeMode.SYSTEM)
         assertEquals(ThemeMode.SYSTEM, store.currentThemeMode())
+    }
+
+    /** Android 12+ paints the cold start from what it was told here, before any of our code runs. */
+    @Test
+    fun everyThemeChoiceIsHandedToTheSystemForTheNextColdStart() = runTest {
+        assertEquals(UiModeManager.MODE_NIGHT_AUTO, ThemeMode.SYSTEM.applicationNightMode)
+        assertEquals(UiModeManager.MODE_NIGHT_NO, ThemeMode.LIGHT.applicationNightMode)
+        assertEquals(UiModeManager.MODE_NIGHT_YES, ThemeMode.DARK.applicationNightMode)
+
+        val storeScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = storeScope.backgroundScope,
+            produceFile = { File(tempFolder.newFolder("ds_night"), "shizuku_night.preferences_pb") },
+        )
+        val handedOver = mutableListOf<ThemeMode>()
+        val store = ShizukuConfigStore(dataStore, applySystemThemeMode = { handedOver += it })
+
+        store.setThemeMode(ThemeMode.DARK)
+        store.setThemeMode(ThemeMode.LIGHT)
+        store.setThemeMode(ThemeMode.SYSTEM)
+        assertEquals(listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM), handedOver)
     }
 }

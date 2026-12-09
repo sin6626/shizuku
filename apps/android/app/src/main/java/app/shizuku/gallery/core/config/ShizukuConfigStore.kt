@@ -56,6 +56,8 @@ object ServerUrlNormalizer {
 class ShizukuConfigStore(
     private val dataStore: DataStore<Preferences>,
     private val bootThemePrefs: SharedPreferences? = null,
+    /** Hands the choice to the system as well, which paints the next cold start before any of our code runs. */
+    private val applySystemThemeMode: (ThemeMode) -> Unit = {},
 ) {
     constructor(context: Context) : this(
         dataStore = context.applicationContext.shizukuConfigDataStore,
@@ -63,6 +65,7 @@ class ShizukuConfigStore(
             BOOT_THEME_PREFS_NAME,
             Context.MODE_PRIVATE,
         ),
+        applySystemThemeMode = { mode -> applyApplicationNightMode(context.applicationContext, mode) },
     )
 
     val configFlow: Flow<ShizukuConfig> = dataStore.data
@@ -91,6 +94,7 @@ class ShizukuConfigStore(
 
     suspend fun setThemeMode(mode: ThemeMode): ThemeMode {
         mirrorBootThemeMode(mode)
+        applySystemThemeMode(mode)
         dataStore.edit { prefs ->
             if (mode == ThemeMode.SYSTEM) {
                 prefs.remove(KEY_THEME_MODE)
@@ -132,11 +136,17 @@ class ShizukuConfigStore(
         }.apply()
     }
 
-    private companion object {
-        const val BOOT_THEME_PREFS_NAME = "shizuku_theme_boot"
-        const val KEY_THEME_MODE_RAW = "theme_mode"
-        val KEY_SERVER_BASE_URL = stringPreferencesKey("server_base_url")
-        val KEY_API_TOKEN = stringPreferencesKey("api_token")
-        val KEY_THEME_MODE = stringPreferencesKey(KEY_THEME_MODE_RAW)
+    companion object {
+        private const val BOOT_THEME_PREFS_NAME = "shizuku_theme_boot"
+        private const val KEY_THEME_MODE_RAW = "theme_mode"
+        private val KEY_SERVER_BASE_URL = stringPreferencesKey("server_base_url")
+        private val KEY_API_TOKEN = stringPreferencesKey("api_token")
+        private val KEY_THEME_MODE = stringPreferencesKey(KEY_THEME_MODE_RAW)
+
+        /** The same boot hint as [peekCachedThemeMode], for the application before any store exists. */
+        fun peekBootThemeMode(context: Context): ThemeMode = ThemeMode.fromWireValue(
+            context.getSharedPreferences(BOOT_THEME_PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_THEME_MODE_RAW, null),
+        )
     }
 }

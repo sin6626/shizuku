@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.work.WorkManager
 import app.shizuku.gallery.core.config.ShizukuConfigStore
+import app.shizuku.gallery.core.config.applyApplicationNightMode
 import app.shizuku.gallery.core.media.AndroidHeicTranscoder
 import app.shizuku.gallery.core.media.ImageTranscoder
 import app.shizuku.gallery.core.network.ShizukuApiClient
@@ -108,6 +109,8 @@ class ShizukuApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Brings the system up to date with a choice made before it knew about it (an update from 0.1.2, say).
+        applyApplicationNightMode(this, ShizukuConfigStore.peekBootThemeMode(this))
         // Opportunistically sweep expired forward-share temp files at startup without blocking UI
         appScope.launch {
             runCatching { container.forwardShareManager.cleanupExpired() }
