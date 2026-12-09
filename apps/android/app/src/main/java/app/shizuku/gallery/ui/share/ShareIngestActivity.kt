@@ -1,15 +1,15 @@
 package app.shizuku.gallery.ui.share
 
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +22,8 @@ import app.shizuku.gallery.core.ocr.OcrResult
 import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedLocalImage
 import app.shizuku.gallery.ui.theme.ShizukuTheme
+import app.shizuku.gallery.ui.theme.applyShizukuSystemBars
+import app.shizuku.gallery.ui.theme.isSystemNightMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -46,9 +48,11 @@ class ShareIngestActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.WHITE, Color.WHITE),
+        val container = ShizukuApp.resolveContainer(this)
+        val initialThemeMode = container.configStore.peekCachedThemeMode()
+        applyShizukuSystemBars(
+            darkTheme = initialThemeMode.resolvesToDark(isSystemNightMode()),
+            paintWindowBackground = false,
         )
 
         if (!initializeFromIntent(intent)) {
@@ -57,7 +61,18 @@ class ShareIngestActivity : ComponentActivity() {
         }
 
         setContent {
-            ShizukuTheme {
+            val themeMode by container.configStore.themeModeFlow.collectAsState(initial = initialThemeMode)
+            val darkTheme = themeMode.resolvesToDark(isSystemInDarkTheme())
+
+            DisposableEffect(darkTheme) {
+                applyShizukuSystemBars(
+                    darkTheme = darkTheme,
+                    paintWindowBackground = false,
+                )
+                onDispose {}
+            }
+
+            ShizukuTheme(themeMode = themeMode, darkTheme = darkTheme) {
                 ShareIngestSheet(
                     state = uiState,
                     onDismiss = { dismissWithoutSaving() },

@@ -1,12 +1,14 @@
 package app.shizuku.gallery.core.config
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.net.URI
@@ -53,17 +55,51 @@ object ServerUrlNormalizer {
 
 class ShizukuConfigStore(
     private val dataStore: DataStore<Preferences>,
+    private val bootThemePrefs: SharedPreferences? = null,
 ) {
-    constructor(context: Context) : this(context.applicationContext.shizukuConfigDataStore)
+    constructor(context: Context) : this(
+        dataStore = context.applicationContext.shizukuConfigDataStore,
+        bootThemePrefs = context.applicationContext.getSharedPreferences(
+            BOOT_THEME_PREFS_NAME,
+            Context.MODE_PRIVATE,
+        ),
+    )
 
-    val configFlow: Flow<ShizukuConfig> = dataStore.data.map { prefs ->
-        ShizukuConfig(
-            serverBaseUrl = prefs[KEY_SERVER_BASE_URL].orEmpty(),
-            apiToken = prefs[KEY_API_TOKEN].orEmpty(),
-        )
-    }
+    val configFlow: Flow<ShizukuConfig> = dataStore.data
+        .map { prefs ->
+            ShizukuConfig(
+                serverBaseUrl = prefs[KEY_SERVER_BASE_URL].orEmpty(),
+                apiToken = prefs[KEY_API_TOKEN].orEmpty(),
+            )
+        }
+        .distinctUntilChanged()
+
+    val themeModeFlow: Flow<ThemeMode> = dataStore.data
+        .map { prefs -> ThemeMode.fromWireValue(prefs[KEY_THEME_MODE]) }
+        .distinctUntilChanged()
 
     suspend fun currentConfig(): ShizukuConfig = configFlow.first()
+
+    suspend fun currentThemeMode(): ThemeMode = themeModeFlow.first()
+
+    /**
+     * Synchronous boot-time hint used before the first Compose frame so an explicit Dark or Light
+     * override never flashes the wrong window background during cold start.
+     */
+    fun peekCachedThemeMode(): ThemeMode =
+        ThemeMode.fromWireValue(bootThemePrefs?.getString(KEY_THEME_MODE_RAW, null))
+
+    suspend fun setThemeMode(mode: ThemeMode): ThemeMode {
+        mirrorBootThemeMode(mode)
+        dataStore.edit { prefs ->
+            if (mode == ThemeMode.SYSTEM) {
+                prefs.remove(KEY_THEME_MODE)
+            } else {
+                prefs[KEY_THEME_MODE] = mode.wireValue
+            }
+        }
+        return mode
+    }
 
     suspend fun save(serverBaseUrl: String, apiToken: String): ShizukuConfig {
         val normalizedUrl = ServerUrlNormalizer.normalize(serverBaseUrl)
@@ -77,6 +113,7 @@ class ShizukuConfigStore(
         return ShizukuConfig(serverBaseUrl = normalizedUrl, apiToken = trimmedToken)
     }
 
+    /** Clears only server credentials; the user's appearance preference stays intact. */
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(KEY_SERVER_BASE_URL)
@@ -84,8 +121,22 @@ class ShizukuConfigStore(
         }
     }
 
+    private fun mirrorBootThemeMode(mode: ThemeMode) {
+        val prefs = bootThemePrefs ?: return
+        prefs.edit().apply {
+            if (mode == ThemeMode.SYSTEM) {
+                remove(KEY_THEME_MODE_RAW)
+            } else {
+                putString(KEY_THEME_MODE_RAW, mode.wireValue)
+            }
+        }.apply()
+    }
+
     private companion object {
+        const val BOOT_THEME_PREFS_NAME = "shizuku_theme_boot"
+        const val KEY_THEME_MODE_RAW = "theme_mode"
         val KEY_SERVER_BASE_URL = stringPreferencesKey("server_base_url")
         val KEY_API_TOKEN = stringPreferencesKey("api_token")
+        val KEY_THEME_MODE = stringPreferencesKey(KEY_THEME_MODE_RAW)
     }
 }
