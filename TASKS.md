@@ -215,7 +215,7 @@
     - 更新并复跑 Robolectric + Roborazzi 截图测试，上传真实 PNG Artifact。
   - **UI/UX 专项门禁**：推送临时分支跑通 Android CI 单测、Lint 与 Roborazzi 截图 → 下载 PNG Artifact 经 **`Claude Opus 5.5 (high)` UI/UX 专项打磨** → 复跑 CI 并交付只读 Reviewer（`Claude Opus 5.5 xhigh`）终审。
 
-- [ ] **T22 · 完成 Android Release 签名配置与 `v0.1.0` APK 发布**
+- [x] **T22 · 完成 Android Release 签名配置与 `v0.1.0` APK 发布**
   - **交付内容**：
     - 在 GitHub 仓库 Secrets 配置完整 4 项 Android Keystore 签名凭证（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）。
     - 推送 `v0.1.0` Tag 触发 `.github/workflows/android-release.yml`，产出已签名 R8 瘦身 Release APK 与 `SHA256SUMS.txt` 并发布至 GitHub Release。
@@ -237,7 +237,7 @@
   - **验证门禁**：`pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 与 `verify-prod-shell.sh` 全绿（含老库升级、零断链多图床回归、防 SSRF 与脱敏集成测试）。
   - **对应验收**：`AC-15`
 
-- [ ] **T24 · 实现 Web `/library/settings` 图床状态卡、图床列表与新增/编辑弹窗 + `verify-storage.mjs` [UI/UX 门禁]**
+- [x] **T24 · 实现 Web `/library/settings` 图床状态卡、图床列表与新增/编辑弹窗 + `verify-storage.mjs` [UI/UX 门禁]**
   - **交付内容**：
     - 在 `/library/settings` API Token 上方新增「图床」面板（`StoragePanel`、`StorageProfileDialog`、`StorageTestReport`、`storage-copy.ts`、`storage-settings.css`），补齐 `api.ts` 客户端方法与 `sanitizeLoggedBody` 打码。
     - 接入 `.claude/skills/verify/scripts/verify-storage.mjs` 至 `verify-interactions.mjs --suite all`，在桌面 `1440×900` 与移动 `390×844` 验证完整新增、测试、切换、上传、双图床并存加载与删除拦截。
