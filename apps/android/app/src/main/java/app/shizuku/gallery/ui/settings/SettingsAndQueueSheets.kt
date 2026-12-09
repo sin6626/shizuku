@@ -229,7 +229,13 @@ private fun ConnectionStatus(test: ConnectionTestState) {
                     .size(20.dp),
             )
         }
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = color,
+            // Pulled in with the tick, so the word sits one small step after the glyph, not after its empty box.
+            modifier = if (test is ConnectionTestState.Success) Modifier.offset(x = (-3).dp) else Modifier,
+        )
     }
 }
 

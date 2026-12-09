@@ -6,7 +6,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
@@ -131,4 +134,12 @@ internal fun ComposeContentTestRule.assertTouchTargetsAtLeast44dp() {
             node.size.width >= minimum - 1 && node.size.height >= minimum - 1,
         )
     }
+}
+
+/** On screen and not cut short: no ellipsis, no letters past its edge. */
+internal fun ComposeContentTestRule.assertTextWhole(text: String) {
+    val node = onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    assertTrue("\"$text\" is cut short", layouts.single().let { !it.hasVisualOverflow })
 }

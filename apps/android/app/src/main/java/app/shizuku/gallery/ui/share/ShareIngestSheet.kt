@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.share
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,9 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.media.AndroidHeicTranscoder
@@ -130,11 +135,13 @@ fun ShareIngestSheet(
                 )
                 return@ShizukuBottomSheet
             }
+            val scroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+                    .scrollEdges(scroll, ShizukuTheme.colors.separator)
+                    .verticalScroll(scroll)
                     .padding(top = ShizukuTokens.Space12),
             ) {
                 ReceivedPictures(state)
@@ -192,6 +199,21 @@ fun ShareIngestSheet(
     )
 }
 
+/** A hairline where more lies beyond the edge, so the last field never looks like the end of the sheet. */
+private fun Modifier.scrollEdges(scroll: ScrollState, separator: Color): Modifier =
+    drawWithContent {
+        drawContent()
+        val inset = ShizukuTokens.Space20.toPx()
+        val stroke = 1.dp.toPx()
+        if (scroll.canScrollBackward) {
+            drawLine(separator, Offset(inset, stroke / 2), Offset(size.width - inset, stroke / 2), stroke)
+        }
+        if (scroll.canScrollForward) {
+            val y = size.height - stroke / 2
+            drawLine(separator, Offset(inset, y), Offset(size.width - inset, y), stroke)
+        }
+    }
+
 @Composable
 private fun ErrorText(message: String?, modifier: Modifier = Modifier) {
     if (!message.isNullOrBlank()) {
@@ -213,10 +235,14 @@ private fun ReceivedPictures(state: ShareIngestUiState) {
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space16),
         ) {
-            ReceivedPrint(image = only, inHand = !state.stagingInProgress)
-            Column(verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4)) {
+            ReceivedPrint(image = only, inHand = !state.stagingInProgress, maxWidth = SinglePrintMaxWidth)
+            // Size on one line, kind and weight on the next: a wide picture never eats the unit.
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
+            ) {
                 OcrMark(state.ocrBadge)
-                SummaryText(formatImageTechSummary(only))
+                formatImageTechLines(only).forEach { SummaryText(it) }
             }
         }
     } else {
@@ -244,13 +270,13 @@ private fun ReceivedPictures(state: ShareIngestUiState) {
 
 /** Blue and white while the file is being copied, then colour rises to the top. */
 @Composable
-private fun ReceivedPrint(image: ShareImagePreviewItem, inHand: Boolean) {
+private fun ReceivedPrint(image: ShareImagePreviewItem, inHand: Boolean, maxWidth: Dp = 200.dp) {
     val colors = ShizukuTheme.colors
     val ratio = if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else 1f
     Box(
         modifier = Modifier
             .height(PrintHeight)
-            .width((PrintHeight * ratio).coerceIn(48.dp, 200.dp))
+            .width((PrintHeight * ratio).coerceIn(48.dp, maxWidth))
             .clip(ShizukuTokens.ShapePrint)
             .background(colors.ice)
             .border(1.dp, colors.printEdge, ShizukuTokens.ShapePrint),
@@ -267,6 +293,9 @@ private fun ReceivedPrint(image: ShareImagePreviewItem, inHand: Boolean) {
 }
 
 private val PrintHeight = 112.dp
+
+/** A lone wide picture leaves the words beside it room for a four-digit size and its unit. */
+private val SinglePrintMaxWidth = 160.dp
 
 @Composable
 private fun OcrMark(state: ShareOcrBadgeState) {
@@ -328,14 +357,13 @@ internal fun shouldDismissShareSheetOnRelease(
     return velocityPxPerSec >= velocityThresholdPxPerSec && dragOffsetPx > 0f
 }
 
-internal fun formatImageTechSummary(image: ShareImagePreviewItem?): String {
+/** "1200 × 900" and "PNG · 91.8 KB", each short enough to stand whole on its own line. */
+internal fun formatImageTechLines(image: ShareImagePreviewItem?): List<String> {
     if (image == null) {
-        return "准备中…"
+        return listOf("准备中…")
     }
+    val size = if (image.width > 0 && image.height > 0) "${image.width} × ${image.height}" else null
     val parts = mutableListOf<String>()
-    if (image.width > 0 && image.height > 0) {
-        parts.add("${image.width} × ${image.height}")
-    }
     val formatLabel = when {
         AndroidHeicTranscoder.isHeicOrHeif(image.mimeType) -> "HEIC 转 WebP"
         image.mimeType.equals("image/png", ignoreCase = true) -> "PNG"
@@ -347,7 +375,7 @@ internal fun formatImageTechSummary(image: ShareImagePreviewItem?): String {
     if (image.sizeBytes > 0L) {
         parts.add(formatByteSize(image.sizeBytes))
     }
-    return parts.joinToString(separator = " · ")
+    return listOfNotNull(size, parts.joinToString(separator = " · "))
 }
 
 internal fun formatByteSize(bytes: Long): String {

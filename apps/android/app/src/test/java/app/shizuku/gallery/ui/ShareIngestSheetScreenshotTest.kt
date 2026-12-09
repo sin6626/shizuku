@@ -83,6 +83,24 @@ class ShareIngestSheetScreenshotTest {
         composeRule.onRoot().captureRoboImage()
     }
 
+    /** A wide picture used to push its size off the line: "1200 × 900 · PNG · 91.8 …". */
+    @Test
+    fun oneWidePicture() {
+        show(
+            ShareIngestUiState(
+                images = listOf(
+                    received("venice").copy(mimeType = "image/png", width = 1920, height = 1080, sizeBytes = 94_003L),
+                ),
+                ocrBadge = ShareOcrBadgeState.Recognized(charCount = 85),
+                collections = collections,
+                sourceUrlDraft = "https://example.com/qa-v012-share",
+            ),
+        )
+        composeRule.assertTextWhole("1920 × 1080")
+        composeRule.assertTextWhole("PNG · 91.8 KB")
+        composeRule.onRoot().captureRoboImage()
+    }
+
     @Test
     fun severalPicturesPublic() {
         show(
