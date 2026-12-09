@@ -472,7 +472,7 @@ class GalleryControllerTest {
         assertEquals(initialM2Thumb, controller.state.value.mediaItems.first { it.id == "m2" }.thumbUrl)
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+    private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: suspend () -> Boolean) {
         val start = System.currentTimeMillis()
         while (!predicate()) {
             if (System.currentTimeMillis() - start > timeoutMs) {
