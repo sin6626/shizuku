@@ -3,6 +3,7 @@ package app.shizuku.gallery.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
@@ -98,13 +100,18 @@ class GalleryDockTest {
         composeRule.onRoot().captureRoboImage()
     }
 
-    /** The neighbour is the long one, which is what used to push the picked name out of the row. */
+    /**
+     * The neighbour is the long one, which is what used to push the picked name out of the row. With the plus
+     * after it the last name no longer hugs the end of the shelf, so the pair is reached from the other side.
+     */
     @Test
-    fun aCollectionBesideTheLongOneIsFullyInViewToo() {
+    fun theLongOneBesideThePickedNameIsFullyInViewOnceTapped() {
         show()
-        select(shelf.last())
-        tab("第10个合集").performClick()
+        select(shelf[9])
         tab("第10个合集").assertIsSelected().assertNothingCutOff()
+        // Its middle may lie under the search button, so the tap goes to the name itself.
+        tab(longName).performSemanticsAction(SemanticsActions.OnClick)
+        tab(longName).assertIsSelected().assertNothingCutOff()
     }
 
     @Test

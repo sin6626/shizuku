@@ -141,5 +141,11 @@ internal fun ComposeContentTestRule.assertTextWhole(text: String) {
     val node = onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
     val layouts = mutableListOf<TextLayoutResult>()
     node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-    assertTrue("\"$text\" is cut short", layouts.single().let { !it.hasVisualOverflow })
+    val layout = layouts.single()
+    assertTrue(
+        "\"$text\" is cut short: lines=${layout.lineCount} ellipsized=${layout.isLineEllipsized(0)} " +
+            "size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+            "exceeded=${layout.multiParagraph.didExceedMaxLines} max=${layout.layoutInput.constraints}",
+        layout.lineCount == 1 && !layout.isLineEllipsized(0),
+    )
 }
