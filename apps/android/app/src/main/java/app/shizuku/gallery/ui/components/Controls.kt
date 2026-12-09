@@ -14,10 +14,12 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -357,7 +359,10 @@ fun NameChip(
     }
 }
 
-/** Three-state restrained segmented control for Follow System / Light / Dark appearance. */
+/**
+ * Three-state restrained segmented control for Follow System / Light / Dark appearance.
+ * One plain track, one thumb that slides between the three places (no frame around a frame).
+ */
 @Composable
 fun ThemeModeSegmentedControl(
     selected: ThemeMode,
@@ -365,49 +370,63 @@ fun ThemeModeSegmentedControl(
     modifier: Modifier = Modifier,
 ) {
     val colors = ShizukuTheme.colors
+    val reducedMotion = rememberReducedMotion()
     val segmentShape = RoundedCornerShape(6.dp)
-    Row(
+    val modes = ThemeMode.entries
+    val slot by animateFloatAsState(
+        targetValue = modes.indexOf(selected).toFloat(),
+        animationSpec = tween(
+            durationMillis = ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS, reducedMotion),
+            easing = ShizukuTokens.ContinuityEasing,
+        ),
+        label = "themeModeThumb",
+    )
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
-            .background(colors.mist)
-            .border(1.dp, colors.separator, ShizukuTokens.ShapeControl)
+            .background(colors.fill)
             .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemeMode.entries.forEach { mode ->
-            val picked = mode == selected
-            val pickedBg = if (colors.isDark) colors.fill else colors.wall
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(segmentShape)
-                    .then(
-                        if (picked) {
-                            Modifier
-                                .background(pickedBg, segmentShape)
-                                .border(1.dp, colors.separator, segmentShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .selectable(
-                        selected = picked,
-                        role = Role.Tab,
-                        onClick = { onSelect(mode) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = mode.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (picked) colors.ink else colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        val segmentWidth = maxWidth / modes.size
+        // Dark lifts the thumb the same way a picked collection chip is lifted; light keeps a white sheet.
+        Box(
+            modifier = Modifier
+                .offset { IntOffset((segmentWidth * slot).roundToPx(), 0) }
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .background(if (colors.isDark) colors.chipSelected else colors.wall, segmentShape)
+                .border(1.dp, if (colors.isDark) colors.chipSelectedBorder else colors.separator, segmentShape),
+        )
+        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            modes.forEach { mode ->
+                val picked = mode == selected
+                val textColor by animateColorAsState(
+                    targetValue = if (picked) colors.ink else colors.inkSecondary,
+                    animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS, reducedMotion)),
+                    label = "themeModeLabel",
                 )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(segmentShape)
+                        .selectable(
+                            selected = picked,
+                            role = Role.Tab,
+                            onClick = { onSelect(mode) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
