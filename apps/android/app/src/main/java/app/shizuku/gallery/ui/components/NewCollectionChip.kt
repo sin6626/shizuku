@@ -1,12 +1,16 @@
 package app.shizuku.gallery.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,9 +46,13 @@ import app.shizuku.gallery.ui.theme.ShizukuTokens
 /** Same limit as the server's collection name. */
 private const val MAX_NAME_LENGTH = 120
 
-/** Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on. */
+/**
+ * Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on.
+ * [compact] is the quiet form for a row that already has names in it: only the plus, at full touch size.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier) {
+fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val colors = ShizukuTheme.colors
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val writing = name
@@ -52,6 +60,16 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
         .height(ShizukuTokens.TouchTarget)
         .clip(ShizukuTokens.ShapeControl)
 
+    if (writing == null && compact) {
+        IconAction(
+            icon = ShizukuIcons.Plus,
+            label = "新建合集",
+            tint = colors.accentInk,
+            onClick = { name = "" },
+            modifier = modifier,
+        )
+        return
+    }
     if (writing == null) {
         Row(
             modifier = shape
@@ -74,6 +92,18 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier)
 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    // Back leaves the name unwritten, like the cross does.
+    BackHandler { name = null }
+    // Putting the keyboard away before a word was written means "never mind" as well.
+    val imeVisible = WindowInsets.isImeVisible
+    var imeSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeSeen = true
+        } else if (imeSeen && name.isNullOrBlank()) {
+            name = null
+        }
+    }
     val submit = {
         name = null
         if (writing.isNotBlank()) {

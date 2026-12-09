@@ -37,7 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -103,6 +107,19 @@ internal fun GalleryDock(
         else -> DockMode.COLLECTIONS
     }
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    // However search ends (the cross, "清空搜索", back), the keyboard leaves while the field is still there:
+    // a focused field taken away under an open keyboard makes it jump up once more on the way out.
+    val searching = mode == DockMode.SEARCH
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var wasSearching by remember { mutableStateOf(searching) }
+    LaunchedEffect(searching) {
+        if (wasSearching && !searching) {
+            keyboard?.hide()
+            focusManager.clearFocus(force = true)
+        }
+        wasSearching = searching
+    }
 
     AnimatedContent(
         targetState = mode,
@@ -240,8 +257,11 @@ private fun RowScope.CollectionNames(
                 item(key = "__retry__") {
                     TextAction(label = "合集没加载出来，重试", onClick = onRetryCollections)
                 }
-            } else if (state.collections.isEmpty() && !state.collectionsLoading) {
-                item(key = "__new__") { NewCollectionChip(onCreate = onCreateCollection) }
+            } else if (state.collections.isNotEmpty() || !state.collectionsLoading) {
+                // With names on the shelf a plus is enough; the words are only there to explain an empty one.
+                item(key = "__new__") {
+                    NewCollectionChip(onCreate = onCreateCollection, compact = state.collections.isNotEmpty())
+                }
             }
         }
     }
@@ -343,6 +363,7 @@ private fun SearchRow(query: String, onQueryChange: (String) -> Unit, onClose: (
     val colors = ShizukuTheme.colors
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
         // Coming back from a selection keeps the keyboard down: the results are what matters then.
         if (query.isEmpty()) {
@@ -394,7 +415,15 @@ private fun SearchRow(query: String, onQueryChange: (String) -> Unit, onClose: (
                 }
             },
         )
-        IconAction(icon = ShizukuIcons.Close, label = "关闭搜索", onClick = onClose)
+        IconAction(
+            icon = ShizukuIcons.Close,
+            label = "关闭搜索",
+            onClick = {
+                keyboard?.hide()
+                focusManager.clearFocus(force = true)
+                onClose()
+            },
+        )
     }
 }
 
