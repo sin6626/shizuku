@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -392,6 +393,37 @@ class DarkThemeScreenshotTest {
         composeRule.onNodeWithText("收到 1 张图片").assertIsDisplayed()
         composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
         composeRule.onNodeWithText("公开").assertIsOff()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkShareSheetOneWidePicture() {
+        showShare(
+            ShareIngestUiState(
+                images = listOf(
+                    received("venice").copy(mimeType = "image/png", width = 1920, height = 1080, sizeBytes = 94_003L),
+                ),
+                ocrBadge = ShareOcrBadgeState.Recognized(charCount = 85),
+                collections = shareCollections,
+                sourceUrlDraft = "https://example.com/qa-v012-share",
+            ),
+        )
+        composeRule.assertTextWhole("1920 × 1080")
+        composeRule.assertTextWhole("PNG · 91.8 KB")
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkViewerZoomedIn() {
+        showMain(SampleWall.state.copy(viewerMediaId = "flowers"))
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(Offset(centerX, height * 0.3f)) }
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkWallShelfEndsInAPlus() {
+        showMain(SampleWall.state.copy(collections = SampleWall.collections.take(2)))
+        composeRule.onNodeWithContentDescription("新建合集").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
