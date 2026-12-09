@@ -277,6 +277,10 @@ class GalleryWallScreenshotTest {
             ),
         )
         composeRule.onNodeWithText("测试连接").assertIsDisplayed()
+        composeRule.onNodeWithText("外观").assertIsDisplayed()
+        composeRule.onNodeWithText("跟随系统").assertIsSelected()
+        composeRule.onNodeWithText("浅色").assertIsDisplayed()
+        composeRule.onNodeWithText("深色").assertIsDisplayed()
         composeRule.onNodeWithText("上传队列").assertIsDisplayed()
         composeRule.onNodeWithText("回收站").assertIsDisplayed()
         composeRule.onNodeWithText("12.2 MB").assertIsDisplayed()

@@ -64,4 +64,42 @@ class ShizukuConfigStoreTest {
         store.clear()
         assertFalse(store.currentConfig().isConfigured)
     }
+
+    @Test
+    fun themeModeDefaultsToSystemPersistsExplicitChoicesAndSurvivesCredentialClear() = runTest {
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromWireValue(null))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromWireValue("unknown"))
+        assertEquals(ThemeMode.LIGHT, ThemeMode.fromWireValue("light"))
+        assertEquals(ThemeMode.DARK, ThemeMode.fromWireValue("DARK"))
+
+        assertTrue(ThemeMode.SYSTEM.resolvesToDark(systemDark = true))
+        assertFalse(ThemeMode.SYSTEM.resolvesToDark(systemDark = false))
+        assertFalse(ThemeMode.LIGHT.resolvesToDark(systemDark = true))
+        assertTrue(ThemeMode.DARK.resolvesToDark(systemDark = false))
+
+        val storeScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        val dataStoreFile = File(tempFolder.newFolder("ds_theme"), "shizuku_theme.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = storeScope.backgroundScope,
+            produceFile = { dataStoreFile },
+        )
+        val store = ShizukuConfigStore(dataStore)
+
+        assertEquals(ThemeMode.SYSTEM, store.currentThemeMode())
+
+        store.save("https://shizuku.example.com", "shz_test_token")
+        store.setThemeMode(ThemeMode.DARK)
+        assertEquals(ThemeMode.DARK, store.currentThemeMode())
+
+        // Clearing credentials must not reset the user's chosen appearance.
+        store.clear()
+        assertFalse(store.currentConfig().isConfigured)
+        assertEquals(ThemeMode.DARK, store.currentThemeMode())
+
+        store.setThemeMode(ThemeMode.LIGHT)
+        assertEquals(ThemeMode.LIGHT, store.currentThemeMode())
+
+        store.setThemeMode(ThemeMode.SYSTEM)
+        assertEquals(ThemeMode.SYSTEM, store.currentThemeMode())
+    }
 }

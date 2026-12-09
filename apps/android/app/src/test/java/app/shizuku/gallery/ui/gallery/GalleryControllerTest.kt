@@ -10,6 +10,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfigStore
+import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
@@ -384,6 +385,91 @@ class GalleryControllerTest {
         waitUntil { controller.state.value.mediaItems.single().ocrText == "蓝晒笔记" }
         assertTrue(bodies.any { it.startsWith("PATCH /api/v1/media/m1/ocr") && it.contains("蓝晒笔记") })
         assertEquals("识别到 4 字", controller.state.value.feedback?.message)
+    }
+
+    @Test
+    fun switchingThemeModePersistsWithoutReloadingTheWall() = runBlocking {
+        var mediaFetches = 0
+        serve { request ->
+            val path = request.path.orEmpty()
+            when {
+                path.startsWith("/api/v1/collections") -> """{"items":[]}"""
+                path.startsWith("/api/v1/media") -> {
+                    mediaFetches++
+                    """{"items":[${mediaJson("m1", "private")}],"nextCursor":null}"""
+                }
+                else -> null
+            }
+        }
+        connect()
+        waitUntil { controller.state.value.mediaItems.size == 1 && controller.state.value.loaded == LoadedWall(null, "") }
+        val fetchesBefore = mediaFetches
+
+        controller.setThemeMode(ThemeMode.DARK)
+        waitUntil { configStore.currentThemeMode() == ThemeMode.DARK }
+        assertEquals(ThemeMode.DARK, controller.state.value.themeMode)
+
+        controller.setThemeMode(ThemeMode.LIGHT)
+        waitUntil { configStore.currentThemeMode() == ThemeMode.LIGHT }
+        assertEquals(ThemeMode.LIGHT, controller.state.value.themeMode)
+
+        controller.setThemeMode(ThemeMode.SYSTEM)
+        waitUntil { configStore.currentThemeMode() == ThemeMode.SYSTEM }
+        assertEquals(ThemeMode.SYSTEM, controller.state.value.themeMode)
+
+        assertEquals("Theme changes must never trigger gallery refetches", fetchesBefore, mediaFetches)
+        assertEquals(listOf("m1"), controller.state.value.mediaItems.map { it.id })
+    }
+
+    @Test
+    fun switchingCollectionsReusesSnapshotsAndPreservesValidSignedUrls() = runBlocking {
+        var listRound = 0
+        var collectionFetches = 0
+        fun signed(media: String, minute: String) = media
+            .replace("/_mock-s3/private/", "https://x.r2.cloudflarestorage.com/")
+            .replace(".webp\"", ".webp?X-Amz-Date=20261209T12${minute}00Z&X-Amz-Expires=900\"")
+
+        serve { request ->
+            val path = request.path.orEmpty()
+            when {
+                path.startsWith("/api/v1/collections") ->
+                    """{"items":[${collectionJson("c1", "cobalt", "蓝白研究")}]}"""
+
+                path.startsWith("/api/v1/media") && path.contains("collection=cobalt") -> {
+                    collectionFetches++
+                    """{"items":[${signed(mediaJson("m1", "private"), "02")}],"nextCursor":null}"""
+                }
+
+                path.startsWith("/api/v1/media") -> {
+                    val minute = if (listRound++ == 0) "00" else "04"
+                    """{"items":[${signed(mediaJson("m1", "private"), minute)},${signed(mediaJson("m2", "public"), minute)}],"nextCursor":null}"""
+                }
+
+                else -> null
+            }
+        }
+
+        connect()
+        waitUntil { controller.state.value.mediaItems.size == 2 && controller.state.value.collections.size == 1 }
+        val initialM2Thumb = controller.state.value.mediaItems.first { it.id == "m2" }.thumbUrl
+        assertTrue(initialM2Thumb.contains("X-Amz-Date=20261209T120000Z"))
+
+        val cobalt = controller.state.value.collections.single()
+        controller.openCollection(cobalt)
+        waitUntil { controller.state.value.loaded == LoadedWall("c1", "") && controller.state.value.mediaItems.map { it.id } == listOf("m1") }
+
+        // Tapping the already-active collection is a no-op.
+        val fetchesAfterOpen = collectionFetches
+        controller.openCollection(cobalt)
+        assertEquals(fetchesAfterOpen, collectionFetches)
+
+        // Returning to "全部" restores the home snapshot atomically with zero empty flash,
+        // and the silent refresh preserves m2's still-valid signed URL from session memory.
+        controller.clearCollectionFilter()
+        assertEquals(listOf("m1", "m2"), controller.state.value.mediaItems.map { it.id })
+        assertEquals(LoadedWall(null, ""), controller.state.value.loaded)
+        waitUntil { listRound >= 2 && !controller.state.value.isLoading }
+        assertEquals(initialM2Thumb, controller.state.value.mediaItems.first { it.id == "m2" }.thumbUrl)
     }
 
     private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
