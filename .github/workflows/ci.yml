@@ -127,7 +127,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           ./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease \
-            -PshizukuVersionName="0.1.2" \
+            -PshizukuVersionName="0.1.3" \
             -PshizukuVersionCode="${RUN_NUMBER}" \
             --no-daemon \
             --stacktrace
