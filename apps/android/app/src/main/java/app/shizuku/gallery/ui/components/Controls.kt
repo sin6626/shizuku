@@ -38,7 +38,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,6 +68,7 @@ import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import kotlin.math.ceil
 
 /** True when system animations are off: motion falls back to a 150ms fade. */
 @Composable
@@ -136,6 +141,9 @@ fun ActionButton(
     val colors = ShizukuTheme.colors
     val fillTone = if (danger) colors.dangerFill else colors.accent
     val inkTone = if (danger) colors.danger else colors.ink
+    // At night a faded fill melts into the wall: a resting secondary button keeps its face and a hairline,
+    // and only its words step back.
+    val quietAtNight = colors.isDark && !primary && !enabled
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -149,10 +157,11 @@ fun ActionButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled || quietAtNight) 1f else 0.45f)
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
             .background(if (primary) fillTone else colors.fill)
+            .then(if (quietAtNight) Modifier.border(1.dp, colors.separator, ShizukuTokens.ShapeControl) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -168,6 +177,7 @@ fun ActionButton(
             style = MaterialTheme.typography.titleMedium,
             color = if (primary) colors.onAccent else inkTone,
             maxLines = 1,
+            modifier = if (quietAtNight) Modifier.alpha(0.45f) else Modifier,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -250,6 +260,10 @@ fun LineField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val line = if (focused) colors.accentInk else colors.separator
+    // Only words that really run past the field fade out; a short one keeps its last letter.
+    var textWidth by remember { mutableIntStateOf(0) }
+    var roomWidth by remember { mutableIntStateOf(0) }
+    val overflows = textWidth > roomWidth
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -260,6 +274,7 @@ fun LineField(
         interactionSource = interaction,
         textStyle = MaterialTheme.typography.bodyLarge,
         cursorBrush = SolidColor(colors.accentInk),
+        onTextLayout = { layout -> textWidth = ceil(layout.getLineRight(0)).toInt() },
         modifier = modifier
             .fillMaxWidth()
             .drawBehind {
@@ -280,7 +295,8 @@ fun LineField(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (singleLine && !focused) Modifier.softEnd() else Modifier)
+                        .onSizeChanged { roomWidth = it.width }
+                        .then(if (singleLine && !focused && overflows) Modifier.softEnd() else Modifier)
                         .padding(vertical = ShizukuTokens.Space12),
                 ) {
                     if (value.isEmpty()) {
@@ -402,11 +418,15 @@ fun ThemeModeSegmentedControl(
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             modes.forEach { mode ->
                 val picked = mode == selected
-                val textColor by animateColorAsState(
-                    targetValue = if (picked) colors.ink else colors.inkSecondary,
-                    animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS, reducedMotion)),
-                    label = "themeModeLabel",
-                )
+                // Only a move within one theme fades; across light and dark the words change with the track,
+                // or for a moment they would be pale on white or dim on black.
+                val textColor = key(colors.isDark) {
+                    animateColorAsState(
+                        targetValue = if (picked) colors.ink else colors.inkSecondary,
+                        animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_PILL_MS, reducedMotion)),
+                        label = "themeModeLabel",
+                    ).value
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
