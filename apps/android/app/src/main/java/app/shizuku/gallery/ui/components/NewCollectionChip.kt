@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
@@ -49,10 +50,16 @@ private const val MAX_NAME_LENGTH = 120
 /**
  * Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on.
  * [compact] is the quiet form for a row that already has names in it: only the plus, at full touch size.
+ * [writingWidth] lets a scrolling row give the name line all of its width, so no scrap of a neighbour stays beside it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun NewCollectionChip(
+    onCreate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    writingWidth: Dp = 168.dp,
+) {
     val colors = ShizukuTheme.colors
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val writing = name
@@ -124,7 +131,7 @@ fun NewCollectionChip(onCreate: (String) -> Unit, modifier: Modifier = Modifier,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = shape
-            .width(168.dp)
+            .width(writingWidth)
             .background(colors.chipSelected)
             .then(borderMod)
             .focusRequester(focus)

@@ -260,7 +260,12 @@ private fun RowScope.CollectionNames(
             } else if (state.collections.isNotEmpty() || !state.collectionsLoading) {
                 // With names on the shelf a plus is enough; the words are only there to explain an empty one.
                 item(key = "__new__") {
-                    NewCollectionChip(onCreate = onCreateCollection, compact = state.collections.isNotEmpty())
+                    val compact = state.collections.isNotEmpty()
+                    NewCollectionChip(
+                        onCreate = onCreateCollection,
+                        compact = compact,
+                        writingWidth = if (compact) maxWidth else 168.dp,
+                    )
                 }
             }
         }

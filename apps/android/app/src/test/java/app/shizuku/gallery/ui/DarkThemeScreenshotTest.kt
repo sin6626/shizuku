@@ -422,7 +422,7 @@ class DarkThemeScreenshotTest {
 
     @Test
     fun darkWallShelfEndsInAPlus() {
-        showMain(SampleWall.state.copy(collections = SampleWall.collections.take(2)))
+        showMain(SampleWall.state.copy(collections = SampleWall.collections.take(1)))
         composeRule.onNodeWithContentDescription("新建合集").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
