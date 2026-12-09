@@ -7,12 +7,12 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,8 +39,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
@@ -53,6 +57,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 internal const val VIEWER_PAGER_TEST_TAG = "shizuku_viewer_pager"
+
+private enum class ViewerSlot { Stage, Panel }
 
 /** Opens on [initialMediaId]; after that the pager leads and reports through [onPageChanged]. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -143,7 +149,22 @@ fun MediaViewerScreen(
             next()
         }
     }
-    val collapse = { whenDraftIsSettled { detailsExpanded = false } }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // The keyboard leaves with the fields it writes into, never after them.
+    val putKeyboardAway = {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    val closeDetails = {
+        putKeyboardAway()
+        detailsExpanded = false
+    }
+    val close = {
+        putKeyboardAway()
+        onClose()
+    }
+    val collapse = { whenDraftIsSettled(closeDetails) }
     BackHandler(enabled = detailsExpanded) { collapse() }
 
     val scope = rememberCoroutineScope()
@@ -170,132 +191,155 @@ fun MediaViewerScreen(
     val colors = ShizukuTheme.colors
     val wallColor = colors.wall
     val chrome = Modifier.graphicsLayer { alpha = arrived.value * computeViewerChromeAlpha(progress()) }
+    // Looking closely, the words step aside and the picture may use the whole screen.
+    val wordsShown = animateFloatAsState(
+        targetValue = if (zoomed) 0f else 1f,
+        animationSpec = tween(ShizukuTokens.MOTION_REDUCED_MS),
+        label = "wordsShown",
+    )
+
+    val stage: @Composable (panelHeight: Int) -> Unit = { panelHeight ->
+        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(VIEWER_PAGER_TEST_TAG),
+                pageSpacing = ShizukuTokens.WallGap,
+                beyondViewportPageCount = 1,
+                // Unsaved words belong to this picture.
+                userScrollEnabled = !isDirty,
+                key = { index -> items[index].id },
+            ) { pageIndex ->
+                val pageMedia = items[pageIndex]
+                val isCurrentPage = pageIndex == pagerState.currentPage
+                ViewerPage(
+                    media = pageMedia,
+                    serverBaseUrl = serverBaseUrl,
+                    previewBitmap = previewBitmaps[pageMedia.id],
+                    isCurrentPage = isCurrentPage,
+                    isPulled = isCurrentPage && isPulled,
+                    panelHeight = panelHeight.toFloat(),
+                    distance = {
+                        (pageIndex - pagerState.currentPage - pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                    },
+                    pulled = { if (isCurrentPage) dragY.value else 0f },
+                    pullScale = { if (isCurrentPage) computeViewerPullScale(progress()) else 1f },
+                    reducedMotion = reducedMotion,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    onZoomedChange = { zoomed = it },
+                    onPullDragDelta = { deltaY ->
+                        scope.launch { dragY.snapTo((dragY.value + deltaY).coerceAtLeast(0f)) }
+                    },
+                    onPullDragEnd = { velocityY ->
+                        val letGo = shouldDismissViewerPull(
+                            dragOffsetPx = dragY.value,
+                            velocityPxPerSec = velocityY,
+                            dismissThresholdPx = dismissThresholdPx,
+                        )
+                        if (letGo && !isDirty) {
+                            close()
+                        } else {
+                            if (letGo) {
+                                whenDraftIsSettled(close)
+                            }
+                            scope.launch {
+                                dragY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(
+                                        ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion),
+                                        easing = ShizukuTokens.ContinuityEasing,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !zoomed,
+                enter = fadeIn(tween(ShizukuTokens.MOTION_REDUCED_MS)),
+                exit = fadeOut(tween(ShizukuTokens.MOTION_REDUCED_MS)),
+            ) {
+                Row(
+                    modifier = chrome
+                        .fillMaxWidth()
+                        .padding(start = ShizukuTokens.Space4, end = ShizukuTokens.Space20),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconAction(
+                        icon = ShizukuIcons.ArrowLeft,
+                        label = "返回",
+                        onClick = { whenDraftIsSettled(close) },
+                    )
+                    Text(
+                        text = "${currentIndex + 1} / ${items.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkTertiary,
+                    )
+                }
+            }
+        }
+    }
+
+    val panel: @Composable () -> Unit = {
+        ViewerDetailPanel(
+            media = currentMedia,
+            draft = draft ?: written,
+            isDirty = isDirty,
+            collections = collections,
+            expanded = detailsExpanded,
+            isMutating = isMutating,
+            isForwarding = isForwarding,
+            isRecognizing = isRecognizing,
+            reducedMotion = reducedMotion,
+            onDraftChange = { draft = it },
+            onSetExpanded = { expand ->
+                if (expand) {
+                    detailsExpanded = true
+                } else {
+                    collapse()
+                }
+            },
+            onForwardShare = { onForwardShare(currentMedia) },
+            onCopyPublicLink = { onCopyPublicLink(currentMedia) },
+            onToggleVisibility = { onToggleVisibility(currentMedia) },
+            onRecognizeText = { onRecognizeText(currentMedia) },
+            onCreateCollection = onCreateCollection,
+            onSave = {
+                putKeyboardAway()
+                save(draft ?: written, closeDetails)
+            },
+            onTrash = { onTrash(currentMedia) },
+            modifier = chrome.graphicsLayer { alpha = wordsShown.value },
+        )
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind { drawRect(wallColor, alpha = computeViewerBackdropAlpha(progress())) },
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .clipToBounds(),
-            ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag(VIEWER_PAGER_TEST_TAG),
-                    pageSpacing = ShizukuTokens.WallGap,
-                    beyondViewportPageCount = 1,
-                    // Unsaved words belong to this picture.
-                    userScrollEnabled = !isDirty,
-                    key = { index -> items[index].id },
-                ) { pageIndex ->
-                    val pageMedia = items[pageIndex]
-                    val isCurrentPage = pageIndex == pagerState.currentPage
-                    ViewerPage(
-                        media = pageMedia,
-                        serverBaseUrl = serverBaseUrl,
-                        previewBitmap = previewBitmaps[pageMedia.id],
-                        isCurrentPage = isCurrentPage,
-                        isPulled = isCurrentPage && isPulled,
-                        distance = {
-                            (pageIndex - pagerState.currentPage - pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                        },
-                        pulled = { if (isCurrentPage) dragY.value else 0f },
-                        pullScale = { if (isCurrentPage) computeViewerPullScale(progress()) else 1f },
-                        reducedMotion = reducedMotion,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        onZoomedChange = { zoomed = it },
-                        onPullDragDelta = { deltaY ->
-                            scope.launch { dragY.snapTo((dragY.value + deltaY).coerceAtLeast(0f)) }
-                        },
-                        onPullDragEnd = { velocityY ->
-                            val letGo = shouldDismissViewerPull(
-                                dragOffsetPx = dragY.value,
-                                velocityPxPerSec = velocityY,
-                                dismissThresholdPx = dismissThresholdPx,
-                            )
-                            if (letGo && !isDirty) {
-                                onClose()
-                            } else {
-                                if (letGo) {
-                                    whenDraftIsSettled(onClose)
-                                }
-                                scope.launch {
-                                    dragY.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = tween(
-                                            ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion),
-                                            easing = ShizukuTokens.ContinuityEasing,
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                }
-
-                // Looking closely: the picture takes the whole stage and the words step aside.
-                // Qualified: the enclosing Column would otherwise claim this call.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !zoomed,
-                    enter = fadeIn(tween(ShizukuTokens.MOTION_REDUCED_MS)),
-                    exit = fadeOut(tween(ShizukuTokens.MOTION_REDUCED_MS)),
-                ) {
-                    Row(
-                        modifier = chrome
-                            .fillMaxWidth()
-                            .padding(start = ShizukuTokens.Space4, end = ShizukuTokens.Space20),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        IconAction(
-                            icon = ShizukuIcons.ArrowLeft,
-                            label = "返回",
-                            onClick = { whenDraftIsSettled(onClose) },
-                        )
-                        Text(
-                            text = "${currentIndex + 1} / ${items.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.inkTertiary,
-                        )
-                    }
+        // Below the status bar, whatever the keyboard does: the panel can grow up to there and no further.
+        SubcomposeLayout(modifier = Modifier.fillMaxSize().statusBarsPadding()) { constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            // The panel is measured first, so the picture rests above it in the very same frame.
+            val words = subcompose(ViewerSlot.Panel, panel)
+                .map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+            val panelHeight = words.maxOfOrNull { it.height } ?: 0
+            val pictures = subcompose(ViewerSlot.Stage) { stage(panelHeight) }
+                .map { it.measure(Constraints.fixed(width, height)) }
+            layout(width, height) {
+                pictures.forEach { it.place(0, 0) }
+                // Zoomed in, the words sink under the picture while they fade, and are gone once faded.
+                if (wordsShown.value > 0f) {
+                    words.forEach { it.place(0, height - it.height, zIndex = if (zoomed) -1f else 1f) }
                 }
             }
-
-            ViewerDetailPanel(
-                media = currentMedia,
-                draft = draft ?: written,
-                isDirty = isDirty,
-                collections = collections,
-                expanded = detailsExpanded,
-                isMutating = isMutating,
-                isForwarding = isForwarding,
-                isRecognizing = isRecognizing,
-                reducedMotion = reducedMotion,
-                onDraftChange = { draft = it },
-                onSetExpanded = { expand ->
-                    if (expand) {
-                        detailsExpanded = true
-                    } else {
-                        collapse()
-                    }
-                },
-                onForwardShare = { onForwardShare(currentMedia) },
-                onCopyPublicLink = { onCopyPublicLink(currentMedia) },
-                onToggleVisibility = { onToggleVisibility(currentMedia) },
-                onRecognizeText = { onRecognizeText(currentMedia) },
-                onCreateCollection = onCreateCollection,
-                onSave = { save(draft ?: written) { detailsExpanded = false } },
-                onTrash = { onTrash(currentMedia) },
-                modifier = chrome,
-            )
         }
 
         afterDraft?.let { next ->

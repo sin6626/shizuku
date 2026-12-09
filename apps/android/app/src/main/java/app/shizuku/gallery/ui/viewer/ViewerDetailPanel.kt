@@ -33,9 +33,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
@@ -98,11 +103,48 @@ internal fun ViewerDetailPanel(
     val toggleThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    val settle by rememberUpdatedState { velocityY: Float ->
+        onSetExpanded(
+            resolveViewerPanelDragTarget(
+                currentlyExpanded = expanded,
+                accumulatedDragY = dragged,
+                velocityY = velocityY,
+                thresholdPx = toggleThresholdPx,
+            ),
+        )
+        dragged = 0f
+    }
+    // The details scroll first; what they cannot take (pulling down at the top) moves the panel itself.
+    val handOver = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    dragged += available.y
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (dragged != 0f) {
+                    settle(available.y)
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.wall)
+            // Anywhere on the panel, not only its top line: the whole of it is one thing to pull.
+            .nestedScroll(handOver)
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { dragged += it },
+                onDragStarted = { dragged = 0f },
+                onDragStopped = { velocity -> settle(velocity) },
+            )
             .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing))
             .bottomSafePadding()
             .imePadding()
@@ -117,21 +159,6 @@ internal fun ViewerDetailPanel(
                     indication = null,
                     onClickLabel = if (expanded) "收起详细" else "展开详细",
                     onClick = { onSetExpanded(!expanded) },
-                )
-                .draggable(
-                    orientation = Orientation.Vertical,
-                    state = rememberDraggableState { dragged += it },
-                    onDragStarted = { dragged = 0f },
-                    onDragStopped = { velocity ->
-                        onSetExpanded(
-                            resolveViewerPanelDragTarget(
-                                currentlyExpanded = expanded,
-                                accumulatedDragY = dragged,
-                                velocityY = velocity,
-                                thresholdPx = toggleThresholdPx,
-                            ),
-                        )
-                    },
                 ),
         ) {
             GrabHandle()

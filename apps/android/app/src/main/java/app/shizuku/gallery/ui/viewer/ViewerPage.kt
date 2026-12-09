@@ -51,7 +51,11 @@ import kotlin.math.roundToInt
 
 private const val MOTION_ZOOM_MS = 300
 
-/** One picture of the viewer. [pulled] and [pullScale] are read while laying out, so a pull never recomposes it. */
+/**
+ * One picture of the viewer. [pulled] and [pullScale] are read while laying out, so a pull never recomposes it.
+ * The page spans the whole stage; at rest the picture stands above the [panelHeight] of words over its foot,
+ * and zoomed in it may cover all of it.
+ */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun ViewerPage(
@@ -60,6 +64,7 @@ internal fun ViewerPage(
     previewBitmap: ImageBitmap?,
     isCurrentPage: Boolean,
     isPulled: Boolean,
+    panelHeight: Float,
     distance: () -> Float,
     pulled: () -> Float,
     pullScale: () -> Float,
@@ -77,9 +82,12 @@ internal fun ViewerPage(
     var moving by remember { mutableStateOf<Job?>(null) }
     // The gesture outlives many recompositions, and letting go has to know about words written meanwhile.
     val endPull by rememberUpdatedState(onPullDragEnd)
+    // So does the height of the words below: a double tap has to zoom around today's resting place.
+    // Layout reads the parameter itself instead, so the picture moves in the same frame as the words.
+    val wordsHeight by rememberUpdatedState(panelHeight)
 
-    fun stage(size: Size = room) = with(density) {
-        PrintStage(size, top = PrintTop.toPx(), bottom = ShizukuTokens.Space12.toPx(), ratio = media.ratio)
+    fun stage(size: Size = room, under: Float = wordsHeight) = with(density) {
+        PrintStage(size, top = PrintTop.toPx(), bottom = ShizukuTokens.Space12.toPx() + under, ratio = media.ratio)
     }
 
     fun moveTo(end: PrintView) {
@@ -137,7 +145,7 @@ internal fun ViewerPage(
         )
         // Cut off by the words below, a shadow would read as an edge: less floor, less shadow.
         val floor = {
-            val below = room.height - stage().bounds(view).bottom
+            val below = room.height - panelHeight - stage(under = panelHeight).bounds(view).bottom
             (below / with(density) { ShadowLength.toPx() }).coerceIn(0f, 1f).pow(2)
         }
         // A matched shared element is drawn on top of everything for as long as its slot on the wall exists.
@@ -163,7 +171,7 @@ internal fun ViewerPage(
 
         Box(
             modifier = Modifier
-                .standingAt { size -> stage(size).bounds(view, pulled(), pullScale()) }
+                .standingAt { size -> stage(size, panelHeight).bounds(view, pulled(), pullScale()) }
                 .then(shared)
                 .printShadow { lift.value * floor() }
                 .clip(ShizukuTokens.ShapePrint)

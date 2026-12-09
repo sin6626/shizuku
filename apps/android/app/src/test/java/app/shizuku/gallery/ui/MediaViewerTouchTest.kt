@@ -155,6 +155,27 @@ class MediaViewerTouchTest {
         assertEquals(resting, redOnScreen())
     }
 
+    /** The words used to stay, and the zoomed picture was cut flat along their top edge. */
+    @Test
+    fun zoomedInThePictureReachesTheFootOfTheScreenWhileTheWordsStepAside() {
+        showRed()
+        val resting = redOnScreen()
+        val screenHeight = composeRule.onRoot().fetchSemanticsNode().size.height
+        assertTrue("At rest the picture keeps clear of the words: $resting", resting.bottom < screenHeight * 0.8f)
+
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(center) }
+        val zoomed = redOnScreen()
+        assertTrue("Zoomed picture must reach the foot of the screen: $zoomed", zoomed.bottom >= screenHeight - 6)
+        assertTrue(
+            "The words must be out of the way",
+            composeRule.onAllNodesWithText("转发原图").fetchSemanticsNodes().none { it.layoutInfo.isPlaced },
+        )
+
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(center) }
+        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        assertEquals(resting, redOnScreen())
+    }
+
     @Test
     fun thePictureFollowsTheFingerOneToOneWhenPulledDown() {
         showRed()
@@ -198,7 +219,8 @@ class MediaViewerTouchTest {
         composeRule.onNodeWithText("修改还没保存").assertDoesNotExist()
         composeRule.onNodeWithText("威尼斯").assertIsDisplayed()
 
-        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { swipeDown(centerY, centerY + 900f) }
+        // On the picture: the open details now lie over the lower half of the stage.
+        composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { swipeDown(height * 0.15f, height * 0.15f + 900f) }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("修改还没保存").assertIsDisplayed()
         assertEquals("Pulling the picture away has to ask as well", "venice", state.viewerMediaId)

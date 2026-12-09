@@ -18,7 +18,10 @@ internal data class PrintView(val zoom: Float = 1f, val pan: Offset = Offset.Zer
     fun towards(end: PrintView, step: Float) = PrintView(lerp(zoom, end.zoom, step), lerp(pan, end.pan, step))
 }
 
-/** The room one picture is looked at in, in pixels. [top] and [bottom] are only used while zoomed in. */
+/**
+ * The room one picture is looked at in, in pixels. At rest the picture keeps clear of [top] and [bottom];
+ * zoomed in, it may use the whole room.
+ */
 internal class PrintStage(private val room: Size, top: Float, bottom: Float, ratio: Float) {
     private val resting: Rect = run {
         val height = minOf(room.height - top - bottom, room.width / ratio).coerceAtLeast(0f)
