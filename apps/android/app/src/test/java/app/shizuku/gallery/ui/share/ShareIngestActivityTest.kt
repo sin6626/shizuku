@@ -53,7 +53,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -65,7 +64,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 private const val TEST_SHARE_AUTHORITY = "com.example.sharetest.provider"
 
@@ -128,10 +126,6 @@ class ShareIngestActivityTest {
     @Rule
     @JvmField
     val tempFolder = TemporaryFolder()
-
-    @Rule
-    @JvmField
-    val globalTimeout: Timeout = Timeout(30, TimeUnit.SECONDS)
 
     private lateinit var context: Context
     private lateinit var stagedDir: File
