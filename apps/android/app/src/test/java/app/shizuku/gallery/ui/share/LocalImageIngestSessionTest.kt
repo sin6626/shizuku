@@ -20,15 +20,20 @@ import app.shizuku.gallery.core.network.ShizukuApiClient
 import app.shizuku.gallery.core.ocr.NoOpPendingOcrEngine
 import app.shizuku.gallery.core.ocr.OcrResult
 import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
+import app.shizuku.gallery.core.queue.PendingUploadDao
+import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.ShizukuDatabase
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.CoroutineContext
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -51,6 +56,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -447,6 +453,168 @@ class LocalImageIngestSessionTest {
         waitUntil { clipboardSession.state.value?.receivedNothing == true }
         assertEquals("读不到这张图，回到原来的 App 再复制一次", clipboardSession.state.value?.errorMessage)
         clipboardSession.cancelAndCleanup()
+    }
+
+    @Test
+    fun postEofCancellationBeforeDispatcherResumeLeavesZeroOrphanFiles() {
+        val uri = registerPng("post_eof.png", width = 24, height = 24)
+        val queuedDispatcher = QueuedTestDispatcher()
+        val controlledScope = CoroutineScope(SupervisorJob() + queuedDispatcher)
+        val offlineApi = ShizukuApiClient(configProvider = { ShizukuConfig() })
+        val session = LocalImageIngestSession(
+            applicationContext = context,
+            apiClient = offlineApi,
+            stagedStorage = stagedStorage,
+            ocrEngine = NoOpPendingOcrEngine,
+            uploadQueueRepository = queueRepository,
+            parentScope = controlledScope,
+        )
+
+        try {
+            assertTrue(
+                session.start(
+                    LocalIngestStartRequest(
+                        items = listOf(LocalIngestSourceItem(uri = uri)),
+                        sourceApp = "clipboard",
+                        errorStyle = IngestErrorStyle.CLIPBOARD,
+                    ),
+                ),
+            )
+            // Kick off staging into Dispatchers.IO while offline listCollections fails immediately.
+            queuedDispatcher.drainAll()
+
+            // Wait until IO wrote post_eof.png to EOF and posted the withContext resume back to queuedDispatcher.
+            waitUntil { stagedFiles().size == 1 && queuedDispatcher.pendingCount() >= 1 }
+
+            // Cancel before the withContext continuation resumes on controlledScope (post-EOF race window).
+            assertTrue(session.dismiss())
+            assertNull(session.state.value)
+
+            // Resuming the cancelled withContext continuation drops its return value via resumeCancellableWith.
+            queuedDispatcher.drainAll()
+
+            assertTrue(
+                "Post-EOF cancellation across withContext(Dispatchers.IO) must leave zero orphan files",
+                stagedFiles().isEmpty(),
+            )
+        } finally {
+            controlledScope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelDuringCommittingCleansUpWhenEnqueueFailsAndPreservesFilesWhenEnqueueSucceeds() = runBlocking {
+        val workManager = WorkManager.getInstance(context)
+
+        // Case A: cancel arrives during COMMITTING, then enqueue throws -> must transition to CANCELLED and delete files.
+        val failEntered = CountDownLatch(1)
+        val failGate = CountDownLatch(1)
+        val failingDao = InterceptingPendingUploadDao(
+            delegate = database.pendingUploadDao(),
+            onInsertEntered = failEntered,
+            insertGate = failGate,
+            shouldFail = true,
+        )
+        val failingRepo = UploadQueueRepository(
+            dao = failingDao,
+            workManager = workManager,
+            stagedStorage = stagedStorage,
+        )
+        val failingSession = LocalImageIngestSession(
+            applicationContext = context,
+            apiClient = apiClient,
+            stagedStorage = stagedStorage,
+            ocrEngine = NoOpPendingOcrEngine,
+            uploadQueueRepository = failingRepo,
+            parentScope = sessionScope,
+        )
+
+        val failUri = registerPng("committing_fail.png", width = 20, height = 20)
+        assertTrue(failingSession.start(LocalIngestStartRequest(items = listOf(LocalIngestSourceItem(failUri)))))
+        waitUntil { failingSession.state.value?.stagingInProgress == false && stagedFiles().size == 1 }
+
+        val failedCommitCalls = AtomicInteger(0)
+        failingSession.submit { failedCommitCalls.incrementAndGet() }
+        assertTrue("Submit should enter DAO insertAll inside COMMITTING", failEntered.await(5, TimeUnit.SECONDS))
+
+        assertFalse("Cancel while COMMITTING defers until enqueue settles", failingSession.dismiss())
+        failGate.countDown()
+
+        waitUntil { !failingSession.isActive && failingSession.state.value == null && stagedFiles().isEmpty() }
+        assertEquals(0, failedCommitCalls.get())
+        assertTrue(database.pendingUploadDao().observeAll().first().isEmpty())
+
+        // Case B: cancel arrives during COMMITTING, then enqueue succeeds -> must stay COMMITTED and keep staged file.
+        val okEntered = CountDownLatch(1)
+        val okGate = CountDownLatch(1)
+        val succeedingDao = InterceptingPendingUploadDao(
+            delegate = database.pendingUploadDao(),
+            onInsertEntered = okEntered,
+            insertGate = okGate,
+            shouldFail = false,
+        )
+        val succeedingRepo = UploadQueueRepository(
+            dao = succeedingDao,
+            workManager = workManager,
+            stagedStorage = stagedStorage,
+        )
+        val succeedingSession = LocalImageIngestSession(
+            applicationContext = context,
+            apiClient = apiClient,
+            stagedStorage = stagedStorage,
+            ocrEngine = NoOpPendingOcrEngine,
+            uploadQueueRepository = succeedingRepo,
+            parentScope = sessionScope,
+        )
+
+        val okUri = registerPng("committing_ok.png", width = 22, height = 22)
+        assertTrue(succeedingSession.start(LocalIngestStartRequest(items = listOf(LocalIngestSourceItem(okUri)))))
+        waitUntil { succeedingSession.state.value?.stagingInProgress == false && stagedFiles().size == 1 }
+
+        val okCommitLatch = CountDownLatch(1)
+        succeedingSession.submit { okCommitLatch.countDown() }
+        assertTrue(okEntered.await(5, TimeUnit.SECONDS))
+
+        assertFalse(succeedingSession.dismiss())
+        okGate.countDown()
+
+        assertTrue("Committed callback must run after enqueue succeeds", okCommitLatch.await(5, TimeUnit.SECONDS))
+        assertFalse(succeedingSession.isActive)
+        assertEquals(1, database.pendingUploadDao().observeAll().first().size)
+        assertEquals("Committed staged file must stay intact", 1, stagedFiles().size)
+    }
+
+    private class QueuedTestDispatcher : CoroutineDispatcher() {
+        private val tasks = ConcurrentLinkedQueue<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            tasks.add(block)
+        }
+
+        fun drainAll() {
+            while (true) {
+                val task = tasks.poll() ?: break
+                task.run()
+            }
+        }
+
+        fun pendingCount(): Int = tasks.size
+    }
+
+    private class InterceptingPendingUploadDao(
+        private val delegate: PendingUploadDao,
+        private val onInsertEntered: CountDownLatch,
+        private val insertGate: CountDownLatch,
+        private val shouldFail: Boolean,
+    ) : PendingUploadDao by delegate {
+        override suspend fun insertAll(entities: List<PendingUploadEntity>) {
+            onInsertEntered.countDown()
+            insertGate.await(10, TimeUnit.SECONDS)
+            if (shouldFail) {
+                throw IllegalStateException("Simulated Room insert failure")
+            }
+            delegate.insertAll(entities)
+        }
     }
 
     private fun createSession(ocrEngine: OnDeviceOcrEngine): LocalImageIngestSession =

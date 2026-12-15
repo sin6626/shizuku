@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import app.shizuku.gallery.core.network.ShizukuApiConstants
 import app.shizuku.gallery.core.network.ShizukuApiException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -41,11 +42,13 @@ class StagedIngestStorage(
         uri: Uri,
         fallbackMimeType: String? = null,
         requireDecodableImage: Boolean = false,
+        onStaged: (StagedLocalImage) -> Boolean = { true },
     ): StagedLocalImage = stageFromContentResolver(
         resolver = context.applicationContext.contentResolver,
         uri = uri,
         fallbackMimeType = fallbackMimeType,
         requireDecodableImage = requireDecodableImage,
+        onStaged = onStaged,
     )
 
     suspend fun stageFromContentResolver(
@@ -53,6 +56,7 @@ class StagedIngestStorage(
         uri: Uri,
         fallbackMimeType: String? = null,
         requireDecodableImage: Boolean = false,
+        onStaged: (StagedLocalImage) -> Boolean = { true },
     ): StagedLocalImage = withContext(Dispatchers.IO) {
         val detectedMime = specificImageMime(resolver.getType(uri))
             ?: specificImageMime(fallbackMimeType)
@@ -62,6 +66,7 @@ class StagedIngestStorage(
         stageStreamOnIo(
             mimeType = detectedMime,
             requireDecodableImage = requireDecodableImage,
+            onStaged = onStaged,
             openStream = {
                 resolver.openInputStream(uri)
                     ?: throw ShizukuApiException(
@@ -76,11 +81,13 @@ class StagedIngestStorage(
     suspend fun stageFromStream(
         mimeType: String,
         requireDecodableImage: Boolean = false,
+        onStaged: (StagedLocalImage) -> Boolean = { true },
         openStream: () -> InputStream,
     ): StagedLocalImage = withContext(Dispatchers.IO) {
         stageStreamOnIo(
             mimeType = mimeType,
             requireDecodableImage = requireDecodableImage,
+            onStaged = onStaged,
             openStream = openStream,
         )
     }
@@ -88,6 +95,7 @@ class StagedIngestStorage(
     private suspend fun stageStreamOnIo(
         mimeType: String,
         requireDecodableImage: Boolean,
+        onStaged: (StagedLocalImage) -> Boolean,
         openStream: () -> InputStream,
     ): StagedLocalImage {
         if (!stagedDir.exists()) {
@@ -99,6 +107,7 @@ class StagedIngestStorage(
         val targetFile = File(stagedDir, "${UUID.randomUUID()}.$ext")
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         var totalBytes = 0L
+        var ownershipTransferred = false
 
         try {
             openStream().use { input ->
@@ -133,46 +142,56 @@ class StagedIngestStorage(
                     message = "图片内容为空，无法存入",
                 )
             }
+
+            val sniffedMime = sniffImageMime(targetFile)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            try {
+                BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Dimension probing is best-effort unless strict image verification is requested.
+            }
+
+            val decodedWidth = bounds.outWidth.coerceAtLeast(0)
+            val decodedHeight = bounds.outHeight.coerceAtLeast(0)
+            if (requireDecodableImage) {
+                val isHeicFamily = sniffedMime == "image/heic" || sniffedMime == "image/heif"
+                val hasValidBounds = decodedWidth > 0 && decodedHeight > 0
+                if (sniffedMime == null || (!isHeicFamily && !hasValidBounds)) {
+                    throw ShizukuApiException(
+                        httpStatus = 400,
+                        code = "UNSUPPORTED_MEDIA",
+                        message = "剪贴板里的内容不是图片",
+                    )
+                }
+            }
+
+            val resolvedMime = specificImageMime(bounds.outMimeType)
+                ?: sniffedMime
+                ?: normalizedMime
+
+            val result = StagedLocalImage(
+                stagedFile = targetFile,
+                fileUri = Uri.fromFile(targetFile).toString(),
+                mimeType = resolvedMime,
+                sizeBytes = totalBytes,
+                width = decodedWidth,
+                height = decodedHeight,
+            )
+
+            currentCoroutineContext().ensureActive()
+            if (!onStaged(result)) {
+                throw CancellationException("Staged image rejected after session cancellation")
+            }
+            ownershipTransferred = true
+            return result
         } catch (err: Throwable) {
-            targetFile.delete()
+            if (!ownershipTransferred) {
+                targetFile.delete()
+            }
             throw err
         }
-
-        val sniffedMime = sniffImageMime(targetFile)
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        try {
-            BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
-        } catch (_: Throwable) {
-            // Dimension probing is best-effort unless strict image verification is requested.
-        }
-
-        val decodedWidth = bounds.outWidth.coerceAtLeast(0)
-        val decodedHeight = bounds.outHeight.coerceAtLeast(0)
-        if (requireDecodableImage) {
-            val isHeicFamily = sniffedMime == "image/heic" || sniffedMime == "image/heif"
-            val hasValidBounds = decodedWidth > 0 && decodedHeight > 0
-            if (sniffedMime == null || (!isHeicFamily && !hasValidBounds)) {
-                targetFile.delete()
-                throw ShizukuApiException(
-                    httpStatus = 400,
-                    code = "UNSUPPORTED_MEDIA",
-                    message = "剪贴板里的内容不是图片",
-                )
-            }
-        }
-
-        val resolvedMime = specificImageMime(bounds.outMimeType)
-            ?: sniffedMime
-            ?: normalizedMime
-
-        return StagedLocalImage(
-            stagedFile = targetFile,
-            fileUri = Uri.fromFile(targetFile).toString(),
-            mimeType = resolvedMime,
-            sizeBytes = totalBytes,
-            width = decodedWidth,
-            height = decodedHeight,
-        )
     }
 
     /**

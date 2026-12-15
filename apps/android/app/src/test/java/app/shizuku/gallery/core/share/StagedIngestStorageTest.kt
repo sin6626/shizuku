@@ -2,6 +2,7 @@ package app.shizuku.gallery.core.share
 
 import android.graphics.Bitmap
 import app.shizuku.gallery.core.network.ShizukuApiException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,5 +120,29 @@ class StagedIngestStorageTest {
         assertEquals("image/png", staged.mimeType)
         assertEquals(18, staged.width)
         assertEquals(12, staged.height)
+    }
+
+    @Test
+    fun rejectedOnStagedCallbackDeletesStagedFileAndThrowsCancellation() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_rejected_owner")
+        val storage = StagedIngestStorage(stagedDir = stagedDir)
+        val pngBytes = ByteArrayOutputStream().use { out ->
+            val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+            out.toByteArray()
+        }
+
+        try {
+            storage.stageFromStream(
+                mimeType = "image/png",
+                onStaged = { false },
+            ) { ByteArrayInputStream(pngBytes) }
+            fail("Expected CancellationException when onStaged rejects ownership")
+        } catch (_: CancellationException) {
+            // Expected cancellation path when owning session already terminated.
+        }
+
+        assertEquals(0, stagedDir.listFiles()?.size ?: 0)
     }
 }

@@ -188,6 +188,7 @@ class LocalImageIngestSession(
         private val attemptScope = CoroutineScope(parentScope.coroutineContext + attemptJob)
 
         private var phase: AttemptPhase = AttemptPhase.ACTIVE
+        private var deferredCancelRequested: Boolean = false
         private var uiState: ShareIngestUiState = ShareIngestUiState(
             images = request.items.mapIndexed { idx, item ->
                 ShareImagePreviewItem(
@@ -240,19 +241,17 @@ class LocalImageIngestSession(
                             uri = item.uri,
                             fallbackMimeType = item.fallbackMimeType,
                             requireDecodableImage = item.requireDecodableImage,
+                            onStaged = { candidate ->
+                                synchronized(attemptLock) {
+                                    if (phase == AttemptPhase.ACTIVE) {
+                                        stagedImages.add(candidate)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            },
                         )
-                        val accepted = synchronized(attemptLock) {
-                            if (phase == AttemptPhase.ACTIVE) {
-                                stagedImages.add(staged)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        if (!accepted) {
-                            stagedStorage.deleteIfOwned(staged.fileUri)
-                            return@async emptyList()
-                        }
                         copied.add(staged)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -454,12 +453,55 @@ class LocalImageIngestSession(
                         )
                     }
 
-                    withContext(NonCancellable) {
-                        uploadQueueRepository.enqueue(ingestRequest)
+                    try {
+                        withContext(NonCancellable) {
+                            uploadQueueRepository.enqueue(ingestRequest)
+                        }
+                    } catch (err: Throwable) {
+                        val cleanupOnDeferredCancel: List<StagedLocalImage>?
+                        val restoredState: ShareIngestUiState?
+                        synchronized(attemptLock) {
+                            val shouldCancel = phase == AttemptPhase.COMMITTING &&
+                                (deferredCancelRequested || !attemptJob.isActive)
+                            if (shouldCancel) {
+                                phase = AttemptPhase.CANCELLED
+                                deferredCancelRequested = false
+                                cleanupOnDeferredCancel = stagedImages.toList()
+                                stagedImages.clear()
+                                restoredState = null
+                            } else if (phase == AttemptPhase.COMMITTING || phase == AttemptPhase.ACTIVE) {
+                                phase = AttemptPhase.ACTIVE
+                                uiState = uiState.copy(
+                                    submitting = false,
+                                    errorMessage = err.message ?: "加入上传队列失败，请重试",
+                                )
+                                cleanupOnDeferredCancel = null
+                                restoredState = uiState
+                            } else {
+                                cleanupOnDeferredCancel = null
+                                restoredState = null
+                            }
+                        }
+                        if (cleanupOnDeferredCancel != null) {
+                            withContext(NonCancellable) {
+                                for (item in cleanupOnDeferredCancel) {
+                                    stagedStorage.deleteIfOwned(item.fileUri)
+                                }
+                            }
+                            detachIfCurrent(this@Attempt)
+                            attemptJob.cancel()
+                        } else if (restoredState != null) {
+                            publishStateIfCurrent(this@Attempt, restoredState)
+                        }
+                        if (err is Error) {
+                            throw err
+                        }
+                        return@launch
                     }
 
                     synchronized(attemptLock) {
                         phase = AttemptPhase.COMMITTED
+                        deferredCancelRequested = false
                     }
                     ocrPreviewJob?.cancel()
                     detachIfCurrent(this@Attempt)
@@ -469,8 +511,7 @@ class LocalImageIngestSession(
                     throw cancelled
                 } catch (err: Exception) {
                     val restoredState = synchronized(attemptLock) {
-                        if (phase == AttemptPhase.COMMITTING || phase == AttemptPhase.ACTIVE) {
-                            phase = AttemptPhase.ACTIVE
+                        if (phase == AttemptPhase.ACTIVE) {
                             uiState = uiState.copy(
                                 submitting = false,
                                 errorMessage = err.message ?: "加入上传队列失败，请重试",
@@ -490,12 +531,20 @@ class LocalImageIngestSession(
         fun cancelAndCleanup(): Boolean {
             val toDelete: List<StagedLocalImage>
             synchronized(attemptLock) {
-                if (phase != AttemptPhase.ACTIVE) {
-                    return false
+                when (phase) {
+                    AttemptPhase.ACTIVE -> {
+                        phase = AttemptPhase.CANCELLED
+                        toDelete = stagedImages.toList()
+                        stagedImages.clear()
+                    }
+
+                    AttemptPhase.COMMITTING -> {
+                        deferredCancelRequested = true
+                        return false
+                    }
+
+                    AttemptPhase.COMMITTED, AttemptPhase.CANCELLED -> return false
                 }
-                phase = AttemptPhase.CANCELLED
-                toDelete = stagedImages.toList()
-                stagedImages.clear()
             }
             attemptJob.cancel()
             for (item in toDelete) {
