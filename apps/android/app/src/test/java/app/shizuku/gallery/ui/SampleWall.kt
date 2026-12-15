@@ -17,6 +17,10 @@ import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.UploadQueueKind
 import app.shizuku.gallery.core.queue.UploadQueueStatus
 import app.shizuku.gallery.ui.gallery.GalleryUiState
+import app.shizuku.gallery.ui.share.ShareCollectionOption
+import app.shizuku.gallery.ui.share.ShareImagePreviewItem
+import app.shizuku.gallery.ui.share.ShareIngestUiState
+import app.shizuku.gallery.ui.share.ShareOcrBadgeState
 import org.junit.Assert.assertTrue
 
 /** A real wall for the screenshot tests. Credits are in `resources/prints/CREDITS.md`. */
@@ -89,6 +93,28 @@ internal object SampleWall {
             .use { checkNotNull(BitmapFactory.decodeStream(it)) { "Unreadable print: $name" } }
             .asImageBitmap()
 
+    /** A picture just copied and staged, as the ingest sheet shows it. */
+    fun received(name: String): ShareImagePreviewItem {
+        val bitmap = print(name)
+        return ShareImagePreviewItem(
+            id = name,
+            previewUri = "file:///tmp/$name.png",
+            mimeType = "image/png",
+            width = bitmap.width,
+            height = bitmap.height,
+            sizeBytes = 1_240_000L,
+            previewBitmap = bitmap,
+        )
+    }
+
+    /** The sheet a paste opens on the main wall: one picture, nothing filled in yet. */
+    val pasted: ShareIngestUiState
+        get() = ShareIngestUiState(
+            images = listOf(received("bridge")),
+            ocrBadge = ShareOcrBadgeState.Recognized(charCount = 0),
+            collections = collections.map { ShareCollectionOption(id = it.id, name = it.name) },
+        )
+
     fun upload(id: String, status: String, error: String? = null): PendingUploadEntity = PendingUploadEntity(
         id = id,
         ingestKind = UploadQueueKind.LOCAL_IMAGE,
@@ -136,9 +162,9 @@ internal fun ComposeContentTestRule.assertTouchTargetsAtLeast44dp() {
     }
 }
 
-/** On screen and not cut short: no ellipsis, no letters past its edge. */
-internal fun ComposeContentTestRule.assertTextWhole(text: String) {
-    val node = onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
+/** On screen and not cut short: no ellipsis, no letters past its edge. Words inside a button need [useUnmergedTree]. */
+internal fun ComposeContentTestRule.assertTextWhole(text: String, useUnmergedTree: Boolean = false) {
+    val node = onNodeWithText(text, useUnmergedTree = useUnmergedTree).assertIsDisplayed().fetchSemanticsNode()
     val layouts = mutableListOf<TextLayoutResult>()
     node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
     val layout = layouts.single()

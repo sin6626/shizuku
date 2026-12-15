@@ -95,12 +95,16 @@ class DarkThemeScreenshotTest {
         state: GalleryUiState,
         themeMode: ThemeMode = ThemeMode.DARK,
         detailsExpanded: Boolean = false,
+        clipboardBannerVisible: Boolean = false,
+        clipboardIngestState: ShareIngestUiState? = null,
     ) {
         composeRule.setContent {
             ShizukuTheme(themeMode = themeMode) {
                 ShizukuMainContent(
                     state = state.copy(themeMode = themeMode),
                     initialViewerDetailsExpanded = detailsExpanded,
+                    clipboardBannerVisible = clipboardBannerVisible,
+                    clipboardIngestState = clipboardIngestState,
                 )
             }
         }
@@ -417,6 +421,53 @@ class DarkThemeScreenshotTest {
     fun darkViewerZoomedIn() {
         showMain(SampleWall.state.copy(viewerMediaId = "flowers"))
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(Offset(centerX, height * 0.3f)) }
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    /** Scheme C: pasting sits beside the plus, both one tap away. */
+    @Test
+    fun darkClipboardDock() {
+        showMain(SampleWall.state)
+        composeRule.onNodeWithContentDescription("粘贴图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-night-xxhdpi")
+    fun darkClipboardDockNarrow() {
+        showMain(SampleWall.state)
+        composeRule.onNodeWithContentDescription("粘贴图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    /** Back on the wall after copying a picture somewhere else: the dock has grown a row. */
+    @Test
+    fun darkClipboardBanner() {
+        showMain(SampleWall.state, clipboardBannerVisible = true)
+        composeRule.onNodeWithText("刚复制的图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-night-xxhdpi")
+    fun darkClipboardBannerNarrow() {
+        showMain(SampleWall.state, clipboardBannerVisible = true)
+        composeRule.onNodeWithText("刚复制的图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkClipboardPasteSheet() {
+        showMain(SampleWall.state, clipboardIngestState = SampleWall.pasted)
+        composeRule.onNodeWithText("收到 1 张图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-night-xxhdpi")
+    fun darkClipboardPasteSheetNarrow() {
+        showMain(SampleWall.state, clipboardIngestState = SampleWall.pasted)
+        composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 

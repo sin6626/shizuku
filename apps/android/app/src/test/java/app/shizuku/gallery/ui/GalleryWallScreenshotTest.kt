@@ -18,6 +18,7 @@ import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.gallery.TrashUiState
 import app.shizuku.gallery.ui.gallery.UiFeedback
 import app.shizuku.gallery.ui.gallery.WallNotice
+import app.shizuku.gallery.ui.share.ShareIngestUiState
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -36,8 +37,20 @@ class GalleryWallScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun show(state: GalleryUiState) {
-        composeRule.setContent { ShizukuTheme { ShizukuMainContent(state = state) } }
+    private fun show(
+        state: GalleryUiState,
+        clipboardBannerVisible: Boolean = false,
+        clipboardIngestState: ShareIngestUiState? = null,
+    ) {
+        composeRule.setContent {
+            ShizukuTheme {
+                ShizukuMainContent(
+                    state = state,
+                    clipboardBannerVisible = clipboardBannerVisible,
+                    clipboardIngestState = clipboardIngestState,
+                )
+            }
+        }
         composeRule.assertTouchTargetsAtLeast44dp()
     }
 
@@ -296,6 +309,53 @@ class GalleryWallScreenshotTest {
         val uploading = state.copy(pendingUploads = listOf(SampleWall.upload("up_1", UploadQueueStatus.PENDING)))
         assertEquals(1 + 1 + 2, uploading.wallIndexOf("fuji"))
         assertEquals(1 + 2, uploading.copy(selectedCollection = state.collections.first()).wallIndexOf("fuji"))
+    }
+
+    /** Scheme C: pasting sits beside the plus, both one tap away. */
+    @Test
+    fun clipboardDock() {
+        show(SampleWall.state)
+        composeRule.onNodeWithContentDescription("粘贴图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun clipboardDockNarrow() {
+        show(SampleWall.state)
+        composeRule.onNodeWithContentDescription("粘贴图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    /** Back on the wall after copying a picture somewhere else: the dock has grown a row. */
+    @Test
+    fun clipboardBanner() {
+        show(SampleWall.state, clipboardBannerVisible = true)
+        composeRule.onNodeWithText("刚复制的图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun clipboardBannerNarrow() {
+        show(SampleWall.state, clipboardBannerVisible = true)
+        composeRule.onNodeWithText("刚复制的图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun clipboardPasteSheet() {
+        show(SampleWall.state, clipboardIngestState = SampleWall.pasted)
+        composeRule.onNodeWithText("收到 1 张图片").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun clipboardPasteSheetNarrow() {
+        show(SampleWall.state, clipboardIngestState = SampleWall.pasted)
+        composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
     }
 
     @Test

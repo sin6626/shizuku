@@ -72,7 +72,7 @@ class GalleryDockTest {
     }
 
     private fun assertActionsInReach() {
-        listOf("搜索", "收图").forEach { label ->
+        listOf("搜索", "粘贴图片", "收图").forEach { label ->
             composeRule.onNodeWithContentDescription(label)
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
@@ -139,5 +139,6 @@ class GalleryDockTest {
         select(shelf.last())
         tab(longName).assertIsSelected().assertNothingCutOff()
         assertActionsInReach()
+        composeRule.assertTouchTargetsAtLeast44dp()
     }
 }
