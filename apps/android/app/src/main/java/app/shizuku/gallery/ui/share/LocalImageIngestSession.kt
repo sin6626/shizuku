@@ -56,6 +56,8 @@ data class LocalIngestStartRequest(
     val initialCollections: List<ShareCollectionOption> = emptyList(),
     val initialSelectedCollectionIds: Set<String> = emptySet(),
     val onCollectionCreated: ((AdminCollectionDto) -> Unit)? = null,
+    val deferPublishUntilStaged: Boolean = false,
+    val onAllItemsFailed: ((String) -> Unit)? = null,
 )
 
 class LocalImageIngestSession(
@@ -108,7 +110,7 @@ class LocalImageIngestSession(
             previous = activeAttempt
             next = Attempt(request)
             activeAttempt = next
-            _state.value = next.currentUiState()
+            _state.value = if (request.deferPublishUntilStaged) null else next.currentUiState()
         }
 
         previous?.cancelAndCleanup()
@@ -189,6 +191,7 @@ class LocalImageIngestSession(
 
         private var phase: AttemptPhase = AttemptPhase.ACTIVE
         private var deferredCancelRequested: Boolean = false
+        private var isPublished: Boolean = !request.deferPublishUntilStaged
         private var uiState: ShareIngestUiState = ShareIngestUiState(
             images = request.items.mapIndexed { idx, item ->
                 ShareImagePreviewItem(
@@ -270,7 +273,31 @@ class LocalImageIngestSession(
                     }
                 }
 
-                val updated = updateActiveUiState { current ->
+                val allFailedCallback = request.onAllItemsFailed
+                if (copied.isEmpty() && allFailedCallback != null) {
+                    val leftover: List<StagedLocalImage>
+                    val failureMessage: String
+                    synchronized(attemptLock) {
+                        if (phase != AttemptPhase.ACTIVE) {
+                            return@async emptyList()
+                        }
+                        phase = AttemptPhase.CANCELLED
+                        leftover = stagedImages.toList()
+                        stagedImages.clear()
+                        failureMessage = firstError ?: request.errorStyle.genericReadFailureMessage
+                    }
+                    withContext(NonCancellable) {
+                        for (item in leftover) {
+                            stagedStorage.deleteIfOwned(item.fileUri)
+                        }
+                    }
+                    detachIfCurrent(this@Attempt)
+                    allFailedCallback(failureMessage)
+                    attemptJob.cancel()
+                    return@async emptyList()
+                }
+
+                val updated = updateActiveUiState(revealIfDeferred = true) { current ->
                     current.copy(
                         images = copied.mapIndexed { idx, item ->
                             ShareImagePreviewItem(
@@ -412,7 +439,7 @@ class LocalImageIngestSession(
 
         fun submit(onCommitted: (Int) -> Unit) {
             val submittingState = synchronized(attemptLock) {
-                if (phase != AttemptPhase.ACTIVE || uiState.submitting) {
+                if (phase != AttemptPhase.ACTIVE || uiState.submitting || !isPublished) {
                     null
                 } else {
                     uiState = uiState.copy(submitting = true, errorMessage = null)
@@ -564,15 +591,24 @@ class LocalImageIngestSession(
             }
         }
 
-        private fun updateActiveUiState(transform: (ShareIngestUiState) -> ShareIngestUiState): Boolean {
-            val nextState = synchronized(attemptLock) {
+        private fun updateActiveUiState(
+            revealIfDeferred: Boolean = false,
+            transform: (ShareIngestUiState) -> ShareIngestUiState,
+        ): Boolean {
+            val stateToPublish: ShareIngestUiState?
+            synchronized(attemptLock) {
                 if (phase != AttemptPhase.ACTIVE) {
                     return false
                 }
                 uiState = transform(uiState)
-                uiState
+                if (revealIfDeferred) {
+                    isPublished = true
+                }
+                stateToPublish = if (isPublished) uiState else null
             }
-            publishStateIfCurrent(this, nextState)
+            if (stateToPublish != null) {
+                publishStateIfCurrent(this, stateToPublish)
+            }
             return true
         }
     }

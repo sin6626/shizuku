@@ -1,7 +1,6 @@
 package app.shizuku.gallery.ui.gallery
 
-import android.content.Context
-import android.net.Uri
+import android.content.ContentResolver
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -11,7 +10,6 @@ import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfig
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.config.ThemeMode
-import app.shizuku.gallery.core.ingest.IngestRequest
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
@@ -24,7 +22,9 @@ import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.ocr.ocrReasonText
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.queue.UploadQueueStatus
+import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ForwardShareManager
+import app.shizuku.gallery.core.share.NoOpClipboardGateway
 import app.shizuku.gallery.core.share.PreparedForwardMedia
 import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedIngestStorage
@@ -59,10 +59,13 @@ class GalleryController(
     private val configStore: ShizukuConfigStore,
     private val apiClient: ShizukuApiClient,
     private val uploadQueueRepository: UploadQueueRepository,
-    private val stagedStorage: StagedIngestStorage,
+    stagedStorage: StagedIngestStorage,
     private val forwardShareManager: ForwardShareManager,
     private val wallCache: WallCache,
     private val ocrEngine: OnDeviceOcrEngine,
+    contentResolver: ContentResolver,
+    clipboardGateway: ClipboardGateway = NoOpClipboardGateway,
+    selfPackageName: String = ShareIntentParser.DEFAULT_SELF_PACKAGE_NAME,
     scopeOverride: CoroutineScope? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
@@ -85,6 +88,28 @@ class GalleryController(
         onCountsChanged = ::loadCollections,
         onWallItemsTrashed = ::pruneTrashedFromSnapshots,
         onWallCacheInvalidated = { synchronized(wallSnapshots) { wallSnapshots.clear() } },
+    )
+
+    val clipboard = ClipboardIngestActions(
+        contentResolver = contentResolver,
+        clipboardGateway = clipboardGateway,
+        configStore = configStore,
+        apiClient = apiClient,
+        stagedStorage = stagedStorage,
+        ocrEngine = ocrEngine,
+        uploadQueueRepository = uploadQueueRepository,
+        galleryState = _state,
+        scope = scope,
+        selfPackageName = selfPackageName,
+        onCollectionCreated = { created ->
+            _state.update { current ->
+                if (current.collections.any { it.id == created.id }) {
+                    current
+                } else {
+                    current.copy(collections = current.collections + created)
+                }
+            }
+        },
     )
 
     private var started = false
@@ -119,6 +144,7 @@ class GalleryController(
                     refreshAll(isPullRefresh = false)
                     showLastWall(config.serverBaseUrl)
                 } else if (!config.isConfigured) {
+                    clipboard.hideBanner()
                     _state.update {
                         it.copy(
                             mediaItems = emptyList(),
@@ -591,46 +617,6 @@ class GalleryController(
         }
     }
 
-    fun enqueuePickedPhotos(context: Context, uris: List<Uri>) {
-        if (uris.isEmpty()) {
-            return
-        }
-        scope.launch {
-            val staged = mutableListOf<app.shizuku.gallery.core.share.StagedLocalImage>()
-            var firstError: String? = null
-            for (uri in uris) {
-                try {
-                    staged.add(stagedStorage.stageFromUri(context, uri))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (err: Exception) {
-                    if (firstError == null) {
-                        firstError = err.message ?: "读取已选图片失败"
-                    }
-                }
-            }
-            if (staged.isEmpty()) {
-                _state.update {
-                    it.copy(feedback = UiFeedback(firstError ?: "未能读取所选图片", isError = true))
-                }
-                return@launch
-            }
-            val selectedColId = _state.value.selectedCollection?.id
-            uploadQueueRepository.enqueue(
-                IngestRequest.LocalImages(
-                    uris = staged.map { it.fileUri },
-                    sourceApp = "photo_picker",
-                    collectionIds = listOfNotNull(selectedColId),
-                    visibility = MediaVisibility.PRIVATE,
-                    mimeTypesByUri = staged.associate { it.fileUri to it.mimeType },
-                ),
-            )
-            _state.update {
-                it.copy(feedback = UiFeedback("已加入上传队列（${staged.size} 张）"))
-            }
-        }
-    }
-
     fun openQueueSheet() {
         _state.update { it.copy(showQueueSheet = true) }
     }
@@ -950,6 +936,11 @@ class GalleryController(
         synchronized(wallSnapshots) { wallSnapshots.clear() }
     }
 
+    override fun onCleared() {
+        clipboard.clear()
+        super.onCleared()
+    }
+
     class Factory(
         private val container: ShizukuContainer,
     ) : ViewModelProvider.Factory {
@@ -964,6 +955,9 @@ class GalleryController(
                     forwardShareManager = container.forwardShareManager,
                     wallCache = WallCache(container.database.mediaCacheDao()),
                     ocrEngine = container.ocrEngine,
+                    contentResolver = container.appContext.contentResolver,
+                    clipboardGateway = container.clipboardGateway,
+                    selfPackageName = container.appContext.packageName,
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

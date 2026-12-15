@@ -108,6 +108,7 @@ class GalleryControllerTest {
             ocrEngine = object : OnDeviceOcrEngine {
                 override suspend fun recognize(file: File, mimeType: String) = OcrResult.Completed("蓝晒笔记")
             },
+            contentResolver = context.contentResolver,
             scopeOverride = controllerScope,
             searchDebounceMs = 0L,
         )

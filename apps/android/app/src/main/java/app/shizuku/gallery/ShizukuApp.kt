@@ -15,6 +15,8 @@ import app.shizuku.gallery.core.queue.ShizukuDatabase
 import app.shizuku.gallery.core.queue.UploadContentResolver
 import app.shizuku.gallery.core.queue.UploadProcessor
 import app.shizuku.gallery.core.queue.UploadQueueRepository
+import app.shizuku.gallery.core.share.AndroidClipboardGateway
+import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import coil3.ImageLoader
@@ -32,10 +34,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 interface ShizukuContainer {
+    val appContext: Context
     val configStore: ShizukuConfigStore
     val apiClient: ShizukuApiClient
     val database: ShizukuDatabase
     val contentResolver: UploadContentResolver
+    val clipboardGateway: ClipboardGateway
     val stagedStorage: StagedIngestStorage
     val forwardShareManager: ForwardShareManager
     val imageTranscoder: ImageTranscoder
@@ -45,10 +49,12 @@ interface ShizukuContainer {
 }
 
 class DefaultShizukuContainer(
-    private val appContext: Context,
+    appContext: Context,
 ) : ShizukuContainer {
+    override val appContext: Context = appContext.applicationContext
+
     override val configStore: ShizukuConfigStore by lazy {
-        ShizukuConfigStore(appContext)
+        ShizukuConfigStore(this.appContext)
     }
 
     override val apiClient: ShizukuApiClient by lazy {
@@ -56,19 +62,23 @@ class DefaultShizukuContainer(
     }
 
     override val database: ShizukuDatabase by lazy {
-        ShizukuDatabase.create(appContext)
+        ShizukuDatabase.create(this.appContext)
     }
 
     override val contentResolver: UploadContentResolver by lazy {
-        AndroidUploadContentResolver(appContext)
+        AndroidUploadContentResolver(this.appContext)
+    }
+
+    override val clipboardGateway: ClipboardGateway by lazy {
+        AndroidClipboardGateway(this.appContext)
     }
 
     override val stagedStorage: StagedIngestStorage by lazy {
-        StagedIngestStorage(appContext)
+        StagedIngestStorage(this.appContext)
     }
 
     override val forwardShareManager: ForwardShareManager by lazy {
-        ForwardShareManager(appContext)
+        ForwardShareManager(this.appContext)
     }
 
     override val imageTranscoder: ImageTranscoder by lazy {
@@ -76,7 +86,7 @@ class DefaultShizukuContainer(
     }
 
     override val ocrEngine: OnDeviceOcrEngine by lazy {
-        MlKitChineseOcrEngine(appContext)
+        MlKitChineseOcrEngine(this.appContext)
     }
 
     override val uploadProcessor: UploadProcessor by lazy {
@@ -87,14 +97,14 @@ class DefaultShizukuContainer(
             imageTranscoder = imageTranscoder,
             ocrEngine = ocrEngine,
             stagedStorage = stagedStorage,
-            tempDirProvider = { File(appContext.cacheDir, "transcode_tmp") },
+            tempDirProvider = { File(this.appContext.cacheDir, "transcode_tmp") },
         )
     }
 
     override val uploadQueueRepository: UploadQueueRepository by lazy {
         UploadQueueRepository(
             dao = database.pendingUploadDao(),
-            workManager = WorkManager.getInstance(appContext),
+            workManager = WorkManager.getInstance(this.appContext),
             stagedStorage = stagedStorage,
         )
     }

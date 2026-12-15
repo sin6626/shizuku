@@ -87,7 +87,7 @@ fun ShizukuMainShell(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
     ) { uris ->
         if (uris.isNotEmpty()) {
-            controller.enqueuePickedPhotos(context, uris)
+            controller.clipboard.enqueuePickedPhotos(context, uris)
         }
     }
 

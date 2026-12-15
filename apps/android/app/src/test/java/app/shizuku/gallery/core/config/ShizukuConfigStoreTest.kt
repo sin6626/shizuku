@@ -2,12 +2,14 @@ package app.shizuku.gallery.core.config
 
 import android.app.UiModeManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import app.shizuku.gallery.core.share.ClipboardSnapshotSignature
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -123,5 +125,48 @@ class ShizukuConfigStoreTest {
         store.setThemeMode(ThemeMode.LIGHT)
         store.setThemeMode(ThemeMode.SYSTEM)
         assertEquals(listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM), handedOver)
+    }
+
+    @Test
+    fun clipboardSignaturePersistsOnlyWhenTimestampIsPositive() = runTest {
+        val storeScope = TestScope(UnconfinedTestDispatcher(testScheduler))
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = storeScope.backgroundScope,
+            produceFile = { File(tempFolder.newFolder("ds_clip"), "shizuku_clip.preferences_pb") },
+        )
+        val store = ShizukuConfigStore(dataStore)
+
+        assertNull(store.currentLastHandledClipboardSignature())
+
+        val zeroTimestampSig = ClipboardSnapshotSignature(
+            value = "v1|ts=0|mimes=image/png|label=0:",
+            timestamp = 0L,
+        )
+        val negativeTimestampSig = ClipboardSnapshotSignature(
+            value = "v1|ts=-1|mimes=image/jpeg|label=0:",
+            timestamp = -1L,
+        )
+        assertFalse(zeroTimestampSig.isPersistable)
+        assertFalse(negativeTimestampSig.isPersistable)
+        assertFalse(store.setLastHandledClipboardSignature(zeroTimestampSig))
+        assertFalse(store.setLastHandledClipboardSignature(negativeTimestampSig))
+        assertNull(store.currentLastHandledClipboardSignature())
+
+        val validSig = ClipboardSnapshotSignature(
+            value = "v1|ts=1735689600000|mimes=image/png|label=5:photo",
+            timestamp = 1735689600000L,
+        )
+        assertTrue(validSig.isPersistable)
+        assertTrue(store.setLastHandledClipboardSignature(validSig))
+        assertEquals(validSig.value, store.currentLastHandledClipboardSignature())
+
+        // A later degenerate timestamp must never overwrite the persisted signature.
+        assertFalse(store.setLastHandledClipboardSignature(zeroTimestampSig))
+        assertEquals(validSig.value, store.currentLastHandledClipboardSignature())
+
+        // Clearing credentials leaves clipboard suppression intact.
+        store.save("https://shizuku.example.com", "shz_test_token")
+        store.clear()
+        assertEquals(validSig.value, store.currentLastHandledClipboardSignature())
     }
 }

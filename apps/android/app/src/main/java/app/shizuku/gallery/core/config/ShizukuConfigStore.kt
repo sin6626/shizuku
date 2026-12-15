@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.shizuku.gallery.core.share.ClipboardSnapshotSignature
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -81,9 +82,29 @@ class ShizukuConfigStore(
         .map { prefs -> ThemeMode.fromWireValue(prefs[KEY_THEME_MODE]) }
         .distinctUntilChanged()
 
+    val lastHandledClipboardSignatureFlow: Flow<String?> = dataStore.data
+        .map { prefs -> prefs[KEY_LAST_HANDLED_CLIPBOARD_SIGNATURE]?.takeIf { it.isNotBlank() } }
+        .distinctUntilChanged()
+
     suspend fun currentConfig(): ShizukuConfig = configFlow.first()
 
     suspend fun currentThemeMode(): ThemeMode = themeModeFlow.first()
+
+    suspend fun currentLastHandledClipboardSignature(): String? = lastHandledClipboardSignatureFlow.first()
+
+    /**
+     * Persists a handled clipboard snapshot signature only when it carries a real OS timestamp (> 0).
+     * Degenerate timestamp <= 0 signatures are refused here and must stay memory-only.
+     */
+    suspend fun setLastHandledClipboardSignature(signature: ClipboardSnapshotSignature): Boolean {
+        if (!signature.isPersistable || signature.value.isBlank()) {
+            return false
+        }
+        dataStore.edit { prefs ->
+            prefs[KEY_LAST_HANDLED_CLIPBOARD_SIGNATURE] = signature.value
+        }
+        return true
+    }
 
     /**
      * Synchronous boot-time hint used before the first Compose frame so an explicit Dark or Light
@@ -142,6 +163,8 @@ class ShizukuConfigStore(
         private val KEY_SERVER_BASE_URL = stringPreferencesKey("server_base_url")
         private val KEY_API_TOKEN = stringPreferencesKey("api_token")
         private val KEY_THEME_MODE = stringPreferencesKey(KEY_THEME_MODE_RAW)
+        private val KEY_LAST_HANDLED_CLIPBOARD_SIGNATURE =
+            stringPreferencesKey("last_handled_clipboard_signature")
 
         /** The same boot hint as [peekCachedThemeMode], for the application before any store exists. */
         fun peekBootThemeMode(context: Context): ThemeMode = ThemeMode.fromWireValue(

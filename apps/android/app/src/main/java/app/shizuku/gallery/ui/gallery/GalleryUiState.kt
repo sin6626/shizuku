@@ -82,6 +82,18 @@ data class GalleryUiState(
     val isSelectionMode: Boolean
         get() = selectingNone || selectedMediaIds.isNotEmpty()
 
+    /** True when the main wall is configured and unobstructed by search, selection, fullscreen routes, or sheets. */
+    val isMainWallNormal: Boolean
+        get() = configLoaded &&
+            config.isConfigured &&
+            !searchActive &&
+            !isSelectionMode &&
+            viewerMediaId == null &&
+            !showSettings &&
+            !showTrash &&
+            !showQueueSheet &&
+            !showBatchCollectionSheet
+
     val allSelected: Boolean
         get() = mediaItems.isNotEmpty() && selectedMediaIds.size == mediaItems.size
 

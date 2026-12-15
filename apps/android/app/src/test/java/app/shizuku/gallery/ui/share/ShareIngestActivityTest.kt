@@ -32,7 +32,9 @@ import app.shizuku.gallery.core.queue.ShizukuDatabase
 import app.shizuku.gallery.core.queue.UploadContentResolver
 import app.shizuku.gallery.core.queue.UploadProcessor
 import app.shizuku.gallery.core.queue.UploadQueueRepository
+import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ForwardShareManager
+import app.shizuku.gallery.core.share.NoOpClipboardGateway
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -195,10 +197,12 @@ class ShareIngestActivityTest {
 
         ShizukuApp.setTestContainer(
             object : ShizukuContainer {
+                override val appContext: Context get() = context
                 override val configStore: ShizukuConfigStore get() = configStore
                 override val apiClient: ShizukuApiClient get() = apiClient
                 override val database: ShizukuDatabase get() = this@ShareIngestActivityTest.database
                 override val contentResolver: UploadContentResolver get() = resolver
+                override val clipboardGateway: ClipboardGateway get() = NoOpClipboardGateway
                 override val stagedStorage: StagedIngestStorage get() = stagedStorage
                 override val forwardShareManager: ForwardShareManager get() = forwardShareManager
                 override val imageTranscoder: ImageTranscoder get() = PassThroughImageTranscoder
