@@ -281,7 +281,6 @@ fun ShizukuMainContent(
     // More than a handful is worth a question; fewer can simply be undone.
     var pendingTrashConfirmCount by remember { mutableStateOf<Int?>(null) }
 
-    // A paste's sheet owns back while it is open: nothing underneath may answer it.
     val ingestOpen = clipboardIngestState != null
     // Kept after a save empties the state, so the sheet slides away instead of vanishing.
     var lastIngest by remember { mutableStateOf<ShareIngestUiState?>(null) }
@@ -291,9 +290,11 @@ fun ShizukuMainContent(
         }
     }
     val ingestOnScreen = clipboardIngestState ?: lastIngest
+    // A paste's sheet owns back until it is off screen, its exit included: nothing underneath may answer it.
+    val ingestShown = ingestOnScreen != null
 
     // The clipboard is only looked at, and the banner only shown, over a wall nothing else is covering.
-    val wallUncovered = state.isMainWallNormal && ingestOnScreen == null && pendingTrashConfirmCount == null
+    val wallUncovered = state.isMainWallNormal && !ingestShown && pendingTrashConfirmCount == null
     val peekEligible = LocalWindowInfo.current.isWindowFocused && wallUncovered
     LaunchedEffect(peekEligible) { onWallForegroundEligibleChanged(peekEligible) }
 
@@ -316,7 +317,7 @@ fun ShizukuMainContent(
             !state.showSettings &&
             !state.showTrash &&
             !state.showQueueSheet &&
-            !ingestOpen,
+            !ingestShown,
     ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -331,7 +332,7 @@ fun ShizukuMainContent(
 
     // Predictive Back drives horizontal slide preview on Settings before dismissing
     PredictiveBackHandler(
-        enabled = state.showSettings && !state.showTrash && !state.showQueueSheet && !ingestOpen,
+        enabled = state.showSettings && !state.showTrash && !state.showQueueSheet && !ingestShown,
     ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -350,7 +351,7 @@ fun ShizukuMainContent(
             !state.showSettings &&
             !state.showQueueSheet &&
             !state.showBatchCollectionSheet &&
-            !ingestOpen,
+            !ingestShown,
     ) {
         onClearSelection()
     }
@@ -360,7 +361,7 @@ fun ShizukuMainContent(
             !state.isSelectionMode &&
             !state.showSettings &&
             !state.showQueueSheet &&
-            !ingestOpen,
+            !ingestShown,
     ) {
         onCloseSearch()
     }
@@ -371,7 +372,7 @@ fun ShizukuMainContent(
             !state.searchActive &&
             !state.showSettings &&
             !state.showQueueSheet &&
-            !ingestOpen,
+            !ingestShown,
     ) {
         onClearCollectionFilter()
     }
@@ -503,7 +504,7 @@ fun ShizukuMainContent(
             )
         }
 
-        BackHandler(enabled = state.showTrash && !ingestOpen) { onCloseTrash() }
+        BackHandler(enabled = state.showTrash && !ingestShown) { onCloseTrash() }
         SidePage(visible = state.showTrash, reducedMotion = reducedMotion) {
             TrashScreen(
                 trash = state.trash,

@@ -80,7 +80,8 @@ fun GrabHandle() {
 
 /**
  * Solid white sheet. It follows the finger 1:1; a scrolling body scrolls first and hands over at its top. [onDismiss] runs only after the exit has settled.
- * Turning [visible] off closes it the same way from outside, when what it was showing is done.
+ * Turning [visible] off closes it the same way from outside, when what it was showing is done; turning it back on before
+ * the exit has settled brings the sheet back instead, and that exit never reaches [onDismiss].
  */
 @Composable
 fun ShizukuBottomSheet(
@@ -91,6 +92,7 @@ fun ShizukuBottomSheet(
 ) {
     val reducedMotion = rememberReducedMotion()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentVisible by rememberUpdatedState(visible)
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -101,6 +103,12 @@ fun ShizukuBottomSheet(
     var settling by remember { mutableStateOf<Job?>(null) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
     var dragDismissing by remember { mutableStateOf(false) }
+    // Leaving because the host turned [visible] off, not because the person closed it.
+    var hiddenByHost by remember { mutableStateOf(false) }
+
+    val durationMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    val settleSpec = tween<Float>(durationMs, easing = ShizukuTokens.ContinuityEasing)
+    val slideSpec = tween<IntOffset>(durationMs, easing = ShizukuTokens.ContinuityEasing)
 
     val requestDismiss = {
         if (!dragDismissing) {
@@ -108,25 +116,50 @@ fun ShizukuBottomSheet(
         }
     }
 
-    LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
-        if (!dragDismissing && visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
+    fun showAgain() {
+        hiddenByHost = false
+        settling?.cancel()
+        dragDismissing = false
+        visibleState.targetState = true
+        settling = scope.launch {
+            animate(initialValue = pulledPx, targetValue = 0f, animationSpec = settleSpec) { value, _ ->
+                pulledPx = value
+            }
+        }
+    }
+
+    /** Off screen at last: closed for good, unless the host asked for it again on the way out. */
+    fun leftTheScreen() {
+        if (hiddenByHost && currentVisible) {
+            showAgain()
+        } else {
             currentOnDismiss()
         }
     }
-    BackHandler(enabled = visibleState.targetState && !dragDismissing) { requestDismiss() }
+
+    LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
+        if (!dragDismissing && visibleState.isIdle && !visibleState.currentState && !visibleState.targetState) {
+            leftTheScreen()
+        }
+    }
     LaunchedEffect(visible) {
         if (!visible) {
+            hiddenByHost = true
+            requestDismiss()
+        } else if (hiddenByHost) {
+            showAgain()
+        }
+    }
+    // Until it is fully off screen back belongs to the sheet; on the way out it is swallowed, never passed underneath.
+    BackHandler(enabled = visibleState.currentState || visibleState.targetState) {
+        if (visibleState.targetState) {
             requestDismiss()
         }
     }
 
-    val durationMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
-    val settleSpec = tween<Float>(durationMs, easing = ShizukuTokens.ContinuityEasing)
-    val slideSpec = tween<IntOffset>(durationMs, easing = ShizukuTokens.ContinuityEasing)
-
-    /** Moves with the finger, synchronously, and returns how much of [delta] it used. */
+    /** Moves with the finger, synchronously, and returns how much of [delta] it used. Not while it is leaving. */
     fun drag(delta: Float): Float {
-        if (dragDismissing) {
+        if (dragDismissing || !visibleState.targetState) {
             return 0f
         }
         settling?.cancel()
@@ -136,7 +169,7 @@ fun ShizukuBottomSheet(
     }
 
     fun settle(velocityPxPerSec: Float) {
-        if (dragDismissing) {
+        if (dragDismissing || !visibleState.targetState) {
             return
         }
         dragDismissing = shouldDismissShareSheetOnRelease(
@@ -151,7 +184,7 @@ fun ShizukuBottomSheet(
                 pulledPx = value
             }
             if (dragDismissing) {
-                currentOnDismiss()
+                leftTheScreen()
             }
         }
     }
@@ -169,7 +202,7 @@ fun ShizukuBottomSheet(
                 }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pulledPx <= 0f || dragDismissing) {
+                if (pulledPx <= 0f || dragDismissing || !visibleState.targetState) {
                     return Velocity.Zero
                 }
                 settle(available.y)

@@ -26,8 +26,8 @@ import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.share.ShareIngestUiState
 import app.shizuku.gallery.ui.theme.ShizukuTheme
-import app.shizuku.gallery.ui.theme.ShizukuTokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -235,15 +235,53 @@ class ClipboardPasteUiTest {
     fun savingSlidesTheSheetAwayWithoutCancellingIt() {
         ingest = SampleWall.pasted
         show()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithText("存入 Shizuku").performClick()
-        composeRule.mainClock.advanceTimeBy(ShizukuTokens.MOTION_MENU_MS / 2L)
-        composeRule.onNodeWithText("收到 1 张图片").assertExists()
+        saveAndStopHalfwayOut()
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         composeRule.onNodeWithText("收到 1 张图片").assertDoesNotExist()
         assertEquals(listOf("submit"), calls)
+    }
+
+    /** Saves, then is still sliding away: 170ms into a 380ms exit. */
+    private fun saveAndStopHalfwayOut() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("存入 Shizuku").performClick()
+        composeRule.mainClock.advanceTimeBy(170L)
+        composeRule.onNodeWithText("收到 1 张图片").assertExists()
+    }
+
+    @Test
+    fun aNewPasteWhileTheSavedSheetSlidesAwayBringsItBackAndKeepsTheNewPicture() {
+        ingest = SampleWall.pasted
+        show()
+        saveAndStopHalfwayOut()
+
+        composeRule.runOnIdle {
+            ingest = SampleWall.pasted.copy(images = listOf("venice", "apples").map(SampleWall::received))
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("收到 2 张图片").assertIsDisplayed()
+        composeRule.onNodeWithText("存入 Shizuku").assertIsDisplayed()
+        assertEquals("The new paste must not be cancelled", listOf("submit"), calls)
+    }
+
+    @Test
+    fun backWhileTheSavedSheetSlidesAwayReachesNothingUnderIt() {
+        ingest = SampleWall.pasted
+        show(SampleWall.state.copy(selectedCollection = SampleWall.collections.first()))
+        saveAndStopHalfwayOut()
+
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("收到 1 张图片").assertDoesNotExist()
+        assertEquals("Back went through the leaving sheet", listOf("submit"), calls)
+        assertFalse(composeRule.activity.isFinishing)
+
+        pressBack()
+        assertEquals(listOf("submit", "clearCollection"), calls)
     }
 
     @Test
