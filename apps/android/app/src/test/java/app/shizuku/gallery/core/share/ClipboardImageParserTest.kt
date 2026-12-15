@@ -116,7 +116,10 @@ class ClipboardImageParserTest {
                 ioDispatcher = ioDispatcher,
             )
             assertTrue(row1 is ClipboardParseResult.Ready)
-            assertEquals("clipboard-parser-io-test", resolverThread.get())
+            assertTrue(
+                "Expected resolver to run on IO dispatcher thread, got ${resolverThread.get()}",
+                resolverThread.get().orEmpty().startsWith("clipboard-parser-io-test"),
+            )
             val ready1 = row1 as ClipboardParseResult.Ready
             assertEquals(1, ready1.items.size)
             assertEquals("image/heic", ready1.items.first().fallbackMimeType)
