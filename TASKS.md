@@ -255,7 +255,7 @@
 > - CI 失败后严格遵守「已有提交不改写历史」原则，以新增小步修复提交继续推进并再次推送 `ci/android-v014`。只有 CI 全绿且 Reviewer 输出 `VERDICT: PASS` 的 `HEAD` 才快进推送 `git push origin main`。里程碑收口后执行 `git push origin --delete ci/android-v014` 清理远端临时分支。
 > - 从 CI 下载的 Roborazzi PNG 与 APK Artifact 统一落 `/tmp`，严禁落入仓库；未经 Sin 明确放行，严禁打 `v0.1.4` Tag 触发正式发布。
 
-- [ ] **T25** `[Main]` 补齐 `ShareIngestActivity` 特征测试、抽离共享收图状态机 `LocalImageIngestSession` 并重构 `ShareIngestActivity`
+- [x] **T25** `[Main]` 补齐 `ShareIngestActivity` 特征测试、抽离共享收图状态机 `LocalImageIngestSession` 并重构 `ShareIngestActivity`
   - **范围**：`apps/android/app/src/test/java/app/shizuku/gallery/ui/share/ShareIngestActivityTest.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/LocalImageIngestSession.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/ShareIngestActivity.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/core/share/StagedIngestStorage.kt`（新增向后兼容的可选 `fallbackMimeType` 参数与边界解码校验辅助）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/share/LocalImageIngestSessionTest.kt`（新）。
   - **交付内容**：
     - **第一步（特征测试先行）**：在重构前先新增 `ShareIngestActivityTest`（Robolectric），覆盖 `ACTION_SEND` 带图出现面板并落盘、无图直接 `finish`、未提交销毁清空暂存、`onNewIntent` 换图清理旧暂存；先推 `ci/android-v014` 跑绿确立基线，再实施抽离。
