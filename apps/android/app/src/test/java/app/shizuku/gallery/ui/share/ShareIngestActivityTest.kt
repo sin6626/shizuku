@@ -235,6 +235,7 @@ class ShareIngestActivityTest {
         assertFalse(controller.get().isFinishing)
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
             stagedFiles().size == 1 && hasNodeWithText("24 × 16")
         }
 
@@ -283,6 +284,7 @@ class ShareIngestActivityTest {
 
         val controller = launchActivity(intent)
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
             stagedFiles().size == 1 && hasNodeWithText("32 × 20")
         }
 
@@ -312,6 +314,7 @@ class ShareIngestActivityTest {
         }
         val controller = launchActivity(firstIntent)
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
             stagedFiles().size == 1 && hasNodeWithText("24 × 16")
         }
         val firstStaged = stagedFiles().single()
@@ -325,6 +328,7 @@ class ShareIngestActivityTest {
         controller.newIntent(secondIntent)
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            ShadowLooper.idleMainLooper()
             !firstStaged.exists() && stagedFiles().size == 1 && hasNodeWithText("40 × 30")
         }
 

@@ -53,15 +53,13 @@ class StagedIngestStorage(
         uri: Uri,
         fallbackMimeType: String? = null,
         requireDecodableImage: Boolean = false,
-    ): StagedLocalImage {
-        val detectedMime = withContext(Dispatchers.IO) {
-            specificImageMime(resolver.getType(uri))
-                ?: specificImageMime(fallbackMimeType)
-                ?: guessMimeFromPath(uri.lastPathSegment)
-                ?: "image/jpeg"
-        }
+    ): StagedLocalImage = withContext(Dispatchers.IO) {
+        val detectedMime = specificImageMime(resolver.getType(uri))
+            ?: specificImageMime(fallbackMimeType)
+            ?: guessMimeFromPath(uri.lastPathSegment)
+            ?: "image/jpeg"
 
-        return stageFromStream(
+        stageStreamOnIo(
             mimeType = detectedMime,
             requireDecodableImage = requireDecodableImage,
             openStream = {
@@ -80,6 +78,18 @@ class StagedIngestStorage(
         requireDecodableImage: Boolean = false,
         openStream: () -> InputStream,
     ): StagedLocalImage = withContext(Dispatchers.IO) {
+        stageStreamOnIo(
+            mimeType = mimeType,
+            requireDecodableImage = requireDecodableImage,
+            openStream = openStream,
+        )
+    }
+
+    private suspend fun stageStreamOnIo(
+        mimeType: String,
+        requireDecodableImage: Boolean,
+        openStream: () -> InputStream,
+    ): StagedLocalImage {
         if (!stagedDir.exists()) {
             stagedDir.mkdirs()
         }
@@ -128,6 +138,7 @@ class StagedIngestStorage(
             throw err
         }
 
+        val sniffedMime = sniffImageMime(targetFile)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try {
             BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
@@ -137,18 +148,24 @@ class StagedIngestStorage(
 
         val decodedWidth = bounds.outWidth.coerceAtLeast(0)
         val decodedHeight = bounds.outHeight.coerceAtLeast(0)
-        if (requireDecodableImage && (decodedWidth <= 0 || decodedHeight <= 0)) {
-            targetFile.delete()
-            throw ShizukuApiException(
-                httpStatus = 400,
-                code = "UNSUPPORTED_MEDIA",
-                message = "剪贴板里的内容不是图片",
-            )
+        if (requireDecodableImage) {
+            val isHeicFamily = sniffedMime == "image/heic" || sniffedMime == "image/heif"
+            val hasValidBounds = decodedWidth > 0 && decodedHeight > 0
+            if (sniffedMime == null || (!isHeicFamily && !hasValidBounds)) {
+                targetFile.delete()
+                throw ShizukuApiException(
+                    httpStatus = 400,
+                    code = "UNSUPPORTED_MEDIA",
+                    message = "剪贴板里的内容不是图片",
+                )
+            }
         }
 
-        val resolvedMime = specificImageMime(bounds.outMimeType) ?: normalizedMime
+        val resolvedMime = specificImageMime(bounds.outMimeType)
+            ?: sniffedMime
+            ?: normalizedMime
 
-        StagedLocalImage(
+        return StagedLocalImage(
             stagedFile = targetFile,
             fileUri = Uri.fromFile(targetFile).toString(),
             mimeType = resolvedMime,
@@ -204,6 +221,72 @@ class StagedIngestStorage(
         fun specificImageMime(raw: String?): String? {
             val normalized = raw?.trim()?.lowercase()?.substringBefore(';')?.trim().orEmpty()
             return normalized.takeIf { it.startsWith("image/") && it != "image/*" }
+        }
+
+        fun sniffImageMime(file: File): String? {
+            val header = ByteArray(16)
+            val count = try {
+                file.inputStream().use { it.read(header) }
+            } catch (_: Exception) {
+                return null
+            }
+            if (count < 3) {
+                return null
+            }
+            if (count >= 8 &&
+                header[0] == 0x89.toByte() &&
+                header[1] == 0x50.toByte() &&
+                header[2] == 0x4E.toByte() &&
+                header[3] == 0x47.toByte() &&
+                header[4] == 0x0D.toByte() &&
+                header[5] == 0x0A.toByte() &&
+                header[6] == 0x1A.toByte() &&
+                header[7] == 0x0A.toByte()
+            ) {
+                return "image/png"
+            }
+            if (header[0] == 0xFF.toByte() &&
+                header[1] == 0xD8.toByte() &&
+                header[2] == 0xFF.toByte()
+            ) {
+                return "image/jpeg"
+            }
+            if (count >= 6 &&
+                header[0] == 'G'.code.toByte() &&
+                header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() &&
+                header[3] == '8'.code.toByte() &&
+                (header[4] == '7'.code.toByte() || header[4] == '9'.code.toByte()) &&
+                header[5] == 'a'.code.toByte()
+            ) {
+                return "image/gif"
+            }
+            if (count >= 12 &&
+                header[0] == 'R'.code.toByte() &&
+                header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() &&
+                header[3] == 'F'.code.toByte() &&
+                header[8] == 'W'.code.toByte() &&
+                header[9] == 'E'.code.toByte() &&
+                header[10] == 'B'.code.toByte() &&
+                header[11] == 'P'.code.toByte()
+            ) {
+                return "image/webp"
+            }
+            if (count >= 12 &&
+                header[4] == 'f'.code.toByte() &&
+                header[5] == 't'.code.toByte() &&
+                header[6] == 'y'.code.toByte() &&
+                header[7] == 'p'.code.toByte()
+            ) {
+                val brand = String(header, 8, 4, Charsets.US_ASCII).lowercase()
+                return when (brand) {
+                    "heic", "heix", "hevc", "hevx" -> "image/heic"
+                    "mif1", "msf1", "heif" -> "image/heif"
+                    else -> null
+                }
+            }
+            return null
         }
 
         fun guessMimeFromPath(path: String?): String? {
