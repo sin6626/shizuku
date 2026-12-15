@@ -446,7 +446,6 @@ class ClipboardIngestActions internal constructor(
                             ShareCollectionOption(id = it.id, name = it.name)
                         }
                         val initialSelected = setOfNotNull(snapshot.selectedCollection?.id)
-                        val needsDecodeGate = parsed.items.any { it.requireDecodableImage }
                         val started = ingestSession.start(
                             request = LocalIngestStartRequest(
                                 items = parsed.items,
@@ -456,7 +455,7 @@ class ClipboardIngestActions internal constructor(
                                 initialCollections = initialCollections,
                                 initialSelectedCollectionIds = initialSelected,
                                 onCollectionCreated = onCollectionCreated,
-                                deferPublishUntilStaged = needsDecodeGate,
+                                deferPublishUntilStaged = true,
                                 onAllItemsFailed = { errorMessage ->
                                     val failedSig = synchronized(actionLock) {
                                         val current = activeIngestSignature ?: parsed.signature

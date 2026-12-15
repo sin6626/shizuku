@@ -36,12 +36,15 @@ import app.shizuku.gallery.core.share.ClipboardRawClip
 import app.shizuku.gallery.core.share.ClipboardRawItem
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import app.shizuku.gallery.ui.share.ShareIngestUiState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -67,6 +70,9 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CLIPBOARD_TEST_AUTHORITY = "com.example.clipboardtest.provider"
@@ -81,6 +87,8 @@ class ClipboardTestImageProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val name = uri.lastPathSegment ?: throw FileNotFoundException("Missing segment: $uri")
+        onOpenEntered[name]?.countDown()
+        openGates[name]?.await(10, TimeUnit.SECONDS)
         if (name in securityDeniedNames) {
             throw SecurityException("Permission revoked for $uri")
         }
@@ -111,11 +119,16 @@ class ClipboardTestImageProvider : ContentProvider() {
         val filesByName = ConcurrentHashMap<String, File>()
         val mimeByName = ConcurrentHashMap<String, String>()
         val securityDeniedNames = ConcurrentHashMap.newKeySet<String>()
+        val onOpenEntered = ConcurrentHashMap<String, CountDownLatch>()
+        val openGates = ConcurrentHashMap<String, CountDownLatch>()
 
         fun reset() {
+            openGates.values.forEach { it.countDown() }
             filesByName.clear()
             mimeByName.clear()
             securityDeniedNames.clear()
+            onOpenEntered.clear()
+            openGates.clear()
         }
     }
 }
@@ -470,9 +483,14 @@ class ClipboardIngestActionsTest {
         assertTrue(galleryState.value.feedback!!.isError)
         assertTrue(galleryState.value.feedback!!.message.contains("Shizuku"))
 
-        // openInputStream SecurityException via banner -> "再复制一次" feedback, 0 files, and signature suppressed.
+        // openInputStream SecurityException via banner -> 0 non-null sheet emissions (no flicker),
+        // double-tap blocked during in-flight staging, "再复制一次" feedback, 0 files, and signature suppressed.
         galleryState.value = galleryState.value.copy(feedback = null)
         val revokedUri = registerSecurityDeniedImage("revoked.png", mime = "image/png")
+        val enteredOpen = CountDownLatch(1)
+        val releaseOpen = CountDownLatch(1)
+        ClipboardTestImageProvider.onOpenEntered["revoked.png"] = enteredOpen
+        ClipboardTestImageProvider.openGates["revoked.png"] = releaseOpen
         fakeGateway.setClip(
             ClipboardRawClip(
                 metadata = ClipboardMetadata(listOf("image/png"), 7002L, "Gallery"),
@@ -482,9 +500,33 @@ class ClipboardIngestActionsTest {
         actions.onWallForegroundEligibleChanged(true)
         awaitCondition { actions.bannerVisible.value }
 
-        actions.pasteFromBanner()
-        awaitCondition { galleryState.value.feedback != null }
+        val observedSheets = CopyOnWriteArrayList<ShareIngestUiState?>()
+        val sheetCollector = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            actions.ingestSheetState.collect { observedSheets.add(it) }
+        }
+        try {
+            val readCountBeforeBanner = fakeGateway.readCalls.get()
+            actions.pasteFromBanner()
+            assertTrue("openFile should be reached during staging", enteredOpen.await(5, TimeUnit.SECONDS))
+
+            // While staging is pending, sheet must remain null and rapid taps must not re-read clipboard.
+            assertNull(actions.ingestSheetState.value)
+            assertEquals(readCountBeforeBanner + 1, fakeGateway.readCalls.get())
+            actions.pasteManually()
+            actions.pasteFromBanner()
+            assertEquals(readCountBeforeBanner + 1, fakeGateway.readCalls.get())
+
+            releaseOpen.countDown()
+            awaitCondition { galleryState.value.feedback != null }
+        } finally {
+            releaseOpen.countDown()
+            sheetCollector.cancel()
+        }
         assertNull(actions.ingestSheetState.value)
+        assertTrue(
+            "Concrete image/* SecurityException must emit 0 non-null ShareIngestUiState values",
+            observedSheets.filterNotNull().isEmpty(),
+        )
         assertTrue(galleryState.value.feedback!!.isError)
         assertTrue(galleryState.value.feedback!!.message.contains("再复制一次"))
         assertTrue(stagedFiles().isEmpty())
