@@ -112,7 +112,7 @@
   bottom: auto;
   top: var(--frame-bottom);
   gap: 2px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 4px 0 2px;
   transform: translateY(-100%);
   transition: opacity var(--motion-quick) var(--motion-curve);
@@ -134,6 +134,9 @@
 .sz-sign > span {
   overflow: hidden;
   padding: 0 6px 0 8px;
+  color: var(--color-text);
+  font-size: 15px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -141,7 +144,8 @@
 .sz-sign > i {
   flex: none;
   padding: 0 6px;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
+  font-size: 13px;
   font-style: normal;
   font-weight: 400;
 }
@@ -154,10 +158,16 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  color: var(--color-text-secondary);
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  color: var(--color-text);
+}
+
+/* The wall label is read from across the room: its icons are a size up from the rest of the site */
+.sz-sign svg {
+  width: 20px;
+  height: 20px;
 }
 
 @media (hover: hover) {
@@ -180,15 +190,15 @@
   visibility: hidden;
 }
 
-/* ---- Label: written on the white wall right next to the picture ---- */
+/* ---- Label: a card on the wall beside the picture's bottom-right corner, level with the wall label ---- */
 .sz-label-area {
   position: absolute;
-  top: var(--frame-top);
+  bottom: calc(100% - var(--frame-bottom));
   left: var(--frame-right);
   z-index: 1;
   display: flex;
   width: var(--label-width);
-  max-height: calc(100% - var(--frame-top) - 48px);
+  max-height: calc(var(--frame-bottom) - 48px);
   background: var(--color-bg);
 }
 
@@ -201,25 +211,26 @@
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 32px;
+  padding: 4px 32px 0;
   background: var(--color-bg);
 }
 
 .sz-info h1,
 .sz-words:first-child > textarea {
-  font-size: 22px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 32px;
+  line-height: 36px;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .sz-info > p {
-  color: var(--color-text-tertiary);
-  font-size: 13px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
@@ -324,6 +335,12 @@
 
   .sz-info {
     padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 4px;
+  }
+
+  .sz-info h1,
+  .sz-words:first-child > textarea {
+    font-size: 22px;
+    line-height: 32px;
   }
 
   .sz-owner textarea {
