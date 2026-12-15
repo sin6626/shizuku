@@ -90,7 +90,8 @@ async function waitForPageSettled(page, options = {}) {
     if (document.fonts?.ready) {
       await document.fonts.ready;
     }
-    const animations = document.getAnimations?.() ?? [];
+    // Scroll-linked animations (the top bar's glass) never finish; only time-based ones settle.
+    const animations = (document.getAnimations?.() ?? []).filter((a) => a.timeline === document.timeline);
     await Promise.race([
       Promise.allSettled(animations.map((a) => a.finished)),
       new Promise((resolve) => setTimeout(resolve, 600)),

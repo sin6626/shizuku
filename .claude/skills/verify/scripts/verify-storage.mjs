@@ -73,7 +73,7 @@ async function api(page, url, { method, body } = {}) {
 
 async function settle(page, ms = 450) {
   await page.waitForTimeout(ms);
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline).map((a) => a.finished.catch(() => null))));
 }
 
 async function openSettings(page, webUrl) {
