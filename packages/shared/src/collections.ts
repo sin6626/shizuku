@@ -27,6 +27,8 @@ export type PublicCollectionDTO = z.infer<typeof PublicCollectionDTOSchema>;
 export const PublicCollectionsResponseSchema = z
   .object({
     items: z.array(PublicCollectionDTOSchema),
+    /** Every picture on the public wall, in a collection or not. */
+    wallCount: z.number().int().nonnegative(),
   })
   .strict();
 export type PublicCollectionsResponse = z.infer<typeof PublicCollectionsResponseSchema>;
@@ -35,6 +37,8 @@ export const PublicWallResponseSchema = z
   .object({
     items: z.array(PublicMediaDTOSchema),
     nextCursor: CursorSchema.nullable(),
+    /** Every public picture the query matches, across all pages. */
+    total: z.number().int().nonnegative(),
   })
   .strict();
 export type PublicWallResponse = z.infer<typeof PublicWallResponseSchema>;
@@ -54,6 +58,8 @@ export const PublicCollectionDetailResponseSchema = z
     collection: PublicCollectionDTOSchema,
     items: z.array(PublicMediaDTOSchema),
     nextCursor: CursorSchema.nullable(),
+    /** Every public picture the query matches, across all pages. */
+    total: z.number().int().nonnegative(),
   })
   .strict();
 export type PublicCollectionDetailResponse = z.infer<typeof PublicCollectionDetailResponseSchema>;

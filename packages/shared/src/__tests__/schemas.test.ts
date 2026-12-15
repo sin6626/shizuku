@@ -266,6 +266,7 @@ describe('Batch requests, tokens, collections, and API errors', () => {
             sortOrder: 0,
           },
         ],
+        wallCount: 30,
       }).success,
     ).toBe(true);
 

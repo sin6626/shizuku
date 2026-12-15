@@ -19,6 +19,7 @@ import {
   getPublicCollectionDetail,
   getPublicMediaDetail,
   listPublicCollections,
+  countPublicWall,
   listPublicWall,
 } from './service.js';
 
@@ -111,7 +112,10 @@ export function createPublicRoutes(config: PublicRoutesConfig): Hono {
 
   app.get('/api/v1/public/collections', (c) => {
     const items = listPublicCollections(config.sqlite, config.storage);
-    return c.json(PublicCollectionsResponseSchema.parse({ items }), 200);
+    return c.json(
+      PublicCollectionsResponseSchema.parse({ items, wallCount: countPublicWall(config.sqlite) }),
+      200,
+    );
   });
 
   app.get('/api/v1/public/wall', (c) => {
