@@ -73,8 +73,8 @@ internal fun ClipboardPasteBanner(
                     // 4dp inside the dock's 16dp corner, so the pressed shape runs parallel to it.
                     .clip(ShizukuTokens.ShapeMenu)
                     .clickable(role = Role.Button, onClick = onPaste)
-                    // 6dp: the glyph's ink, not its 24dp box, starts on the line where "全部" starts below.
-                    .padding(start = 6.dp, end = ShizukuTokens.Space12),
+                    // The glyph's ink, not its 24dp box, starts on the line where "全部" starts below.
+                    .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space12),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
             ) {
