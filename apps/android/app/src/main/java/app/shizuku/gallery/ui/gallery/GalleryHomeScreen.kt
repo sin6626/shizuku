@@ -63,6 +63,10 @@ fun GalleryHomeScreen(
     onBatchTrash: () -> Unit,
     onQuickAddClick: () -> Unit,
     onCreateCollection: (String) -> Unit,
+    pasteBannerVisible: Boolean,
+    onPasteFromBanner: () -> Unit,
+    onDismissPasteBanner: () -> Unit,
+    onPasteManually: () -> Unit,
 ) {
     // Reset scroll once the target wall's data is actually shown, avoiding a visible jump on stale items.
     val wall = state.loaded?.let { "${it.collectionId}|${it.query}" }
@@ -156,6 +160,10 @@ fun GalleryHomeScreen(
                 onBatchSetVisibility = onBatchSetVisibility,
                 onBatchTrash = onBatchTrash,
                 onCreateCollection = onCreateCollection,
+                pasteBannerVisible = pasteBannerVisible,
+                onPasteFromBanner = onPasteFromBanner,
+                onDismissPasteBanner = onDismissPasteBanner,
+                onPasteManually = onPasteManually,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .bottomSafePadding()

@@ -80,12 +80,14 @@ fun GrabHandle() {
 
 /**
  * Solid white sheet. It follows the finger 1:1; a scrolling body scrolls first and hands over at its top. [onDismiss] runs only after the exit has settled.
+ * Turning [visible] off closes it the same way from outside, when what it was showing is done.
  */
 @Composable
 fun ShizukuBottomSheet(
     onDismiss: () -> Unit,
     header: @Composable ColumnScope.() -> Unit,
     body: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit,
+    visible: Boolean = true,
 ) {
     val reducedMotion = rememberReducedMotion()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -112,6 +114,11 @@ fun ShizukuBottomSheet(
         }
     }
     BackHandler(enabled = visibleState.targetState && !dragDismissing) { requestDismiss() }
+    LaunchedEffect(visible) {
+        if (!visible) {
+            requestDismiss()
+        }
+    }
 
     val durationMs = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
     val settleSpec = tween<Float>(durationMs, easing = ShizukuTokens.ContinuityEasing)

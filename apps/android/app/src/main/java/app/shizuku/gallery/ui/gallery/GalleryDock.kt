@@ -80,7 +80,7 @@ private enum class DockMode { COLLECTIONS, SEARCH, SELECTION }
 
 private val DockRowHeight = 56.dp
 
-/** The only fixed control on the wall: collection names, search and adding pictures, all in thumb reach. */
+/** The only fixed control on the wall: collection names, search, pasting and adding pictures, all in thumb reach. */
 @Composable
 internal fun GalleryDock(
     state: GalleryUiState,
@@ -98,6 +98,10 @@ internal fun GalleryDock(
     onBatchSetVisibility: (MediaVisibility) -> Unit,
     onBatchTrash: () -> Unit,
     onCreateCollection: (String) -> Unit,
+    pasteBannerVisible: Boolean,
+    onPasteFromBanner: () -> Unit,
+    onDismissPasteBanner: () -> Unit,
+    onPasteManually: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ShizukuTheme.colors
@@ -139,37 +143,52 @@ internal fun GalleryDock(
         label = "dock",
     ) { shown ->
         when (shown) {
-            DockMode.COLLECTIONS -> Row(
-                modifier = Modifier.height(DockRowHeight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CollectionNames(
-                    state = state,
-                    onShowAll = onShowAll,
-                    onOpenCollection = onOpenCollection,
-                    onRetryCollections = onRetryCollections,
-                    onCreateCollection = onCreateCollection,
+            DockMode.COLLECTIONS -> Column {
+                ClipboardPasteBanner(
+                    visible = pasteBannerVisible,
+                    reducedMotion = reducedMotion,
+                    onPaste = onPasteFromBanner,
+                    onDismiss = onDismissPasteBanner,
                 )
-                IconAction(
-                    icon = ShizukuIcons.Search,
-                    label = "搜索",
-                    tint = colors.ink,
-                    onClick = onOpenSearch,
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(ShizukuTokens.Space4)
-                        .size(ShizukuTokens.TouchTarget)
-                        .clip(ShizukuTokens.ShapeMenu)
-                        .background(colors.accent)
-                        .clickable(role = Role.Button, onClick = onQuickAddClick),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.height(DockRowHeight),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = ShizukuIcons.Plus,
-                        contentDescription = "收图",
-                        tint = colors.onAccent,
+                    CollectionNames(
+                        state = state,
+                        onShowAll = onShowAll,
+                        onOpenCollection = onOpenCollection,
+                        onRetryCollections = onRetryCollections,
+                        onCreateCollection = onCreateCollection,
                     )
+                    IconAction(
+                        icon = ShizukuIcons.Search,
+                        label = "搜索",
+                        tint = colors.ink,
+                        onClick = onOpenSearch,
+                    )
+                    // Both ways in sit side by side, one tap each: what was just copied, and the photo picker.
+                    IconAction(
+                        icon = ShizukuIcons.ClipboardPaste,
+                        label = "粘贴图片",
+                        tint = colors.ink,
+                        onClick = onPasteManually,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(ShizukuTokens.Space4)
+                            .size(ShizukuTokens.TouchTarget)
+                            .clip(ShizukuTokens.ShapeMenu)
+                            .background(colors.accent)
+                            .clickable(role = Role.Button, onClick = onQuickAddClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ShizukuIcons.Plus,
+                            contentDescription = "收图",
+                            tint = colors.onAccent,
+                        )
+                    }
                 }
             }
 

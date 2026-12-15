@@ -89,6 +89,19 @@ object ShizukuIcons {
     val Check = line(
         "M20 6 9 17l-5-5",
     )
+    val ClipboardPaste = line(
+        "M15 2H9a1 1 0 0 0-1 1v2c0 0.6 0.4 1 1 1h6c0.6 0 1-0.4 1-1V3c0-0.6-0.4-1-1-1Z",
+        "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2",
+        "M16 4h2a2 2 0 0 1 2 2v2",
+        "M11 14h10",
+        "m17 10 4 4-4 4",
+    )
+
+    /** Two blank prints, one laid over the other: pictures nobody has looked at yet. Not Lucide, drawn to its grid. */
+    val BlankPrints = line(
+        "M10 2h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
+        "M17 22H6a2 2 0 0 1-2-2V6",
+    )
 
     /** Means "on public display" and nothing else. */
     val Drop = ImageVector.Builder(

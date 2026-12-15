@@ -87,7 +87,7 @@ data class ShareIngestUiState(
         get() = images.isEmpty() && !stagingInProgress
 }
 
-/** Half sheet for the system share menu: everything is optional except the one blue button. */
+/** Half sheet for the system share menu and for pasting: everything is optional except the one blue button. */
 @Composable
 fun ShareIngestSheet(
     state: ShareIngestUiState,
@@ -100,9 +100,11 @@ fun ShareIngestSheet(
     onSourceUrlChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    visible: Boolean = true,
 ) {
     ShizukuBottomSheet(
         onDismiss = onDismiss,
+        visible = visible,
         header = {
             Row(
                 modifier = Modifier.padding(horizontal = ShizukuTokens.Space20),

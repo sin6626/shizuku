@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -62,6 +64,8 @@ import app.shizuku.gallery.ui.settings.BatchCollectionPickerSheet
 import app.shizuku.gallery.ui.settings.ShizukuSettingsScreen
 import app.shizuku.gallery.ui.settings.TrashScreen
 import app.shizuku.gallery.ui.settings.UploadQueueSheet
+import app.shizuku.gallery.ui.share.ShareIngestSheet
+import app.shizuku.gallery.ui.share.ShareIngestUiState
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.floatShadow
@@ -82,6 +86,8 @@ fun ShizukuMainShell(
     }
 
     val state by controller.state.collectAsState()
+    val clipboardBannerVisible by controller.clipboard.bannerVisible.collectAsState()
+    val clipboardIngestState by controller.clipboard.ingestSheetState.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
@@ -171,6 +177,21 @@ fun ShizukuMainShell(
         onRecognizeText = controller::recognizeText,
         onSaveMetadata = controller::saveMediaMetadata,
         onTrashMedia = { media -> controller.trash.throwAway(setOf(media.id)) },
+        clipboardBannerVisible = clipboardBannerVisible,
+        clipboardIngestState = clipboardIngestState,
+        onWallForegroundEligibleChanged = controller.clipboard::onWallForegroundEligibleChanged,
+        onPasteFromBanner = controller.clipboard::pasteFromBanner,
+        onDismissPasteBanner = controller.clipboard::dismissBanner,
+        onPasteManually = controller.clipboard::pasteManually,
+        onToggleIngestVisibility = controller.clipboard::toggleIngestVisibility,
+        onToggleIngestCollection = controller.clipboard::toggleIngestCollection,
+        onSelectIngestUnorganized = controller.clipboard::selectIngestUnorganized,
+        onCreateIngestCollection = controller.clipboard::createIngestCollection,
+        onIngestTagsChange = controller.clipboard::updateIngestTags,
+        onIngestSourceUrlChange = controller.clipboard::updateIngestSourceUrl,
+        onIngestNoteChange = controller.clipboard::updateIngestNote,
+        onSubmitIngest = controller.clipboard::submitIngest,
+        onDismissIngest = controller.clipboard::dismissIngestSheet,
     )
 }
 
@@ -234,6 +255,21 @@ fun ShizukuMainContent(
         onSaved: () -> Unit,
     ) -> Unit = { _, _, _, _, _, _ -> },
     onTrashMedia: (AdminMediaDto) -> Unit = {},
+    clipboardBannerVisible: Boolean = false,
+    clipboardIngestState: ShareIngestUiState? = null,
+    onWallForegroundEligibleChanged: (Boolean) -> Unit = {},
+    onPasteFromBanner: () -> Unit = {},
+    onDismissPasteBanner: () -> Unit = {},
+    onPasteManually: () -> Unit = {},
+    onToggleIngestVisibility: () -> Unit = {},
+    onToggleIngestCollection: (String) -> Unit = {},
+    onSelectIngestUnorganized: () -> Unit = {},
+    onCreateIngestCollection: (String) -> Unit = {},
+    onIngestTagsChange: (String) -> Unit = {},
+    onIngestSourceUrlChange: (String) -> Unit = {},
+    onIngestNoteChange: (String) -> Unit = {},
+    onSubmitIngest: () -> Unit = {},
+    onDismissIngest: () -> Unit = {},
 ) {
     val reducedMotion = rememberReducedMotion()
     val gridState = rememberLazyGridState()
@@ -244,6 +280,22 @@ fun ShizukuMainContent(
 
     // More than a handful is worth a question; fewer can simply be undone.
     var pendingTrashConfirmCount by remember { mutableStateOf<Int?>(null) }
+
+    // A paste's sheet owns back while it is open: nothing underneath may answer it.
+    val ingestOpen = clipboardIngestState != null
+    // Kept after a save empties the state, so the sheet slides away instead of vanishing.
+    var lastIngest by remember { mutableStateOf<ShareIngestUiState?>(null) }
+    SideEffect {
+        if (clipboardIngestState != null) {
+            lastIngest = clipboardIngestState
+        }
+    }
+    val ingestOnScreen = clipboardIngestState ?: lastIngest
+
+    // The clipboard is only looked at, and the banner only shown, over a wall nothing else is covering.
+    val wallUncovered = state.isMainWallNormal && ingestOnScreen == null && pendingTrashConfirmCount == null
+    val peekEligible = LocalWindowInfo.current.isWindowFocused && wallUncovered
+    LaunchedEffect(peekEligible) { onWallForegroundEligibleChanged(peekEligible) }
 
     val barHeightPx = with(LocalDensity.current) { WallBarHeight.roundToPx() }
     val ensureMediaVisibleInGrid: (String) -> Unit = { mediaId ->
@@ -260,7 +312,11 @@ fun ShizukuMainContent(
 
     // Predictive Back drives live stage scaling on fullscreen viewer before triggering shared exit
     PredictiveBackHandler(
-        enabled = state.viewerMediaId != null && !state.showSettings && !state.showTrash && !state.showQueueSheet,
+        enabled = state.viewerMediaId != null &&
+            !state.showSettings &&
+            !state.showTrash &&
+            !state.showQueueSheet &&
+            !ingestOpen,
     ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -275,7 +331,7 @@ fun ShizukuMainContent(
 
     // Predictive Back drives horizontal slide preview on Settings before dismissing
     PredictiveBackHandler(
-        enabled = state.showSettings && !state.showTrash && !state.showQueueSheet,
+        enabled = state.showSettings && !state.showTrash && !state.showQueueSheet && !ingestOpen,
     ) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
@@ -288,7 +344,14 @@ fun ShizukuMainContent(
         }
     }
 
-    BackHandler(enabled = state.isSelectionMode && state.viewerMediaId == null && !state.showSettings && !state.showQueueSheet && !state.showBatchCollectionSheet) {
+    BackHandler(
+        enabled = state.isSelectionMode &&
+            state.viewerMediaId == null &&
+            !state.showSettings &&
+            !state.showQueueSheet &&
+            !state.showBatchCollectionSheet &&
+            !ingestOpen,
+    ) {
         onClearSelection()
     }
     BackHandler(
@@ -296,7 +359,8 @@ fun ShizukuMainContent(
             state.viewerMediaId == null &&
             !state.isSelectionMode &&
             !state.showSettings &&
-            !state.showQueueSheet,
+            !state.showQueueSheet &&
+            !ingestOpen,
     ) {
         onCloseSearch()
     }
@@ -306,7 +370,8 @@ fun ShizukuMainContent(
             !state.isSelectionMode &&
             !state.searchActive &&
             !state.showSettings &&
-            !state.showQueueSheet,
+            !state.showQueueSheet &&
+            !ingestOpen,
     ) {
         onClearCollectionFilter()
     }
@@ -371,6 +436,10 @@ fun ShizukuMainContent(
                         },
                         onQuickAddClick = onQuickAddClick,
                         onCreateCollection = { name -> onCreateCollection(name, onOpenCollection) },
+                        pasteBannerVisible = clipboardBannerVisible && wallUncovered,
+                        onPasteFromBanner = onPasteFromBanner,
+                        onDismissPasteBanner = onDismissPasteBanner,
+                        onPasteManually = onPasteManually,
                     )
                 }
 
@@ -434,7 +503,7 @@ fun ShizukuMainContent(
             )
         }
 
-        BackHandler(enabled = state.showTrash) { onCloseTrash() }
+        BackHandler(enabled = state.showTrash && !ingestOpen) { onCloseTrash() }
         SidePage(visible = state.showTrash, reducedMotion = reducedMotion) {
             TrashScreen(
                 trash = state.trash,
@@ -479,6 +548,28 @@ fun ShizukuMainContent(
                 danger = true,
                 onPrimary = onBatchTrash,
                 onClosed = { pendingTrashConfirmCount = null },
+            )
+        }
+
+        ingestOnScreen?.let { shown ->
+            ShareIngestSheet(
+                state = shown,
+                visible = ingestOpen,
+                onDismiss = {
+                    lastIngest = null
+                    // Already empty when a save closed it; only a sheet left without saving is cancelled.
+                    if (ingestOpen) {
+                        onDismissIngest()
+                    }
+                },
+                onToggleVisibility = onToggleIngestVisibility,
+                onToggleCollection = onToggleIngestCollection,
+                onSelectUnorganized = onSelectIngestUnorganized,
+                onCreateCollection = onCreateIngestCollection,
+                onTagsChange = onIngestTagsChange,
+                onSourceUrlChange = onIngestSourceUrlChange,
+                onNoteChange = onIngestNoteChange,
+                onSubmit = onSubmitIngest,
             )
         }
 
