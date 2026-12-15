@@ -6,7 +6,7 @@ import { useLightboxVisibility } from '../lib/lightbox-context';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
 import { MediaPrint } from './MediaPrint';
-import type { GalleryViewProps } from './SpreadView';
+import type { GalleryViewProps } from './WallRows';
 
 /** Share of the wall height a work takes; landscapes hang lower so areas feel even. */
 function hangingShare(ratio: number): number {

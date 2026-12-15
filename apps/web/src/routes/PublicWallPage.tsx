@@ -22,9 +22,12 @@ export function PublicWallPage() {
   const [viewMode, setViewMode] = useViewMode();
 
   const [collections, setCollections] = useState<PublicCollectionDTO[]>([]);
+  const [wallCount, setWallCount] = useState<number | null>(null);
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [items, setItems] = useState<PublicMediaDTO[]>([]);
+  /** Every picture the current query matches, loaded or not. */
+  const [total, setTotal] = useState(0);
   const [wallError, setWallError] = useState<string | null>(null);
   /** The search `items` answers, so an empty result is never blamed on a search still on its way. */
   const [answered, setAnswered] = useState<ParsedPublicSearch | null>(null);
@@ -52,6 +55,7 @@ export function PublicWallPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setCollections(res.items);
+          setWallCount(res.wallCount);
         }
       })
       .catch((err: unknown) => {
@@ -77,6 +81,7 @@ export function PublicWallPage() {
       .then((res) => {
         if (!controller.signal.aborted) {
           setItems(res.items);
+          setTotal(res.total);
           setAnswered({ q: query, tag });
           startAfter(res.nextCursor);
         }
@@ -120,7 +125,8 @@ export function PublicWallPage() {
         activeSlug={null}
         searchQuery={query}
         searchTag={tag}
-        found={searched ? `${items.length}${more.hasMore ? '+' : ''} 张` : null}
+        wallCount={wallCount}
+        found={searched ? `${total} 张` : null}
         suggestedTags={suggestedTags}
         bare={answered !== null && !searched && !hasFilters && items.length === 0}
         viewMode={viewMode}
@@ -130,6 +136,7 @@ export function PublicWallPage() {
       <PublicGalleryContent
         viewMode={viewMode}
         items={items}
+        total={total}
         emptyNotice={
           !answered ? null : answered.q || answered.tag ? (
             <NoMatchNotice

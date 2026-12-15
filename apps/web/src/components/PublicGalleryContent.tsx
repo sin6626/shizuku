@@ -2,13 +2,14 @@ import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
 import { Suspense, lazy, useCallback, useMemo, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { useOfferLightboxFeed } from '../lib/lightbox-context';
 import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import type { MorePages } from '../lib/use-more-pages';
 import type { ViewMode } from '../lib/view-mode';
 import { CollectionLead, CollectionOpening } from './CollectionOpening';
 import { ErrorState } from './ErrorState';
 import { LoadMore } from './LoadMore';
-import { SpreadView } from './SpreadView';
+import { WallRows } from './WallRows';
 import { WallTile } from './WallTile';
 
 const HallView = lazy(() => import('./HallView').then((mod) => ({ default: mod.HallView })));
@@ -17,6 +18,8 @@ const IndexView = lazy(() => import('./IndexView').then((mod) => ({ default: mod
 export interface PublicGalleryContentProps {
   readonly viewMode: ViewMode;
   readonly items: readonly PublicMediaDTO[];
+  /** Every picture the feed holds, loaded or not. */
+  readonly total: number;
   /** Set on `/c/:slug`; the collection introduces itself unless a filter is active. */
   readonly collection?: PublicCollectionDTO | null;
   /** Shown when there are no pictures; null until the server has answered. */
@@ -36,6 +39,7 @@ export interface PublicGalleryContentProps {
 export function PublicGalleryContent({
   viewMode,
   items,
+  total,
   collection = null,
   emptyNotice,
   more,
@@ -62,19 +66,27 @@ export function PublicGalleryContent({
     return cover ? [cover, ...items.filter((item) => item !== cover)] : items;
   }, [introduced, items, viewMode]);
 
+  useOfferLightboxFeed({
+    items: hung,
+    total,
+    hasMore: more.hasMore,
+    error: more.error,
+    load: more.load,
+  });
+
   const openLightbox = useCallback(
     (selected: PublicMediaDTO, originRect: RectBox | null) => {
       const state: LightboxRouteState = {
         backgroundLocation: location,
         items: hung,
-        hasMore: more.hasMore,
+        total,
         initialIndex: Math.max(0, hung.findIndex((entry) => entry.id === selected.id)),
         originRect: originRect ?? undefined,
         triggerMediaId: selected.id,
       };
       navigate(`/m/${encodeURIComponent(selected.id)}`, { state });
     },
-    [hung, location, more.hasMore, navigate],
+    [hung, location, navigate, total],
   );
 
   if (loadError) {
@@ -118,7 +130,7 @@ export function PublicGalleryContent({
   }
 
   const wall = (pictures: readonly PublicMediaDTO[]) => (
-    <SpreadView {...shared} items={pictures} onActionError={onTileActionError} />
+    <WallRows {...shared} items={pictures} onActionError={onTileActionError} />
   );
 
   return (

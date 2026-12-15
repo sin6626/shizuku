@@ -24,8 +24,8 @@ export interface FlipDelta {
 export interface LightboxRouteState {
   readonly backgroundLocation?: Location;
   readonly items?: readonly PublicMediaDTO[];
-  /** The page behind had not loaded its whole feed, so `items` is not all there is. */
-  readonly hasMore?: boolean;
+  /** Every picture the page behind holds; `items` may be only the ones it has loaded so far. */
+  readonly total?: number;
   readonly initialIndex?: number;
   readonly originRect?: RectBox;
   readonly triggerMediaId?: string;
@@ -75,7 +75,7 @@ const TITLE_MIN_WIDTH = 80;
 export function placeSign(frame: RectBox, viewport: Viewport, count: string, hover: boolean): SignPlace {
   const large = viewport.width >= LABEL_BESIDE_MIN_WIDTH;
   // As lightbox.css draws it: three buttons, the 2px gaps, its padding, and the count at most 8px a character.
-  const [button, height] = large ? [34, 40] : [42, 46];
+  const [button, height] = large ? [38, 44] : [42, 46];
   const controls = 3 * button + 4 + 6 + (count ? 2 + 12 + 8 * count.length : 0);
   const share = large && !hover ? 4 : 3;
   const below = frame.width < controls + 40 || frame.height < share * height;

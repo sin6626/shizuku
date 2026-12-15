@@ -4,8 +4,7 @@ import { getTileMotionConfig } from '../components/PositionedGrid';
 import {
   FEED_PAGE_SIZE,
   computeRows,
-  computeSpreads,
-  spreadOptionsFor,
+  wallRowsFor,
   type AspectItem,
   type GalleryLayout,
 } from '../lib/gallery-layout';
@@ -50,61 +49,63 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
     [820, 1180],
     [1440, 900],
     [1920, 1080],
-  ])('hangs uncropped spreads that fill a %ipx wall edge to edge', (width, viewportHeight) => {
+  ])('hangs uncropped rows of one size that fill a %ipx wall edge to edge', (width, viewportHeight) => {
     const feed = makeFeed(FEED_PAGE_SIZE);
-    const layout = computeSpreads(feed, width, spreadOptionsFor(width, viewportHeight));
+    const options = wallRowsFor(width, viewportHeight);
+    const layout = computeRows(feed, width, options);
     expect(layout.tiles.map((tile) => tile.item.id)).toEqual(feed.map((item) => item.id));
     expectSoundLayout(layout, width);
 
-    // Every spread starts at the left edge, ends at the right edge and is a sensible height.
-    const { tallest } = spreadOptionsFor(width, viewportHeight);
-    const tops = layout.tiles.filter((tile) => tile.x === 0).map((tile) => tile.y);
-    const rightEdges = layout.tiles.filter((tile) => tile.x + tile.w > width - 0.5);
-    expect(tops[0]).toBe(0);
-    const covered = rightEdges.reduce((total, tile) => total + tile.h, 0);
-    const gaps = (rightEdges.length - 1) * spreadOptionsFor(width, viewportHeight).gap;
-    expect(covered + gaps).toBeCloseTo(layout.height, 0);
-    expect(Math.max(...layout.tiles.map((tile) => tile.h))).toBeLessThanOrEqual(tallest! * 1.02);
+    const rows = [...new Set(layout.tiles.map((tile) => tile.y))];
+    for (const y of rows.slice(0, -1)) {
+      const right = Math.max(...layout.tiles.filter((t) => t.y === y).map((t) => t.x + t.w));
+      expect(right, `row at ${y}`).toBeCloseTo(width, 0);
+    }
+    for (const tile of layout.tiles) {
+      expect(Math.abs(tile.h / options.rowHeight - 1)).toBeLessThanOrEqual(options.stretch! + 0.001);
+    }
   });
 
-  it.each([3, 5, 9, 17, 23, 37])('aligns the right edge for a wall of %i pictures too', (count) => {
-    const layout = computeSpreads(makeFeed(count), 1428, spreadOptionsFor(1428, 900));
-    const right = layout.tiles.filter((tile) => tile.x + tile.w > 1427.5);
-    const covered = right.reduce((total, tile) => total + tile.h, 0) + (right.length - 1) * 6;
-    expect(covered).toBeCloseTo(layout.height, 0);
+  it('fills every row but the last edge to edge around panoramas and long screenshots', () => {
+    const shapes = [4 / 3, 4 / 3, 9, 3 / 2, 9, 1 / 6, 1, 0.75, 1 / 6, 1.5, 9, 0.7, 2, 9, 16 / 9, 9, 0.75, 0.75, 0.75, 9, 1.2];
+    const feed = shapes.map((ratio, i) => ({ id: `odd-${i}`, width: Math.round(ratio * 1000), height: 1000 }));
+    for (const [width, viewportHeight] of [
+      [390, 844],
+      [1440, 900],
+    ] as const) {
+      const layout = computeRows(feed, width, wallRowsFor(width, viewportHeight));
+      expectSoundLayout(layout, width);
+      const rows = [...new Set(layout.tiles.map((tile) => tile.y))];
+      for (const y of rows.slice(0, -1)) {
+        const right = Math.max(...layout.tiles.filter((t) => t.y === y).map((t) => t.x + t.w));
+        expect(right, `row at ${y} on ${width}px`).toBeCloseTo(width, 0);
+      }
+      // A full row may come out shorter, never taller: no picture takes over the screen.
+      const { rowHeight, stretch } = wallRowsFor(width, viewportHeight);
+      for (const tile of layout.tiles) {
+        expect(tile.h, `${tile.item.id} on ${width}px`).toBeLessThanOrEqual(rowHeight * (1 + stretch!) + 0.01);
+        expect(tile.h).toBeLessThanOrEqual(viewportHeight * 0.62);
+      }
+    }
   });
 
-  it('never moves pictures already on the wall when the next page arrives', () => {
+  it('moves only the last row when the next page arrives', () => {
     const feed = makeFeed(FEED_PAGE_SIZE * 2 + 7);
-    const options = spreadOptionsFor(1440, 900);
-    const firstPage = computeSpreads(feed.slice(0, FEED_PAGE_SIZE), 1440, options);
-    const twoPages = computeSpreads(feed.slice(0, FEED_PAGE_SIZE * 2), 1440, options);
-    const all = computeSpreads(feed, 1440, options);
-    expect(twoPages.tiles.slice(0, FEED_PAGE_SIZE)).toEqual(firstPage.tiles);
-    expect(all.tiles.slice(0, FEED_PAGE_SIZE * 2)).toEqual(twoPages.tiles);
-
-    // Library rows: only the last one was still open.
-    const rowOptions = { gap: 4, rowHeight: 188 };
-    const rows = computeRows(feed.slice(0, FEED_PAGE_SIZE), 1168, rowOptions).tiles;
-    const closed = rows.filter((tile) => tile.y < rows.at(-1)!.y);
-    expect(closed.length).toBeGreaterThan(FEED_PAGE_SIZE - 8);
-    expect(computeRows(feed, 1168, rowOptions).tiles.slice(0, closed.length)).toEqual(closed);
+    for (const [width, options] of [
+      [1440, wallRowsFor(1440, 900)],
+      [1168, { gap: 4, rowHeight: 188 }],
+    ] as const) {
+      const rows = computeRows(feed.slice(0, FEED_PAGE_SIZE), width, options).tiles;
+      const closed = rows.filter((tile) => tile.y < rows.at(-1)!.y);
+      expect(closed.length).toBeGreaterThan(FEED_PAGE_SIZE - 8);
+      expect(computeRows(feed, width, options).tiles.slice(0, closed.length)).toEqual(closed);
+    }
   });
 
   it('keeps a single search result at a sane size instead of filling the wall with it', () => {
-    const options = spreadOptionsFor(1440, 900);
-    const { tiles } = computeSpreads(makeFeed(1), 1440, options);
-    expect(tiles[0]!.h).toBeLessThanOrEqual(options.tallest!);
-  });
-
-  it('lets no picture lead the wall that has too few pixels for it', () => {
-    const feed = makeFeed(24).map((item, i) =>
-      i % 5 === 1 ? { ...item, width: item.width / 4, height: 250 } : { ...item, width: item.width * 2, height: 2000 },
-    );
-    const { tiles } = computeSpreads(feed, 1408, spreadOptionsFor(1408, 900, 1));
-    const areas = tiles.map((tile) => tile.w * tile.h);
-    const largest = tiles.filter((_, i) => areas[i]! > Math.max(...areas) * 0.8);
-    expect(largest.every((tile) => tile.item.width >= tile.w)).toBe(true);
+    const options = wallRowsFor(1440, 900);
+    const { tiles } = computeRows(makeFeed(1), 1440, options);
+    expect(tiles[0]!.h).toBe(options.rowHeight);
   });
 
   it('keeps library rows at the size that was asked for, however many pictures a day has', () => {

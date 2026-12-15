@@ -6,7 +6,7 @@ import { useLightboxVisibility } from '../lib/lightbox-context';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
 import { MediaPrint } from './MediaPrint';
-import type { GalleryViewProps } from './SpreadView';
+import type { GalleryViewProps } from './WallRows';
 
 /**
  * On touch, the row passing this height of the screen is the one on show. On phones the picture lies over the top

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-/** How the public wall hangs its pictures: A spreads, B horizontal hall, C title index. */
+/** How the public wall hangs its pictures: A rows, B horizontal hall, C title index. */
 export type ViewMode = 'wall' | 'hall' | 'index';
 
 export const VIEW_MODES: readonly ViewMode[] = ['wall', 'hall', 'index'];
