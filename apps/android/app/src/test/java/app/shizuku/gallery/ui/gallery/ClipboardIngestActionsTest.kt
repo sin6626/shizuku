@@ -189,11 +189,11 @@ class ClipboardIngestActionsTest {
                 return when {
                     path == "/api/v1/collections" && request.method == "GET" -> MockResponse()
                         .setResponseCode(200)
-                        .setBody("""{"items":[{"id":"col_1","slug":"cobalt","name":"蓝白研究","mediaCount":2}]}""")
+                        .setBody("""{"items":[{"id":"col_1","slug":"cobalt","name":"蓝白研究","mediaCount":2,"createdAt":1700000000000,"updatedAt":1700000000000}]}""")
 
                     path == "/api/v1/collections" && request.method == "POST" -> MockResponse()
                         .setResponseCode(201)
-                        .setBody("""{"collection":{"id":"col_new","slug":"new-col","name":"剪贴板新合集","mediaCount":0}}""")
+                        .setBody("""{"collection":{"id":"col_new","slug":"new-col","name":"剪贴板新合集","mediaCount":0,"createdAt":1700000001000,"updatedAt":1700000001000}}""")
 
                     path.startsWith("/api/v1/media") && request.method == "GET" -> MockResponse()
                         .setResponseCode(200)
@@ -319,7 +319,14 @@ class ClipboardIngestActionsTest {
         runBlocking {
             val baseUrl = server.url("").toString().trimEnd('/')
             configStore.save(baseUrl, "shz_test_token")
-            val activeCol = AdminCollectionDto(id = "col_1", slug = "cobalt", name = "蓝白研究", mediaCount = 2)
+            val activeCol = AdminCollectionDto(
+                id = "col_1",
+                slug = "cobalt",
+                name = "蓝白研究",
+                mediaCount = 2,
+                createdAt = 1_700_000_000_000L,
+                updatedAt = 1_700_000_000_000L,
+            )
             val galleryState = MutableStateFlow(
                 GalleryUiState(
                     config = configStore.currentConfig(),
@@ -564,7 +571,14 @@ class ClipboardIngestActionsTest {
         assertFalse(base.copy(showQueueSheet = true).isMainWallNormal)
         assertFalse(base.copy(showBatchCollectionSheet = true).isMainWallNormal)
 
-        val activeCol = AdminCollectionDto(id = "col_1", slug = "cobalt", name = "蓝白研究", mediaCount = 2)
+        val activeCol = AdminCollectionDto(
+            id = "col_1",
+            slug = "cobalt",
+            name = "蓝白研究",
+            mediaCount = 2,
+            createdAt = 1_700_000_000_000L,
+            updatedAt = 1_700_000_000_000L,
+        )
         val galleryState = MutableStateFlow(base.copy(selectedCollection = activeCol))
         val actions = createActions(galleryState)
         val pickedUri = registerPng("picked.png", mime = "image/png")
