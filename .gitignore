@@ -34,3 +34,7 @@ coverage/
 .ryugi/
 .DS_Store
 Thumbs.db
+
+# sin-workflow / sweep / benchmark 临时大体积证据与压测产物（绝不入库）
+.workflow/sweep/
+.workflow/benchmark/

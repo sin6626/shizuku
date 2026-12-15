@@ -243,3 +243,61 @@
     - 接入 `.claude/skills/verify/scripts/verify-storage.mjs` 至 `verify-interactions.mjs --suite all`，在桌面 `1440×900` 与移动 `390×844` 验证完整新增、测试、切换、上传、双图床并存加载与删除拦截。
   - **UI/UX 专项门禁**：经 `Claude Opus 5.5 (high)` 打磨并复跑实机验证与默认态 + hover 态截图目检，随后交付只读 Reviewer 终审。
   - **对应验收**：`AC-11`, `AC-15`
+
+---
+
+## Milestone 6 · Android v0.1.4 剪贴板图片粘贴收图（`apps/android`）
+
+> **串行与 CI 节奏约定（sin-workflow Track 2）**：
+> - 本里程碑仅改 `apps/android/` 及关联 CI/文档，严禁修改 `apps/web/`、`apps/server/` 与 `packages/shared/` 业务代码。
+> - 规划文档（`.workflow/config.md`、`.gitignore`、`PRD.md`、`TASKS.md`、`Agent.md`）先单独提交，再动业务代码；从 `T25` 到 `T28` 严格单线串行推进，同一时刻仅一个写手（`[Main]` 或 `[UI]`）修改工作区。
+> - 本地始终在 `main` 分支提交（不建本地分支或 worktree，零额外磁盘占用）。本机未安装 JDK 与 Android SDK，每次需要跑 Android 单测、Lint、R8 构建与 Roborazzi 截图验证时，执行 `git push --force-with-lease origin HEAD:refs/heads/ci/android-v014` 触发 GitHub Actions `CI`（`android` Job，同 ref 旧 run 自动取消）。
+> - CI 失败后严格遵守「已有提交不改写历史」原则，以新增小步修复提交继续推进并再次推送 `ci/android-v014`。只有 CI 全绿且 Reviewer 输出 `VERDICT: PASS` 的 `HEAD` 才快进推送 `git push origin main`。里程碑收口后执行 `git push origin --delete ci/android-v014` 清理远端临时分支。
+> - 从 CI 下载的 Roborazzi PNG 与 APK Artifact 统一落 `/tmp`，严禁落入仓库；未经 Sin 明确放行，严禁打 `v0.1.4` Tag 触发正式发布。
+
+- [ ] **T25** `[Main]` 补齐 `ShareIngestActivity` 特征测试、抽离共享收图状态机 `LocalImageIngestSession` 并重构 `ShareIngestActivity`
+  - **范围**：`apps/android/app/src/test/java/app/shizuku/gallery/ui/share/ShareIngestActivityTest.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/LocalImageIngestSession.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/ShareIngestActivity.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/core/share/StagedIngestStorage.kt`（新增向后兼容的可选 `fallbackMimeType` 参数与边界解码校验辅助）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/share/LocalImageIngestSessionTest.kt`（新）。
+  - **交付内容**：
+    - **第一步（特征测试先行）**：在重构前先新增 `ShareIngestActivityTest`（Robolectric），覆盖 `ACTION_SEND` 带图出现面板并落盘、无图直接 `finish`、未提交销毁清空暂存、`onNewIntent` 换图清理旧暂存；先推 `ci/android-v014` 跑绿确立基线，再实施抽离。
+    - **第二步（抽离 `LocalImageIngestSession`）**：统一承载初始预览态构建、并发拉取合集、前台经 `StagedIngestStorage.stageFromUri` 立即落盘、预览 OCR 识别与降级、合集新建回调同步、`<= 100ms` 提交入队（`UploadQueueRepository.enqueue`）与未提交暂存清理；支持按来源区分 `SecurityException` 落盘失败提示（系统分享保留「回到原来的 App 再分享一次」，剪贴板来源使用「回到原来的 App 再复制一次」）。
+    - **互斥终态与生命周期契约**：每次打开新建独立会话实例并带独立子 `Job`；仅接收 `applicationContext` / `ContentResolver`（严禁持有 `Activity` 引用）；互斥终态严格二选一（`Committed` / `Cancelled`），提交后任何路径不再删文件；`dismiss` 先取消子 `Job` 再删未提交文件；会话存活期间重复 `start` 为空操作（防连点与二次系统提示）。
+    - 重构 `ShareIngestActivity` 为薄宿主壳，保持 `taskAffinity=""`、`excludeFromRecents="true"`、`onNewIntent`、`ShareIntentParser` 解析与退出无闪烁动画不变。
+  - **验收**：`ShareIngestActivityTest` 先绿且重构后仍全绿；`LocalImageIngestSessionTest` 覆盖落盘、OCR 预览与 `pending` 降级、合集预选与新建同步、互斥终态（提交后再调 `dismiss` 不删文件、取消先停子 `Job` 再删文件、存活时重复 `start` 为空操作）、提交入队仅含私有 `staged_ingest` `file://` URI、Activity 销毁零暂存残留；既有 `ShareIntentParserTest`、`StagedIngestStorageTest`、`ShareIngestSheetGestureTest`、`ShareIngestSheetScreenshotTest` 零回退全绿；`pnpm check:loc` 全绿。
+  - **对应验收**：`AC-18`, `AC-19`
+
+- [ ] **T26** `[Main]` 腾出 `GalleryController` 行数余量，实现剪贴板安全解析、Android 10+/12+ 轻预检与 `ClipboardIngestActions`
+  - **范围**：`apps/android/app/src/main/java/app/shizuku/gallery/core/share/ClipboardImageParser.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/core/config/ShizukuConfigStore.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ClipboardIngestActions.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryUiState.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryController.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ShizukuMainShell.kt`（仅迁移 `enqueuePickedPhotos` 调用点）、`apps/android/app/src/main/java/app/shizuku/gallery/ShizukuApp.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/core/share/ClipboardImageParserTest.kt`（新）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/gallery/ClipboardIngestActionsTest.kt`（新）、`apps/android/app/src/test/java/app/shizuku/gallery/core/config/ShizukuConfigStoreTest.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/core/queue/UploadQueueTest.kt`（适配 `ShizukuContainer` 新增成员）。
+  - **交付内容**：
+    - **第一步（先腾出行数余量）**：将 `GalleryController.kt` 中的 `enqueuePickedPhotos`（约 40 行）迁移进新协作者并同步 `ShizukuMainShell.kt` 唯一调用点，再挂载 `val clipboard: ClipboardIngestActions` 并补充 `GalleryController.onCleared()` 取消活跃收图会话，确保 `GalleryController.kt` 远低于 `1000` 行上限。
+    - 定义可注入的 `ClipboardGateway` 接口与 `AndroidClipboardGateway`：`peekMetadata()` 仅访问 `hasPrimaryClip()` 与 `primaryClipDescription`（绝不调用 `getPrimaryClip()`）；`readPrimaryClip()` 仅在用户显式触发粘贴时读取 `ClipData`。
+    - 实现 `ClipboardImageParser`：严格按 PRD 7.2 四行 MIME 判定表在 IO 线程执行 `ContentResolver.getType` 与分类（自动预检仅认具体 `image/*`；手动粘贴支持单/多图 `ClipData`，遇 `text/uri-list` / `application/octet-stream` / `*/*` 且元数据不确定时落盘后以 `StagedIngestStorage` 边界解码真伪为准，解码失败即删文件并报非图片）；复用 `ShareIntentParser.isSafeExternalContentUri` 拦截 `file://` 与本应用自身 `FileProvider` authority（含 `.debug` 与 `0@` 前缀），并复用 `extractFirstHttpUrl` 提取附带来源链接。
+    - 在 `ShizukuConfigStore` 持久化 `lastHandledClipboardSignature`（仅当 `timestamp > 0L` 时持久化；`timestamp <= 0L` 退化签名严禁落盘，仅进内存会话抑制）。
+    - 在 `ClipboardIngestActions` 中编排轻预检、签名去重、手动粘贴读取、启动共享 `LocalImageIngestSession`（传入 `applicationContext`、合集页内默认预选当前合集、`sourceApp = "clipboard"`、剪贴板落盘失败文案「回到原来的 App 再复制一次」）；提交成功后不弹出「已加入上传队列」顶部 `UiFeedback` 文字提示条（由图墙头部蓝白显色上传卡与顶栏待同步状态自然反馈），空/非图/自吞/权限失败仍经 `UiFeedback(isError = true)` 明确提示；直接暴露 `StateFlow<ShareIngestUiState?>` 作为单一面板状态源（不镜像进 `GalleryUiState`）。
+  - **验收**：单测证明自动预检调用 `readPrimaryClip()` 为 `0` 次；覆盖 4 行 MIME 判定表（含未知类型边界解码成功与失败删文件）、单/多图格式、`file://` 与本应用 `FileProvider` 拒绝、`openInputStream` `SecurityException` 返回「再复制一次」文案、`timestamp > 0` 持久化与 `timestamp <= 0` 仅内存抑制、手动粘贴无视已忽略签名、提交入队 URI 均为私有 `staged_ingest` 路径、`GalleryController.onCleared()` 清理未提交暂存；`UploadQueueTest` 与 `pnpm check:loc` 全绿。
+  - **对应验收**：`AC-16`, `AC-17`, `AC-18`, `AC-19`
+
+- [ ] **T27** `[UI]` 落地底部 Dock 方案 C（自动长高浮条 + 并排手动粘贴入口）、主壳半屏收图面板接入与暗亮 Roborazzi 截图 [UI/UX 门禁]
+  - **前置画板**：Sin 已拍板的底部 Dock 方案 C Ryugi 画板（`ClipboardPasteBanner` 从 `GalleryDock` 顶部自然长高 `56dp`，常驻手动粘贴入口与 `+` 在 `GalleryDock` 右侧并排 1 步直达，存入成功后不弹顶部冗余文字提示条）。
+  - **禁碰核心功能清单**：系统分享 `ACTION_SEND`/`ACTION_SEND_MULTIPLE`、`ForwardShareManager` 无污染转发、`MediaViewerScreen` 看图器手势与共享元素、`GalleryWall` 2 列瀑布流、`GalleryDock` 360dp 窄屏合集横滚与搜索/收图可达性、深浅主题切换、服务端配置与鉴权、Web/Server 代码。
+  - **范围**：`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ClipboardPasteBanner.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/theme/ShizukuIcons.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryDock.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryHomeScreen.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ShizukuMainShell.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/ShareIngestSheet.kt`（仅按需要增加向后兼容可选标题）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/ClipboardPasteUiTest.kt`（新）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/GalleryDockTest.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/ui/GalleryWallScreenshotTest.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/ui/DarkThemeScreenshotTest.kt`。
+  - **交付内容**：
+    - 按方案 C 实现蓝白显色暗亮双主题 `ClipboardPasteBanner`：从 `GalleryDock` 顶部自然长高 `56dp`（双空白相片叠影图标 +「刚复制的图片」+ `accentInk`「粘贴」+ `48dp` 关闭按钮），切入搜索/多选/看图/弹窗自动收起，无硬编码色值、4dp 网格、1.5dp 线性图标、`>= 44dp` 热区、`ShizukuTokens.ContinuityEasing` 与 Reduce Motion `150ms` 降级。
+    - 按方案 C 在 `GalleryDock` 右侧紧挨 `+`（相册选图）并排放常驻手动粘贴入口，两个收图动作均为 1 步直达，并处理 `360dp` 窄屏适配与合集栏横滚零裁切、交互控件零位移。
+    - 在 `ShizukuMainShell` 监听「`LocalWindowInfo.current.isWindowFocused` 且主图墙处于常态」的复合状态变化触发轻预检（避免在看图器复制公开链接返回主图墙后旧浮条残留）；直接向 `ShizukuMainContent` 传入可空 `clipboardIngestState: ShareIngestUiState?` 单一状态源，挂载共享 `ShareIngestSheet` 覆层并处理 `BackHandler` 优先级互斥；主壳内点击「存入 Shizuku」提交成功后直接关闭覆层且不弹顶部冗余文字提示条，严禁走 `onDismiss -> 清理` 路径。
+    - 补齐 `ClipboardPasteUiTest`（覆盖未配置服务端隐藏浮条、看图器/设置/回收站/弹窗/多选/搜索覆盖层收起浮条、浮条关闭与粘贴、宽窄屏 390dp/360dp、触控热区 `>= 44dp` 与主壳半屏面板交互）与亮/暗双主题 Roborazzi 截图用例。
+  - **验收**：CI 上先确保 `ThemeContractTest`、`GalleryDockTest`（含 `360dp` 窄屏）、`ClipboardPasteUiTest` 与全部单测全绿（截图步骤排在单测之后），再将 `android-roborazzi-screenshots` Artifact 下载至 `/tmp` 肉眼目检亮/暗 PNG 截图（热区、对齐、暗底发丝边、零遮挡与零 AI Slop）。
+  - **对应验收**：`AC-16`, `AC-19`, `AC-20`
+
+- [ ] **真机验收门禁（`T27` 之后、`T28` 正式发版前 · 由 Sin 实测 `AC-22`）**
+  - **前置条件**：`T27` 已通过 CI 与 Reviewer 终审，下载 CI 产出的 `android-debug-apk` 至本地 `/tmp` 并装机。注意 debug 包包名带 `.debug` 可与手机现有正式版并存；若重复安装新一次 CI 的 debug 包，因每次 CI 调试签名不同，安装前须先卸载手机上的旧 `.debug` 包。
+  - **实测清单**：① 在 X Android 长按图片「复制照片」→ 切回 Shizuku 主图墙确认浮条出现，且点击「粘贴」前无系统「已粘贴」提示 → 点击「粘贴」弹起半屏收图面板预览原图 → 点「存入 Shizuku」入队并成功上传至图库；② 在 Chrome 长按图片「复制图片」重复对照验证；③ 关闭自动浮条后点击主界面常驻手动粘贴入口确认可正常收图，复制纯文本后点手动粘贴确认给出明确中文提示不弹空面板。
+  - **对应验收**：`AC-22`
+
+- [ ] **T28** `[Main]` 升级 Android 默认版本至 `0.1.4`（`versionCode = 4`）、全量 CI 验证与防线文档收口
+  - **范围**：`apps/android/app/build.gradle.kts`、`.github/workflows/ci.yml`、`Agent.md`、`DESIGN.md`。
+  - **交付内容**：
+    - 将 `apps/android/app/build.gradle.kts` 默认 `resolvedVersionName` 升至 `"0.1.4"`、`resolvedVersionCode` 升至 `4`，同步更新 `.github/workflows/ci.yml` 中 `-PshizukuVersionName="0.1.4"`。
+    - 在 `Agent.md` 第 6 节 `Structural Invariants & Enforcers` 追加 Android 剪贴板粘贴安全、Android 12+ 零误触预检与主壳收图复用防线行；在 `DESIGN.md` 第四部分补充定稿的剪贴板浮条与手动粘贴入口规范。
+    - 执行本地 `pnpm check:loc` 与 `pnpm --filter @shizuku/shared test`，通过 `git push --force-with-lease origin HEAD:refs/heads/ci/android-v014` 跑通 GitHub Actions 全量 `android` Job（`testDebugUnitTest`、`lintDebug`、`assembleDebug`、`assembleRelease` 无签名 R8 APK 体积与 SHA-256 校验、`recordRoborazziDebug`）及 `web-server` Job；Reviewer PASS 后快进 `git push origin main` 并删除远端 `ci/android-v014`。
+  - **验收**：`pnpm check:loc`、共享契约测试与 GitHub Actions 全量 `CI`（含无签名 Release APK 与亮/暗 Roborazzi PNG Artifact）全绿，`AC-22` 真机验收已通过；未擅自打 `v0.1.4` Release Tag。
+  - **对应验收**：`AC-20`, `AC-21`, `AC-22`

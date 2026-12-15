@@ -168,3 +168,95 @@
 | **AC-13** | Android 蓝白图墙、无污染转发与前置 CI APK | Material 3 蓝白纯浅色 2 列无裁切瀑布流（`12dp` 缝隙圆角）+ 底部单手悬浮纯白胶囊（图库 / 合集 / 深钴蓝 `+`）+ `SharedTransitionLayout` & Predictive Back；转发好友严格走 `FileProvider` 私有缓存不落系统相册；自 `T13` 起经 `ci/android-*` 临时分支触发 GitHub Actions Android CI 实跑 `testDebugUnitTest lintDebug assembleDebug` 与 Roborazzi 截图测试（上传主图库与看图页 PNG Artifact 供 UI 打磨与 Reviewer 目检）全绿，签名 Secrets 齐全时签发 Release APK，缺失时安全产出 unsigned APK 不失败。 | GitHub Actions Android CI + Roborazzi PNG Artifact + Release 工作流验证 |
 | **AC-14** | 工程纪律、Node 24/pnpm 12 兼容与脱敏 | 全仓强制 `pnpm`（零 `npm`/`npx`），`pnpm-workspace.yaml` 显式配置 `allowBuilds`（`better-sqlite3: true`、`sharp: true`、`esbuild: true`），Node 24 + pnpm 12 下 `pnpm install` 退出码 `0` 且 `pnpm ignored-builds` 为空；源码与脚本单文件 `<= 1000` 行；`pnpm typecheck && pnpm test && pnpm build && pnpm check:loc` 全绿；仓库零本机绝对路径、零个人服务器别名、零隐私或公司名泄露。 | `pnpm ignored-builds` + `pnpm check:loc` + CI + 全仓脱敏扫描 |
 | **AC-15** | 多图床热切换、零断链、密钥加密与防 SSRF | 设置页可查看当前图床状态（含只读 `.env` 内置项）并新增/编辑/测试/热切换自定义 S3 兼容图床，保存与切换前强制通过真实 7 步连通性探针（`cors` 仅警告不阻断）；切换图床后老图、跨图床合集封面、公开同步、回收站清理及 `init`→切换→`complete` 均按各自所属图床路由且零断链；密钥经 AES-256-GCM + HKDF 加密落库，API 响应与日志永不出现明文或密文；`/api/v1/storage/*` 仅管理员 Session 可访（有效 Bearer 返回 `403`）；自定义端点在静态校验与建连 `lookup` 钩子双重阻断私网与云元数据地址。 | `multi-profile.test.ts` + `storage-profiles-api.test.ts` + `secret-box.test.ts` + `endpoint-guard.test.ts` + `probe.test.ts` + `verify-prod-shell.sh` + `verify-storage.mjs` |
+
+---
+
+## 7. v0.1.4 增量需求：Android 剪贴板图片粘贴收图
+
+本节仅覆盖 `apps/android/`。Web 端、服务端与共享协议包保持不变。
+
+### 7.1 目标场景与交互范围
+
+用户在手机 X（Twitter）长按图片并选择「复制照片」后，图片以 `content://` URI 写入 Android 系统剪贴板（X 手机端「分享」只给出推文链接，不给原图）。用户切回 Shizuku 后，需要通过两条路径在 1 秒内把图片送入收图流程。
+
+1. **切回前台轻检测自动浮条（方案 C · 底部 Dock 自然长高）**
+   - 当「主窗口持有焦点且主图墙处于常态」由 `false` 变为 `true` 且已配置服务端时，应用只读剪贴板元数据判断是否存在未处理的 `image/*` 快照。这样从看图器复制公开链接后返回主图墙，旧浮条会即时撤下而不残留。
+   - 若存在新的未处理图片快照，主图墙常态下 `ClipboardPasteBanner` 从 `GalleryDock` 顶部自然长高 `56dp`，展示双空白相片叠影图标、「刚复制的图片」、`accentInk`「粘贴」按钮与 `48dp` 关闭按钮。
+   - 若切入搜索模式、多选模式、看图器、设置页、回收站或其他底部弹窗，自动浮条自动收起，待回到主图墙常态且快照仍有效时再恢复显示。
+   - 用户关闭浮条、取消收图面板或完成入队提交后，若当前快照带有效时间戳（`timestamp > 0`），应用将其签名持久化至 `ShizukuConfigStore`；若 `timestamp <= 0`，仅记入内存会话抑制。相同快照在剪贴板内容变化前不再重复弹出。
+2. **主界面常驻手动粘贴入口（方案 C · 与 `+` 并排 1 步直达）**
+   - 已配置服务端时，常驻手动粘贴入口放在 `GalleryDock` 右侧，紧挨着 `+`（相册选图）并排放，两个收图动作均为 1 步直达。即使用户此前关闭了自动浮条，或已存入过同一张图，仍可随时手动触发。
+   - 手动触发时若剪贴板为空、不含图片、落盘读取被拒绝或内容命中安全拦截，应用通过主壳反馈条 `UiFeedback(isError = true)` 给出明确中文原因，不弹出空收图面板，也不静默吞错。
+3. **统一复用半屏收图面板**
+   - 点击自动浮条或点击常驻手动粘贴入口读到合法图片后，均直接打开现有 `ShareIngestSheet` 半屏收图面板。
+   - 面板保留现有全部能力：缩略图蓝白显色预览、尺寸与格式体积信息、端侧 OCR 识别微标、默认私密的公开开关、合集选择与新建（在特定合集视图内触发时默认预选当前合集）、标签/来源/备注输入，以及底部「存入 Shizuku」按钮。
+   - 点击「存入 Shizuku」后 `<= 100ms` 关闭面板并交由既有 Room + `WorkManager` + `AndroidHeicTranscoder` + ML Kit 离线 OCR + R2 后台上传链路处理。**存入成功后不再弹出顶部「已加入上传队列」冗余文字提示条**，直接由图墙头部蓝白显色上传卡与顶栏待同步状态自然反馈；仅在出错时通过 `UiFeedback(isError = true)` 明确提示。
+
+### 7.2 剪贴板安全红线与 Android 10+ / 12+ 行为规范
+
+1. **Android 10+ 窗口焦点行为**
+   - Android 10（API 29）起应用失焦时调用 `hasPrimaryClip()`、`getPrimaryClipDescription()`、`getPrimaryClip()` 会返回 `false` 或 `null`，而非抛出 `SecurityException`。
+   - 因此自动轻检测仅在主窗口持有焦点时触发；剪贴板层无法区分「空剪贴板」与「失焦不可读」，两者均按无剪贴板内容处理。
+   - 真正的 `SecurityException` 发生在读取 URI 字节流的 `ContentResolver.openInputStream` 阶段（例如来源 App 给出无法跨进程授权的 MediaStore URI）。此时在前台落盘阶段捕获异常、清理任何临时文件并展示明确中文提示（如「读不到这张图，回到原来的 App 再复制一次」）。
+2. **Android 12+ 零无谓系统粘贴提示与 MIME 判定表**
+   - Android 12（API 31）起调用 `ClipboardManager.getPrimaryClip()` 会触发系统级「已粘贴」提示。
+   - 自动轻检测阶段严格仅调用 `hasPrimaryClip()` 与 `primaryClipDescription`，禁止调用 `getPrimaryClip()`。
+   - 预检与手动粘贴遵循以下 4 类 MIME 判定表（`ClipDescription.hasMimeType("image/*")` 仅匹配具体 `image/*` 声明）：
+
+| 剪贴板声明的 MIME | 常见来源场景 | `image/*` 预检 | 自动浮条 | 手动粘贴 |
+| --- | --- | --- | --- | --- |
+| `image/jpeg`、`image/png`、`image/webp`、`image/gif`、`image/heic`、`image/heif` 等具体图片类型 | `ClipData.newUri` 且来源 Provider 声明具体图片 MIME | 命中 | 弹出 | 直接收取 |
+| `text/uri-list` | `ClipData.newRawUri` 或来源 Provider `getType` 为空 | 不命中 | 不弹 | 读出后再判 |
+| `application/octet-stream` | `FileProvider` 指向无扩展名缓存文件 | 不命中 | 不弹 | 读出后再判 |
+| `*/*` | 少数通配 MIME 写入方 | 不命中 | 不弹 | 读出后再判 |
+
+   - 自动浮条保持严格，仅认第一行具体 `image/*` 声明，避免猜错触发打扰；后三行由手动粘贴入口兜底。
+   - 手动粘贴的确定性判定顺序（`ContentResolver.getType` 等跨进程调用在 IO 线程执行）：
+     1. 过滤掉非 `content://` 与不安全 URI 后，若 `ContentResolver.getType(uri)` 返回以 `image/` 开头的具体类型，直接接受；若返回明确的非图片类型（如 `video/*`、`audio/*`、`application/pdf`、`text/*`），直接拒绝。
+     2. 若 `ContentResolver.getType(uri)` 为空或泛类型（`application/octet-stream`、`*/*`、`text/uri-list`），检查 `ClipDescription` 是否含具体 `image/*` 或 URI 路径扩展名是否为已知图片扩展名（`.jpg`/`.jpeg`/`.png`/`.webp`/`.gif`/`.heic`/`.heif`），命中则接受。
+     3. 仍无法从元数据判定时，先拷贝到临时文件并复用 `StagedIngestStorage` 的图片边界解码探测（`BitmapFactory` 宽高 `> 0`）验证真伪；解码失败则立刻删除临时文件并返回「剪贴板里的内容不是图片」，绝不把非图片强行当作 `image/jpeg` 入队。
+   - 预检快照签名规则：结合 `ClipDescription.getTimestamp()`（本项目 `minSdk = 28`，全版本支持）、排序后的图片 MIME 列表与 `label` 生成元数据签名。当 `timestamp > 0L` 时签名可持久化至 `ShizukuConfigStore`；当 `timestamp <= 0L`（主要见于 Robolectric 或极少数异常 ROM）时**严禁写入 DataStore 持久化，仅进内存会话抑制**，直到检测到 `timestamp > 0L` 的新剪贴板或剪贴板先清空/切换非图后再重新出现图片。
+   - 仅当用户显式点击自动浮条的「粘贴」或常驻手动粘贴入口时，才调用一次 `getPrimaryClip()` 读取真实 `ClipData`。
+3. **URI 安全过滤（继承 `ShareIntentParser` 红线）**
+   - 支持单图与多图 `ClipData`（遍历全部 item 并按 URI 去重），覆盖 `image/png`、`image/jpeg`、`image/webp`、`image/gif`、`image/heic`、`image/heif` 常见图片格式。
+   - 复用 `ShareIntentParser.isSafeExternalContentUri` 规则：只接受合法外部 `content://` URI，严格拒绝所有 `file://` URI，并严格拒绝属于本应用包名与 `FileProvider` authority 的 URI（含 `.debug` 后缀与 `0@` 多用户前缀），防止将 Shizuku 自身通过系统分享面板复制出去的图片循环自吞。
+   - 若同一 `ClipData` 附带文本或 HTML 中的 `http(s)` 链接，复用 `ShareIntentParser.extractFirstHttpUrl` 预填半屏面板的「来源」输入框。
+4. **前台立即落盘与未提交清理**
+   - 外部剪贴板 URI 的临时读权限在 `getPrimaryClip()` 时授予并持续到剪贴板被替换，且来源 App 的临时缓存文件随时可能被清理。因此读取到合法图片 URI 后，必须立刻在前台通过 `StagedIngestStorage.stageFromUri` 拷贝到应用私有目录 `filesDir/staged_ingest/`，并遵守单张 `<= 25MB` 与非空校验。
+   - 提交至 `UploadQueueRepository.enqueue` 的 `IngestRequest.LocalImages` 仅允许携带私有 `file://.../staged_ingest/...` URI，并标记 `sourceApp = "clipboard"`。严禁把外部 `content://` URI 写入 Room 队列或延迟到 `WorkManager` 再读取。
+   - 用户取消关闭半屏面板或 Activity / ViewModel 销毁时，若会话未提交，必须先取消进行中的落盘子任务再通过 `StagedIngestStorage.deleteIfOwned` 删除本次暂存文件。
+
+### 7.3 架构复用、会话终态与视觉约束
+
+1. **单一收图状态机与互斥终态契约**
+   - 从 `ShareIngestActivity` 抽离共享状态机 `LocalImageIngestSession`（位于 `ui/share/`），统一承载预落盘、合集加载与新建、预览 OCR、入队提交与未提交暂存清理。`ShareIngestActivity` 与主壳剪贴板协作者共同调用该状态机。
+   - 会话生命周期与互斥终态硬约束：
+     - 每次打开新建独立会话实例并绑定独立子 `Job`，旧实例迟到的协程只写自身状态，不影响新会话；
+     - 会话只接收 `applicationContext` 或 `ContentResolver`，严禁持有 `Activity` 引用；
+     - 终态严格二选一：`Committed` 或 `Cancelled`。进入 `Committed` 后任何关闭回调或清理路径都不再删除已入队文件；`dismiss` 或取消时先取消子 `Job` 再清理未提交文件；
+     - 会话存活期间再次触发 `start` 为空操作，防止快速连点导致竞态及 Android 12+ 重复弹出系统粘贴提示；
+     - 主壳内点击「存入 Shizuku」提交成功后直接关闭面板，严禁走 `onDismiss -> 清理` 路径；
+     - `GalleryController` 实现 `onCleared()`，在 ViewModel 销毁时取消未提交收图会话。
+   - 面板状态只保留一份真相源：直接向 `ShizukuMainContent` 传入可空 `ShareIngestUiState?`，不将其镜像拷贝进 `GalleryUiState`。
+   - 主壳本地收图逻辑（含既有 `enqueuePickedPhotos` 与新增剪贴板收图）独立封装为协作者（同 `TrashActions` 模式），让 `GalleryController.kt` 远低于 `1000` 行上限。
+2. **蓝白显色暗亮双主题与可点击热区**
+   - 新增浮条与常驻手动粘贴入口遵循 `DESIGN.md` 第四部分：全部颜色取自 `ShizukuTheme.colors`（通过 `ThemeContractTest` 零硬编码色值门禁），间距对齐 `4dp` 网格，图标采用 `ShizukuIcons` 1.5dp 线性风格，所有可点击控件热区 `>= 44dp`（推荐 `48dp`）。
+   - 动态同步计数或合集名称变化时，常驻入口与既有导航控件位置保持稳定，不发生位移漂移。
+   - 动效使用 `ShizukuTokens.ContinuityEasing` 与 `ShizukuTokens.motion(...)`，开启 Reduce Motion 时降级为 `150ms` 纯淡入淡出。
+
+### 7.4 可证伪验收标准（AC-16 .. AC-22）
+
+| 编号 | 维度 | 可证伪验收条件 | 验证方式 |
+| --- | --- | --- | --- |
+| **AC-16** | 前台轻检测零系统粘贴提示与去重 | 主窗口获焦且主图墙处于常态触发自动轻检测时，单测断言 `ClipboardGateway.readPrimaryClip()` 调用次数为 `0`，仅读取 `peekMetadata()`；仅具体 `image/*` 声明弹出自动浮条，非具体图片 MIME 不弹；关闭浮条、取消面板或提交入队后，`timestamp > 0` 快照签名持久化至 `ShizukuConfigStore` 不再重复弹出，`timestamp <= 0` 仅内存抑制绝不持久化；剪贴板出现新时间戳图片时重新弹出；未配置服务端或存在全屏/弹窗覆盖层时不展示自动浮条，切出看图器复制非图文本返回主图墙后旧浮条自动撤下。 | `ClipboardImageParserTest` + `ClipboardIngestActionsTest` + `ShizukuConfigStoreTest` + `ClipboardPasteUiTest` |
+| **AC-17** | 剪贴板 URI 安全与 MIME 兜底 | 支持单图与多图 `ClipData`（覆盖 PNG/JPEG/WebP/GIF/HEIC/HEIF）并自动去重与提取附带 `http(s)` 来源链接；手动粘贴严格按 4 行判定表在 IO 线程分类，对 `text/uri-list` / `application/octet-stream` / `*/*` 无法凭元数据确定时以 `StagedIngestStorage` 边界解码为准，解码失败即删临时文件并提示非图片；严格拒绝 `file://`、本应用自身 `FileProvider` authority（含 `.debug` 与 `0@` 多用户前缀）以及明确的非图片类型；空剪贴板、非图、自吞、`file://` 场景下手动粘贴给出明确中文错误反馈且不打开空面板；`openInputStream` 抛出 `SecurityException` 时落盘层捕获并展示「再复制一次」中文提示且不崩溃。 | `ClipboardImageParserTest` + `ClipboardIngestActionsTest` + `LocalImageIngestSessionTest` |
+| **AC-18** | 前台立即落盘、互斥终态与零残留 | 触发粘贴后在前台立即经 `StagedIngestStorage` 拷贝落盘；点击「存入 Shizuku」提交至 `UploadQueueRepository.enqueue` 的 `IngestRequest.LocalImages` 满足 `sourceApp == "clipboard"` 且全部 `uris` 均为私有 `staged_ingest` `file://` 路径（零外部 `content://`），提交成功后直接关闭面板且不弹出顶部「已加入上传队列」冗余文字提示条；`Committed` 与 `Cancelled` 终态严格互斥（提交后即使触发 `dismiss` 也不删文件；取消先停子 `Job` 再删未提交文件；Activity / ViewModel 销毁清理未提交暂存；会话存活时重复 `start` 为空操作）；单张超 `25MB` 或 0 字节返回明确错误并清理临时文件。 | `LocalImageIngestSessionTest` + `ClipboardIngestActionsTest` |
+| **AC-19** | 共享状态机复用与系统分享零回退 | 先补齐 `ShareIngestActivityTest` 特征测试（`ACTION_SEND` 带图展示面板并落盘、无图 `finish`、未提交销毁清空暂存、`onNewIntent` 换图清旧暂存）并在 CI 跑绿，再重构 `ShareIngestActivity` 调用 `LocalImageIngestSession`；重构后系统分享与 `<= 100ms` 关闭行为保持零回退；主壳剪贴板粘贴复用同一 `ShareIngestSheet`，在合集页内粘贴默认预选当前合集，新建合集同步反映到主壳合集列表。 | `ShareIngestActivityTest` + `LocalImageIngestSessionTest` + 既有 `ShareIntentParserTest` / `ShareIngestSheetGestureTest` / `ShareIngestSheetScreenshotTest` |
+| **AC-20** | 暗亮双主题视觉、方案 C 布局与热区合规 | 采用方案 C 落地：自动浮条 `ClipboardPasteBanner` 从 `GalleryDock` 顶部自然长高 `56dp`（双空白相片叠影图标 +「刚复制的图片」+ `accentInk`「粘贴」+ `48dp` 关闭按钮），常驻手动粘贴入口与 `+` 在 `GalleryDock` 右侧并排 1 步直达；全部新 UI 通过 `ThemeContractTest`（零硬编码颜色）与 `assertTouchTargetsAtLeast44dp()`；`360dp` 窄屏下 `GalleryDockTest` 全部断言保持通过且合集横滚与按钮零裁切；CI 产出亮色与深色 Roborazzi PNG 截图并通过肉眼审查。 | `ClipboardPasteUiTest` + `GalleryDockTest` + `ThemeContractTest` + `GalleryWallScreenshotTest` + `DarkThemeScreenshotTest` |
+| **AC-21** | 版本号升级、R8 构建与单文件护栏 | `apps/android/app/build.gradle.kts` 默认版本升级至 `0.1.4`（`versionCode = 4`），`.github/workflows/ci.yml` 同步更新至 `0.1.4`；全仓 `pnpm check:loc` 通过（含 `GalleryController.kt <= 1000` 行）；GitHub Actions `android` Job 全绿（`testDebugUnitTest`、`lintDebug`、`assembleDebug`、`assembleRelease` 无签名 APK 校验与 `recordRoborazziDebug`）。 | `pnpm check:loc` + `pnpm --filter @shizuku/shared test` + GitHub Actions `CI` |
+| **AC-22** | 真机端到端验收（X 与 Chrome 对照） | 使用 CI 产出的 `android-debug-apk`（包名 `.debug`，可与正式版并存；重复安装 debug 包前须先卸载旧 debug 包）在真机安装并由 Sin 实测：在 X Android 复制照片后切回 Shizuku，主图墙自动弹出浮条且点击「粘贴」前无系统「已粘贴」提示，点击「粘贴」后弹起半屏面板预览原图并成功入队上传至图库；以 Chrome「复制图片」重复对照验证通过，且手动粘贴入口在关闭浮条后仍可正常收图。 | Sin 真机实测（`T27` 之后、`T28` 正式发版前门禁） |
+
+### 7.5 非目标与既有功能禁碰区
+
+- **不做项**：不修改 Web 端与服务端；不做后台常驻服务监听剪贴板；不做剪贴板纯文本或推文链接自动抓图；不修改 Room 数据库表结构与迁移版本；不自动打 `v0.1.4` Tag 发布正式 GitHub Release。
+- **禁碰区**：系统分享 Intent 过滤与任务栈配置、`ForwardShareManager` 无污染转发、全屏看图器缩放与下拉手势、`GalleryWall` 2 列配对算法、`GalleryDock` 既有搜索与选图语义节点、深浅主题切换机制与服务端配置鉴权流程。

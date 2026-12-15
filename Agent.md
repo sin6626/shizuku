@@ -42,7 +42,7 @@ shizuku/
 1. **UI / UX 与连续动效第一原则（最高优先级）**：
    - 全端严格执行 [DESIGN.md](./DESIGN.md)：Web 公开页是**「晴空水光」**（白纸 + 一整条天空色阶 `--color-sky-*`、磨砂玻璃顶栏、水滴渐变主按钮、蓝色水影），私库后台是**「克制工作台」**（实底白 `56px` 顶栏、平铺雾色侧栏、同高 `8px` 控件、纯色主按钮，零渐变零发光零大药丸，令牌与覆盖规则在 `apps/web/src/styles/workbench.css`），深色只在 `apps/web/src/styles/dark.css` 里重画令牌（静夜石板蓝灰、发丝线代替阴影、照片零光晕零纯黑），Android 仍是「蓝白显色」；零框套框、`4px` 网格、`Geist`、`24×24` 框内 `18px` / `1.5px` 线性图标、次要操作按意图显露、Base UI 子菜单安全多边形，以及全部连续过渡动效与 Reduce Motion 降级。
    - Web 的浮层和高频控件一律从 `apps/web/src/components/ui/` 取（Base UI + Motion 的 Animate UI 写法、Sonner、Vaul），业务组件不再手写遮罩、焦点、Esc 和 Toast。`/login` 是 Sin 定稿的独立画面，改版不碰它（`.sz-login .sz-btn` 保留原样）。
-   - **凡涉及 UI 或 UX 的任务，Main（`Gemini 4 Neon xhigh`）实现自验后必须再经 `Claude Opus 5.5 (high)` 专项打磨一遍**，复跑实机验证并目检**默认态 + hover 态**真实截图；随后交由只读 Reviewer（**`Claude Opus 5.5 xhigh`**）终审——**Reviewer 必须对照 `DESIGN.md` 严抓 UI/UX 与动效质感，视觉粗糙、框套框、浮层透字或动效割裂一律直接 `REJECT`**。
+   - **凡涉及 UI 或 UX 的任务，均须经独立 UI Agent 视觉打磨并复跑真实渲染自查与截图目检，再交由只读 Reviewer 终审**（当前迭代各角色模型与思考等级以仓库 [`.workflow/config.md`](./.workflow/config.md) 为唯一真相源）——**Reviewer 必须对照 `DESIGN.md` 严抓 UI/UX 与动效质感，视觉粗糙、框套框、浮层透字或动效割裂一律直接 `REJECT`**。
 2. **VPS 轻量化与 R2 隐私铁律**：
    - 原图与缩略图 100% 落 Cloudflare R2（标准 S3 抽象），严禁长期占用 VPS 本地磁盘；
    - 原件永留私有桶；公开桶仅同步公开可见媒体的缩略图（640w WebP）与展示大图（1920w WebP / 原 GIF），取消公开即删公开副本；
@@ -59,15 +59,14 @@ shizuku/
 
 ## 4. 开发工作流（芽衣工作流 + UI/UX 打磨与严审门禁）
 
-完整执行细则见 [docs/workflow.md](./docs/workflow.md)，核心节奏为单线串行：
+完整执行细则见 [docs/workflow.md](./docs/workflow.md)，当前迭代各角色所选模型与轨道配置以 [`.workflow/config.md`](./.workflow/config.md) 为唯一真相源，核心节奏为单线串行：
 
-1. **Step 0 · Ryugi 设计系统先行**：编码前先完成 `ryugi:design-system`（Direction → Tokens → Layout → Rules + Whole Product），视觉令牌与布局获批后再定稿计划三件套。
-2. **Step 1 · 计划三件套双模型定稿**：Main（`gemini-4-neon-xhigh`）起草 `PRD.md`（含可证伪 `AC-1..AC-N`）、`TechStack.md`、`TASKS.md`（`T01..Tn`）→ 只读 Advisor（`claude/claude-fable-5-2 high`）Checkpoint `(a)` 审阅 → 吸收 Must-Fix 后单独提交计划文档。
+1. **Step 0 · Ryugi 设计系统先行**：编码前先完成 `ryugi:design-system`（Direction → Tokens → Layout → Rules + Whole Product）或增量画板，视觉令牌与布局获批后再落地界面代码。
+2. **Step 1 · 计划账本定稿**：Main 起草或更新 `PRD.md`（含可证伪 `AC-1..AC-N`）、`TechStack.md`、`TASKS.md`（`T01..Tn`）→ 只读 Advisor Checkpoint `(a)` 审阅 → 吸收 Must-Fix 后单独提交计划文档。
 3. **Step 2 · 单线串行闭环（`T01 → Tn`）**：
-   - Main（`gemini-4-neon-xhigh`）实现与自验（含构建、类型、单测与实机验证）；
-   - **UI/UX 专项打磨**：凡触及界面/交互/动效的任务，由 `claude/claude-opus-5-5`（`high`）对照设计系统与 [docs/animation-spec.md](./docs/animation-spec.md) 精修并复跑实机验证与截图目检；
-   - 只读 Reviewer（**`claude/claude-opus-5-5 xhigh`**，最多 5 轮）审完整 `git diff` 与截图证据——**严格把关正确性、安全与 UI/UX 质感（UI 粗糙或动效违规直接打回）** → `VERDICT: PASS` 后 Main 勾选 `[x]`、使用英文 Conventional Commits（禁 `Co-Authored-By`）commit & push。
-4. **Advisor 4 个硬节点（`claude/claude-fable-5-2 high`）**：`(a)` 开工前审计划、`(b)` 同任务连拒 2 次根因定案、`(c)` 同 Bug 调试 2 轮未解会诊、`(d)` 全部推送后全局终审。
+   - Main（非 UI 任务）与 UI Agent（UI/交互任务）按 `TASKS.md` 逐条串行推进并完成各自实机/截图自验；
+   - 只读 Reviewer（模型见 `.workflow/config.md`，最多 5 轮）审完整 `git diff` 与截图证据——**严格把关正确性、安全与 UI/UX 质感（UI 粗糙或动效违规直接打回）** → `VERDICT: PASS` 后勾选 `[x]`、使用英文 Conventional Commits（禁 `Co-Authored-By`）按 `.workflow/config.md` 推送节奏提交并推送。
+4. **Advisor 硬节点（模型见 `.workflow/config.md`）**：`(a)` 开工前审计划、`(b)` 同任务连拒 2 次根因定案、`(c)` 同 Bug 调试 2 轮未解会诊、`(d)` 全部收口后全局终审。
 
 ---
 
