@@ -160,7 +160,7 @@ class ShareIngestActivityTest {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 MockResponse()
                     .setResponseCode(200)
-                    .setBody("""{"collections":[]}""")
+                    .setBody("""{"items":[]}""")
         }
         server.start()
         val baseUrl = server.url("").toString().trimEnd('/')

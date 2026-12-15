@@ -76,4 +76,46 @@ class StagedIngestStorageTest {
         assertFalse(storage.deleteIfOwned("file://${stagedDir.absolutePath}/../outside/user-photo.jpg"))
         assertTrue("External user file must never be deleted", outsideFile.exists())
     }
+
+    @Test
+    fun requireDecodableImageRejectsNonImageBytesAndDeletesTempFile() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_non_image")
+        val storage = StagedIngestStorage(stagedDir = stagedDir)
+        val plainText = "not an image payload".toByteArray()
+
+        try {
+            storage.stageFromStream(
+                mimeType = "application/octet-stream",
+                requireDecodableImage = true,
+            ) { ByteArrayInputStream(plainText) }
+            fail("Expected UNSUPPORTED_MEDIA when requireDecodableImage sees non-image bytes")
+        } catch (err: ShizukuApiException) {
+            assertEquals(400, err.httpStatus)
+            assertEquals("UNSUPPORTED_MEDIA", err.code)
+        }
+
+        assertEquals(0, stagedDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun requireDecodableImageAcceptsValidPngWithUnknownMimeAndCorrectsMimeType() = runTest {
+        val stagedDir = tempFolder.newFolder("staged_sniffed_png")
+        val storage = StagedIngestStorage(stagedDir = stagedDir)
+        val pngBytes = ByteArrayOutputStream().use { out ->
+            val bmp = Bitmap.createBitmap(18, 12, Bitmap.Config.ARGB_8888)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+            out.toByteArray()
+        }
+
+        val staged = storage.stageFromStream(
+            mimeType = "application/octet-stream",
+            requireDecodableImage = true,
+        ) { ByteArrayInputStream(pngBytes) }
+
+        assertTrue(staged.stagedFile.exists())
+        assertEquals("image/png", staged.mimeType)
+        assertEquals(18, staged.width)
+        assertEquals(12, staged.height)
+    }
 }

@@ -1,5 +1,6 @@
 package app.shizuku.gallery.core.share
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -35,14 +36,34 @@ class StagedIngestStorage(
         stagedDir = File(context.applicationContext.filesDir, STAGED_DIR_NAME),
     )
 
-    suspend fun stageFromUri(context: Context, uri: Uri): StagedLocalImage {
-        val resolver = context.contentResolver
-        val detectedMime = resolver.getType(uri)?.lowercase()?.takeIf { it.isNotBlank() }
-            ?: guessMimeFromPath(uri.lastPathSegment)
-            ?: "image/jpeg"
+    suspend fun stageFromUri(
+        context: Context,
+        uri: Uri,
+        fallbackMimeType: String? = null,
+        requireDecodableImage: Boolean = false,
+    ): StagedLocalImage = stageFromContentResolver(
+        resolver = context.applicationContext.contentResolver,
+        uri = uri,
+        fallbackMimeType = fallbackMimeType,
+        requireDecodableImage = requireDecodableImage,
+    )
+
+    suspend fun stageFromContentResolver(
+        resolver: ContentResolver,
+        uri: Uri,
+        fallbackMimeType: String? = null,
+        requireDecodableImage: Boolean = false,
+    ): StagedLocalImage {
+        val detectedMime = withContext(Dispatchers.IO) {
+            specificImageMime(resolver.getType(uri))
+                ?: specificImageMime(fallbackMimeType)
+                ?: guessMimeFromPath(uri.lastPathSegment)
+                ?: "image/jpeg"
+        }
 
         return stageFromStream(
             mimeType = detectedMime,
+            requireDecodableImage = requireDecodableImage,
             openStream = {
                 resolver.openInputStream(uri)
                     ?: throw ShizukuApiException(
@@ -56,6 +77,7 @@ class StagedIngestStorage(
 
     suspend fun stageFromStream(
         mimeType: String,
+        requireDecodableImage: Boolean = false,
         openStream: () -> InputStream,
     ): StagedLocalImage = withContext(Dispatchers.IO) {
         if (!stagedDir.exists()) {
@@ -110,16 +132,29 @@ class StagedIngestStorage(
         try {
             BitmapFactory.decodeFile(targetFile.absolutePath, bounds)
         } catch (_: Throwable) {
-            // Dimension probing is best-effort; truncated or exotic headers must not block staging.
+            // Dimension probing is best-effort unless strict image verification is requested.
         }
+
+        val decodedWidth = bounds.outWidth.coerceAtLeast(0)
+        val decodedHeight = bounds.outHeight.coerceAtLeast(0)
+        if (requireDecodableImage && (decodedWidth <= 0 || decodedHeight <= 0)) {
+            targetFile.delete()
+            throw ShizukuApiException(
+                httpStatus = 400,
+                code = "UNSUPPORTED_MEDIA",
+                message = "剪贴板里的内容不是图片",
+            )
+        }
+
+        val resolvedMime = specificImageMime(bounds.outMimeType) ?: normalizedMime
 
         StagedLocalImage(
             stagedFile = targetFile,
             fileUri = Uri.fromFile(targetFile).toString(),
-            mimeType = normalizedMime,
+            mimeType = resolvedMime,
             sizeBytes = totalBytes,
-            width = bounds.outWidth.coerceAtLeast(0),
-            height = bounds.outHeight.coerceAtLeast(0),
+            width = decodedWidth,
+            height = decodedHeight,
         )
     }
 
@@ -165,6 +200,11 @@ class StagedIngestStorage(
                 "image/heif", "image/heif-sequence" -> "heif"
                 else -> "jpg"
             }
+
+        fun specificImageMime(raw: String?): String? {
+            val normalized = raw?.trim()?.lowercase()?.substringBefore(';')?.trim().orEmpty()
+            return normalized.takeIf { it.startsWith("image/") && it != "image/*" }
+        }
 
         fun guessMimeFromPath(path: String?): String? {
             val lower = path?.lowercase() ?: return null
