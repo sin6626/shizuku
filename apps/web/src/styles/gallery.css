@@ -511,6 +511,23 @@
   opacity: 1;
 }
 
+/* Pointed at, a way of hanging that is not on show develops in full and lifts 2px (H2 on the artboard) */
+@media (hover: hover) {
+  .sz-seg-item[aria-pressed="false"]:hover .sz-mini-color {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sz-mini {
+    transition: transform 220ms var(--motion-curve);
+  }
+
+  .sz-seg-item[aria-pressed="false"]:hover .sz-mini {
+    transform: translateY(-2px);
+  }
+}
+
 /* Phones: which hanging is on show, said in two characters */
 .sz-view-pick {
   display: inline-flex;
