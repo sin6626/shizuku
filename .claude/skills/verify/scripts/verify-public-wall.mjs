@@ -40,13 +40,12 @@ export const DIAG_INIT_SCRIPT = `
 })();
 `;
 
+/**
+ * The page size under test. The pixel ratio stays the screen's own (0): on a 1x monitor an emulated 2x makes ego's
+ * clicks land at half their coordinates once a screenshot has timed out.
+ */
 export async function setViewport(page, { width, height, mobile }) {
-  await page.cdp('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 2,
-    mobile,
-  });
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile });
 }
 
 /**
@@ -305,6 +304,12 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   await page.goto(`${webUrl}/`);
   await page.mouse.move(8, 8, { label: 'park pointer in neutral corner' });
   await waitForPageSettled(page, { requireImages: true, selector: '[data-testid="public-masonry"]' });
+  // The first screen develops in order over about 0.85s after arriving; a picture that never develops still fails below
+  await page
+    .waitForFunction(() => document.querySelectorAll('[data-developed="false"]').length === 0, undefined, { timeout: 3_000 })
+    .catch((err) => {
+      if (!/timed? ?out/i.test(String(err?.message ?? err))) throw err;
+    });
 
   const homeDesktopDiag = await collectDiagnostics(page);
   const homeInspect = await page.evaluate(({ targetGifId }) => {

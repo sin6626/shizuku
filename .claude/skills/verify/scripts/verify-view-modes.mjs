@@ -6,11 +6,69 @@ const MODES = [
   { key: 'wall', label: 'A blue-and-white rows' },
 ];
 
+/** Starts a fresh log of the presses and clicks that reach the window, for whatHeldTheClick. */
+function logPresses(page) {
+  return page.evaluate(() => {
+    window.__presses = [];
+    if (window.__pressLog) {
+      return;
+    }
+    window.__pressLog = true;
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      window.addEventListener(type, (e) => {
+        const at = `${Math.round(e.clientX)},${Math.round(e.clientY)}`;
+        const on = e.target?.getAttribute?.('data-testid') ?? e.target?.tagName;
+        window.__presses?.push(`${type}@${at} ${on}${e.defaultPrevented ? ' prevented' : ''}`);
+      });
+    }
+  });
+}
+
+/** When a click does not land, say what was under it and what held the page. */
+function whatHeldTheClick(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const r = el?.getBoundingClientRect();
+    const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+    return {
+      found: Boolean(el),
+      box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+      hit: hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).slice(0, 60)} ${hit.getAttribute('data-testid') ?? ''}` : null,
+      inert: [...document.querySelectorAll('[inert]')].map((n) => n.getAttribute('data-testid') ?? n.className).slice(0, 4),
+      turn: document.documentElement.dataset.turn ?? null,
+      transitions: document.getAnimations().filter((a) => String(a.effect?.pseudoElement ?? '').includes('view-transition')).length,
+      path: location.pathname,
+      lightbox: Boolean(document.querySelector('[data-testid="media-lightbox"]')),
+      popups: document.querySelectorAll('[role="menu"], [role="dialog"]').length,
+      expanded: el?.getAttribute('aria-expanded') ?? null,
+      active: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? null,
+      bodyPointer: getComputedStyle(document.body).pointerEvents,
+      scrollY: Math.round(scrollY),
+      matches: document.querySelectorAll(sel).length,
+      disabled: el ? [el.disabled ?? null, el.getAttribute('data-disabled'), el.getAttribute('aria-disabled')] : null,
+      view: document.querySelector('.sz-page')?.dataset.view ?? null,
+      width: innerWidth,
+      // What reached the window since logPresses: none means the click never came; no click means it was swallowed
+      presses: window.__presses?.slice(0, 8) ?? null,
+    };
+  }, selector);
+}
+
+async function waitOrExplain(page, selector, clicked, timeout) {
+  try {
+    await page.waitForSelector(selector, { state: 'visible', timeout });
+  } catch (err) {
+    const held = await whatHeldTheClick(page, clicked);
+    throw new Error(`${selector} did not appear after clicking ${clicked}: ${JSON.stringify(held)}`, { cause: err });
+  }
+}
+
 async function chooseMode(page, mode, mobile) {
   if (mobile) {
     // Phones: one icon opens a small menu of the three ways to hang the wall
+    await logPresses(page);
     await page.click('[data-testid="view-mode-select"]', { label: 'open the hanging menu' });
-    await page.waitForSelector(`[data-testid="view-mode-option-${mode}"]`, { state: 'visible', timeout: 3_000 });
+    await waitOrExplain(page, `[data-testid="view-mode-option-${mode}"]`, '[data-testid="view-mode-select"]', 3_000);
     await page.click(`[data-testid="view-mode-option-${mode}"]`, { label: `hang the wall as ${mode}` });
   } else {
     await page.click(`[data-testid="view-mode-${mode}"]`, { label: `hang the wall as ${mode}` });
@@ -81,6 +139,8 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
   const { webUrl, evidenceDir, seed } = cfg;
   const { capturePng, collectDiagnostics, hasZeroErrors, recordCheck } = helpers;
   const prefix = mobile ? 'mobile-390' : 'desktop-1440';
+  // Where the top bar's controls stand in each view: switching views must not shift them sideways
+  const barLefts = {};
 
   for (const { key, label } of MODES) {
     await page.events();
@@ -116,6 +176,10 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
         return hall ? hall.scrollWidth > hall.clientWidth : null;
       })(),
     }));
+    barLefts[key] = await page.evaluate(() => ({
+      lock: document.querySelector('[data-testid="enter-library-link"]')?.getBoundingClientRect().left ?? null,
+      gutter: window.innerWidth - document.documentElement.clientWidth,
+    }));
     const diag = await collectDiagnostics(page);
     recordCheck(
       checks,
@@ -141,11 +205,9 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
         .getAttribute('data-testid')
         .replace('media-tile-', ''),
     );
+    await logPresses(page);
     await page.click(`[data-testid="media-tile-${firstId}"]`, { label: `open a picture in ${key}` });
-    await page.waitForSelector('[data-testid="media-lightbox"]', {
-      state: 'visible',
-      timeout: 5_000,
-    });
+    await waitOrExplain(page, '[data-testid="media-lightbox"]', `[data-testid="media-tile-${firstId}"]`, 5_000);
     // Works far along the hall load lazily, so only the picture being opened has to be there
     await page.waitForFunction(
       () => document.querySelector('[data-testid="lightbox-display-image"]')?.naturalWidth > 0,
@@ -183,4 +245,11 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
       { firstId, lastId, previewBehind, ...back },
     );
   }
+  const lefts = Object.values(barLefts).map((b) => b.lock);
+  recordCheck(
+    checks,
+    `${prefix}-view-switch-keeps-the-top-bar-still`,
+    lefts.every((left) => left !== null && Math.abs(left - lefts[0]) < 0.5),
+    barLefts,
+  );
 }

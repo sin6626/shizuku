@@ -10,6 +10,7 @@ import {
   recordCheck,
   setViewport,
 } from './verify-public-wall.mjs';
+import { checkPageTurns } from './verify-turns.mjs';
 
 /** Things people ran into once. Each check does what they did and looks at what they saw. */
 
@@ -416,6 +417,8 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     };
   });
   const after = await heights();
+  // A hand on the toast holds its 6 seconds, as for someone reading it: a slow screenshot must not run the undo out
+  await page.hover('[data-testid="toast"]', { label: 'hold the undo toast' });
   screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-undo.png')));
   const left = await cards();
   await page.click('[data-testid="toast-action"]', { label: 'take it back' });
@@ -803,6 +806,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await checkDropFillsAsTheWallIsSeen(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
+    await checkPageTurns(context);
     await checkLibrary(context);
     await checkPhoneLibrary(context);
   } finally {

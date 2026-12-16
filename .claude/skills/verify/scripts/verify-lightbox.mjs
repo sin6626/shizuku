@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { checkExtremeShapes, readStrip, stripProblems } from './verify-lightbox-shapes.mjs';
+import { setViewport } from './verify-public-wall.mjs';
 
 export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots, helpers }) {
   const { evidenceDir, seed } = cfg;
@@ -653,13 +654,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
 
   // 8. Browser back leaves the viewer without closing it properly; the wall must still show the picture, also after a reload
   // A low window, so that the last picture is well below the first screen
-  const resize = (height) =>
-    page.cdp('Emulation.setDeviceMetricsOverride', {
-      width: 1440,
-      height,
-      deviceScaleFactor: 2,
-      mobile: false,
-    });
+  const resize = (height) => setViewport(page, { width: 1440, height, mobile: false });
   await resize(480);
   await page.waitForTimeout(500);
   const lastTileId = await page.evaluate(() => {
@@ -699,10 +694,10 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   await checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, 'desktop-1440', 64);
 
   // Just above the 860px line, where a scrollbar gutter once made the layout and the styles disagree
-  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 865, height: 900, deviceScaleFactor: 2, mobile: false });
+  await setViewport(page, { width: 865, height: 900, mobile: false });
   await page.waitForTimeout(400);
   await checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, 'desktop-865', 64);
-  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await setViewport(page, { width: 1440, height: 900, mobile: false });
   await page.waitForTimeout(400);
 }
 

@@ -1,6 +1,7 @@
-import { writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+
+import { capturePng, setViewport } from './verify-public-wall.mjs';
 
 function httpRequestRaw(urlString, options = {}) {
   const { method = 'GET', headers = {}, body } = options;
@@ -39,24 +40,6 @@ function httpRequestRaw(urlString, options = {}) {
     }
     req.end();
   });
-}
-
-async function setViewport(page, { width, height, mobile }) {
-  await page.cdp('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 2,
-    mobile,
-  });
-}
-
-async function capturePng(page, absFilePath) {
-  const result = await page.cdp('Page.captureScreenshot', {
-    format: 'png',
-    fromSurface: true,
-  });
-  await writeFile(absFilePath, Buffer.from(result.data, 'base64'));
-  return absFilePath;
 }
 
 async function waitForPageSettled(page, options = {}) {

@@ -73,6 +73,8 @@ const DESK = { width: 1440, height: 900, mobile: false };
 const PHONE = { width: 390, height: 844, mobile: true };
 const KEY = 'shizuku-theme';
 const DARK_CANVAS = 'rgb(15, 19, 24)';
+// The hall paints the page as its own room and floor (--color-hall-floor), so the reserved scrollbar strip matches it
+const DARK_HALL_FLOOR = 'rgb(22, 28, 36)';
 const LIGHT = { name: 'prefers-color-scheme', value: 'light' };
 const DARK = { name: 'prefers-color-scheme', value: 'dark' };
 
@@ -184,12 +186,14 @@ function scanInPage() {
   return {
     theme: document.documentElement.dataset.theme,
     canvas: getComputedStyle(document.documentElement).backgroundColor,
+    hall: document.querySelector('.sz-page')?.dataset.view === 'hall',
     bright,
     faint,
   };
 }
 
-async function scan(ctx, name) {
+/** `hall`: the screen is meant to show the hall, which paints the page as its own room and floor. */
+async function scan(ctx, name, { hall = false } = {}) {
   const { page, checks, screenshots, dir } = ctx;
   const found = await page.evaluate(scanInPage);
   const diag = await collectDiagnostics(page);
@@ -198,7 +202,8 @@ async function scan(ctx, name) {
     checks,
     `dark-${name}`,
     found.theme === 'dark' &&
-      found.canvas === DARK_CANVAS &&
+      found.hall === hall &&
+      found.canvas === (hall ? DARK_HALL_FLOOR : DARK_CANVAS) &&
       found.bright.length === 0 &&
       found.faint.length === 0 &&
       diag.scrollWidth <= diag.innerWidth &&
@@ -398,12 +403,15 @@ async function checkDesk(ctx) {
   await scan(ctx, 'desktop-1440-public-search');
   await page.press('body', 'Escape');
   await page.press('body', 'Escape');
-  for (const view of ['hall', 'index']) {
-    await page.evaluate((mode) => localStorage.setItem('shizuku:view', mode), view);
-    await openReady(page, `${cfg.webUrl}/`, '[data-testid^="media-tile-"]');
-    await scan(ctx, `desktop-1440-public-${view}`);
+  try {
+    for (const view of ['hall', 'index']) {
+      await page.evaluate((mode) => localStorage.setItem('shizuku:view', mode), view);
+      await openReady(page, `${cfg.webUrl}/`, '[data-testid^="media-tile-"]');
+      await scan(ctx, `desktop-1440-public-${view}`, { hall: view === 'hall' });
+    }
+  } finally {
+    await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
   }
-  await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
   await openReady(page, `${cfg.webUrl}/c/${encodeURIComponent(slug)}`, '[data-testid^="media-tile-"]');
   await scan(ctx, 'desktop-1440-public-collection');
   await page.click('[data-testid^="media-tile-"] >> nth=0', { label: 'open a picture' });
@@ -481,6 +489,8 @@ export async function runDarkSuite({ page, cfg, checks, screenshots }) {
   const ctx = { page, cfg, checks, screenshots, dir };
   await page.goto(`${cfg.webUrl}/`);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
+  // The wall in its first way of hanging, whatever an earlier run left saved in this profile
+  await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
   try {
     await checkSwitches(ctx);
     await page.evaluate((key) => localStorage.setItem(key, 'dark'), KEY);

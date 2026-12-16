@@ -290,7 +290,8 @@ async function runOnce({ page, cfg, checks, screenshots, dir, vp }) {
       async ({ ids, scope }) => {
         const out = {};
         for (const id of ids) {
-          const img = document.querySelector(`[data-testid="${scope}-${id}"] img`);
+          // The picture itself, not the blue-and-white placeholder under it (which waits its turn on the wall)
+          const img = document.querySelector(`[data-testid="${scope}-${id}"] img.sz-color`);
           img?.scrollIntoView({ block: 'center' });
           img?.setAttribute('loading', 'eager');
           if (img && !img.complete) {

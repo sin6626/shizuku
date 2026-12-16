@@ -5,6 +5,7 @@ import { deflateSync } from 'node:zlib';
 
 import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
 import { runLoginWaysChecks } from './verify-login.mjs';
+import { capturePng, setViewport } from './verify-public-wall.mjs';
 import {
   runMobileCollectionChecks,
   runMobileLoginChecks,
@@ -104,24 +105,6 @@ const DIAG_INIT_SCRIPT = `
   });
 })();
 `;
-
-async function setViewport(page, { width, height, mobile }) {
-  await page.cdp('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 2,
-    mobile,
-  });
-}
-
-async function capturePng(page, absFilePath) {
-  const result = await page.cdp('Page.captureScreenshot', {
-    format: 'png',
-    fromSurface: true,
-  });
-  await writeFile(absFilePath, Buffer.from(result.data, 'base64'));
-  return absFilePath;
-}
 
 async function waitForPageSettled(page, options = {}) {
   const { requireImages = false, selector } = options;

@@ -1,3 +1,5 @@
+import { setViewport } from './verify-public-wall.mjs';
+
 const DIAG_INIT_SCRIPT = `
 (() => {
   if (window.__SHIZUKU_DIAG__) {
@@ -18,15 +20,6 @@ const DIAG_INIT_SCRIPT = `
   });
 })();
 `;
-
-async function setViewport(page, { width, height, mobile }) {
-  await page.cdp('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 2,
-    mobile,
-  });
-}
 
 async function waitForPageSettled(page, selector) {
   if (selector) {
