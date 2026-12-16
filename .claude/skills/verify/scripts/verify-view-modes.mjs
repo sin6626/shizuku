@@ -252,4 +252,48 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     lefts.every((left) => left !== null && Math.abs(left - lefts[0]) < 0.5),
     barLefts,
   );
+  if (!mobile) {
+    await checkSwitchHover(page, checks, recordCheck);
+  }
+}
+
+/** Pointed at, a way of hanging that is not on show develops in full and lifts 2px; the one on show stays put. */
+async function checkSwitchHover(page, checks, recordCheck) {
+  const look = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll('[data-testid^="view-mode-"]')].map((item) => {
+          const mini = item.querySelector('.sz-mini');
+          const colour = item.querySelector('.sz-mini-color');
+          return [
+            item.dataset.testid.slice(10),
+            {
+              pressed: item.getAttribute('aria-pressed'),
+              lift: Math.round(new DOMMatrix(getComputedStyle(mini).transform).m42 * 10) / 10,
+              colour: colour ? Number(getComputedStyle(colour).opacity) : null,
+            },
+          ];
+        }),
+      ),
+    );
+  await page.mouse.move(700, 600);
+  await page.waitForTimeout(500);
+  const rest = await look();
+  await page.hover('[data-testid="view-mode-hall"]', { label: 'point at the hall' });
+  await page.waitForTimeout(500);
+  const pointed = await look();
+  await page.hover('[data-testid="view-mode-wall"]', { label: 'point at the one on show' });
+  await page.waitForTimeout(500);
+  const onShow = await look();
+  await page.mouse.move(700, 600);
+  recordCheck(
+    checks,
+    'desktop-1440-view-switch-develops-and-lifts-what-it-points-at',
+    rest.wall.pressed === 'true' &&
+      rest.hall.colour === 0 && rest.hall.lift === 0 &&
+      pointed.hall.colour === 1 && pointed.hall.lift === -2 &&
+      pointed.index.colour === 0 && pointed.index.lift === 0 &&
+      onShow.wall.colour === 1 && onShow.wall.lift === 0 && onShow.hall.lift === 0,
+    { rest, pointed, onShow },
+  );
 }
