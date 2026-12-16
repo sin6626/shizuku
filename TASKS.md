@@ -293,10 +293,10 @@
   - **实测清单**：① 在 X Android 长按图片「复制照片」→ 切回 Shizuku 主图墙确认浮条出现，且点击「粘贴」前无系统「已粘贴」提示 → 点击「粘贴」弹起半屏收图面板预览原图 → 点「存入 Shizuku」入队并成功上传至图库；② 在 Chrome 长按图片「复制图片」重复对照验证；③ 关闭自动浮条后点击主界面常驻手动粘贴入口确认可正常收图，复制纯文本后点手动粘贴确认给出明确中文提示不弹空面板。
   - **对应验收**：`AC-22`（已由 Sin 在 `V2339FA` 真机验收通过并放行 `v0.1.4` 发版）
 
-- [ ] **T28** `[Main]` 升级 Android 默认版本至 `0.1.4`（`versionCode = 4`）、全量 CI 验证与防线文档收口
+- [x] **T28** `[Main]` 升级 Android 默认版本至 `0.1.4`（`versionCode = 5`）、全量 CI 验证与防线文档收口
   - **范围**：`apps/android/app/build.gradle.kts`、`.github/workflows/ci.yml`、`Agent.md`、`DESIGN.md`。
   - **交付内容**：
-    - 将 `apps/android/app/build.gradle.kts` 默认 `resolvedVersionName` 升至 `"0.1.4"`、`resolvedVersionCode` 升至 `4`，同步更新 `.github/workflows/ci.yml` 中 `-PshizukuVersionName="0.1.4"`。
+    - 将 `apps/android/app/build.gradle.kts` 默认 `resolvedVersionName` 升至 `"0.1.4"`、`resolvedVersionCode` 升至 `5`（对齐已发布的 `v0.1.3` 正式包 `versionCode = 4`），同步更新 `.github/workflows/ci.yml` 中 `-PshizukuVersionName="0.1.4"`。
     - 在 `Agent.md` 第 6 节 `Structural Invariants & Enforcers` 追加 Android 剪贴板粘贴安全、Android 12+ 零误触预检与主壳收图复用防线行；在 `DESIGN.md` 第四部分补充定稿的剪贴板浮条与手动粘贴入口规范。
     - 执行本地 `pnpm check:loc` 与 `pnpm --filter @shizuku/shared test`，通过 `git push --force-with-lease origin HEAD:refs/heads/ci/android-v014` 跑通 GitHub Actions 全量 `android` Job（`testDebugUnitTest`、`lintDebug`、`assembleDebug`、`assembleRelease` 无签名 R8 APK 体积与 SHA-256 校验、`recordRoborazziDebug`）及 `web-server` Job；Reviewer PASS 后快进 `git push origin main` 并删除远端 `ci/android-v014`。
   - **验收**：`pnpm check:loc`、共享契约测试与 GitHub Actions 全量 `CI`（含无签名 Release APK 与亮/暗 Roborazzi PNG Artifact）全绿，`AC-22` 真机验收已通过；未擅自打 `v0.1.4` Release Tag。

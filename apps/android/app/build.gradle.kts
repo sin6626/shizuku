@@ -37,7 +37,7 @@ val resolvedVersionCode =
             }
             parsed
         }
-        ?: 4
+        ?: 5
 
 android {
     namespace = "app.shizuku.gallery"
