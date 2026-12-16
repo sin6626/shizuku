@@ -1,0 +1,59 @@
+/* Page turns between the public wall and the private library (lib/page-turn.ts sets html[data-turn], the centre of
+   the control that was used as --turn-x / --turn-y, and the distance to the farthest corner as --turn-r). Going in,
+   the library spreads out of the lock like a drop on paper; going back, it gathers into 「公开图墙」 and the wall is
+   there underneath. A full-screen move: 420ms on a desk, 620ms on a phone (DESIGN, part two). */
+
+html[data-turn] {
+  --turn-ms: 420ms;
+}
+
+@media (max-width: 699px) {
+  html[data-turn] {
+    --turn-ms: 620ms;
+  }
+}
+
+html[data-turn="in"]::view-transition-group(root),
+html[data-turn="out"]::view-transition-group(root) {
+  animation-duration: var(--turn-ms);
+}
+
+html[data-turn="in"]::view-transition-old(root),
+html[data-turn="out"]::view-transition-new(root) {
+  animation: none;
+}
+
+html[data-turn="in"]::view-transition-new(root) {
+  animation: var(--turn-ms) var(--motion-curve) both sz-turn-spread;
+}
+
+html[data-turn="out"]::view-transition-old(root) {
+  z-index: 1;
+  animation: var(--turn-ms) var(--motion-curve) both sz-turn-gather;
+}
+
+@keyframes sz-turn-spread {
+  from {
+    clip-path: circle(0 at var(--turn-x) var(--turn-y));
+  }
+  to {
+    clip-path: circle(var(--turn-r) at var(--turn-x) var(--turn-y));
+  }
+}
+
+@keyframes sz-turn-gather {
+  from {
+    clip-path: circle(var(--turn-r) at var(--turn-x) var(--turn-y));
+  }
+  to {
+    clip-path: circle(0 at var(--turn-x) var(--turn-y));
+  }
+}
+
+/* Reduced motion: the two pages only cross-fade, 150ms */
+html[data-turn="fade"]::view-transition-group(root),
+html[data-turn="fade"]::view-transition-old(root),
+html[data-turn="fade"]::view-transition-new(root) {
+  animation-duration: 150ms;
+  animation-timing-function: linear;
+}

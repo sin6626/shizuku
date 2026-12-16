@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { ParsedPublicSearch } from '../lib/search';
+import { useTurnLink } from '../lib/use-turn-link';
 import type { ViewMode } from '../lib/view-mode';
 import { BrandMark } from './BrandMark';
 import { Icon } from './Icon';
@@ -156,6 +157,7 @@ export function PublicTopBar({
   onViewModeChange,
   onSearch,
 }: PublicTopBarProps) {
+  const enterLibrary = useTurnLink('/library', 'in');
   const here = collections.find((col) => col.slug === activeSlug);
   const searching = searchQuery.length > 0 || searchTag.length > 0;
 
@@ -190,6 +192,7 @@ export function PublicTopBar({
           <Link
             to="/library"
             data-testid="enter-library-link"
+            onClick={enterLibrary}
             aria-label="进入私库"
             className="sz-icon-btn"
           >

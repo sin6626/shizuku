@@ -23,6 +23,7 @@ import { Link } from 'react-router';
 import { apiClient } from '../lib/api';
 import { settingsCache } from '../lib/settings-cache';
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
+import { useTurnLink } from '../lib/use-turn-link';
 import { Drop } from './Drop';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
@@ -363,6 +364,7 @@ export function LibraryShell({
   isFetching = false,
   children,
 }: LibraryShellProps) {
+  const backToWall = useTurnLink('/', 'out');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const group = useId();
   const showToolbar = hasToolbar ?? Boolean(toolbar);
@@ -452,7 +454,7 @@ export function LibraryShell({
       </nav>
 
       <nav aria-label="更多" className="sz-side-foot">
-        <Link to="/" data-testid="library-nav-public-wall">
+        <Link to="/" data-testid="library-nav-public-wall" onClick={backToWall}>
           <Icon icon={LayoutDashboard} className="sz-side-icon" />
           <span>公开图墙</span>
           <Icon icon={ArrowUpRight} trigger="none" className="sz-side-out" />
