@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { BareWall, NoMatchNotice } from '../components/Notice';
@@ -8,6 +8,7 @@ import { PublicTopBar } from '../components/PublicTopBar';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
 import { formatPublicSearchInput, type ParsedPublicSearch } from '../lib/search';
+import { markArrival } from '../lib/arrival-sweep';
 import { useMorePages } from '../lib/use-more-pages';
 import { useSuggestedTags } from '../lib/use-suggested-tags';
 import { useViewMode } from '../lib/view-mode';
@@ -27,6 +28,13 @@ export function PublicWallPage() {
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [items, setItems] = useState<PublicMediaDTO[]>([]);
+  // The first pictures to arrive start the first screen's colour sweep; marked while rendering them, so every
+  // picture measures its turn against this arrival when it mounts
+  const arrived = useRef(false);
+  if (!arrived.current && items.length > 0) {
+    arrived.current = true;
+    markArrival();
+  }
   /** Every picture the current query matches, loaded or not. */
   const [total, setTotal] = useState(0);
   const [wallError, setWallError] = useState<string | null>(null);

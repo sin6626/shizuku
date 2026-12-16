@@ -6,6 +6,7 @@ import {
   isMediaUrlDecoded,
   markMediaUrlDecoded,
 } from '../lib/loaded-media';
+import { developSlot } from '../lib/arrival-sweep';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 
 export interface PrintMedia {
@@ -54,6 +55,10 @@ export function MediaPrint({
   const isLibrary = mode === 'library';
   const targetSrc = item.thumbUrl;
   const colorRef = useRef<HTMLImageElement>(null);
+  const printRef = useRef<HTMLDivElement>(null);
+  // Public walls only: when this picture's turn comes in the arrival sweep (0 = now)
+  const slot = useRef(0);
+  const holdTimer = useRef(0);
 
   const [shownSrc, setShownSrc] = useState<string>(() => {
     if (!isLibrary) {
@@ -90,13 +95,35 @@ export function MediaPrint({
     [item.thumbhash, keepMono, stage],
   );
 
-  // Public gallery keeps its exact original behaviour untouched.
+  /** Public walls: develop now, or when this picture's turn in the arrival sweep comes, whichever is later. */
+  const developWhenDue = () => {
+    const develop = () => setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
+    const wait = slot.current - performance.now();
+    window.clearTimeout(holdTimer.current);
+    if (wait > 0) {
+      holdTimer.current = window.setTimeout(develop, wait);
+    } else {
+      develop();
+    }
+  };
+
+  useLayoutEffect(() => {
+    if (!isLibrary && printRef.current) {
+      slot.current = developSlot(printRef.current);
+    }
+    return () => window.clearTimeout(holdTimer.current);
+  }, [isLibrary, item.id]);
+
+  // Public gallery: a picture already in memory develops at its turn; the rest develop as they load
   useEffect(() => {
     if (isLibrary) {
       return;
     }
     const el = colorRef.current;
-    setStage(el?.complete && el.naturalWidth > 0 ? 'done' : 'waiting');
+    setStage('waiting');
+    if (el?.complete && el.naturalWidth > 0) {
+      developWhenDue();
+    }
   }, [isLibrary, item.id]);
 
   // Library mode: check browser memory cache before first paint so cached thumbs never flash blurry.
@@ -193,6 +220,7 @@ export function MediaPrint({
 
   return (
     <div
+      ref={printRef}
       className={`sz-print sz-cyan ${className}`}
       data-stage={stage}
       data-mode={isLibrary ? 'library' : undefined}
@@ -214,8 +242,10 @@ export function MediaPrint({
         onLoad={() => {
           if (isLibrary) {
             markMediaUrlDecoded(effectiveSrc, item.id);
+            setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
+          } else {
+            developWhenDue();
           }
-          setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
         }}
         onTransitionEnd={(event) => event.propertyName === 'opacity' && setStage('done')}
         data-developed={stage !== 'waiting'}
