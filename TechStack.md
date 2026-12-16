@@ -76,7 +76,7 @@ allowBuilds:
 | UI 框架与构建 | `react`, `react-dom`, `vite` | `^19.0`, `^6.2` | 快速开发与极简构建产物；Vite dev/verify 反向代理 `/api` 与 `/_mock-s3` |
 | 样式体系 | `tailwindcss`, `@tailwindcss/vite` | `^4.0` | CSS-first 映射 `DESIGN.md` 蓝白纯浅色令牌（`#FFFFFF`/`#F5F5F7`/`#1D4ED8`/`#181818`/`#6A6A6A`、`Geist`、`4px` 栅格、`12px` 圆角、零渐变、纯实底浮层） |
 | 动效与路由 | `motion`, `react-router` | `^12.0`, `^7.2` | 落实 `docs/animation-spec.md`（`cubic-bezier(0.32, 0.72, 0, 1)`、桌面 2/3 时长、FLIP/View Transitions 0px 跳变、流动胶囊、菜单 25ms 错峰、安全三角形、`prefers-reduced-motion` 150ms 淡入淡出） |
-| 占位与图标 | `thumbhash`, `lucide-react` | `^0.1.1`, `^0.475` | 客户端零延迟解码 ThumbHash；图标严格统一 `strokeWidth={1.5}`、`24×24` 透明框内 `18px` 图形 |
+| 占位与图标 | `thumbhash`, `kubai-icons-react` | `^0.1.1`, `0.24.2` | 客户端零延迟解码 ThumbHash；图标只从 `kubai-icons-react/line` 取、只经 `components/Icon.tsx` 渲染，纯线性 `outline`、`strokeWidth={1.5}`、`24×24` 透明框内 `18px` 图形、`trigger="auto"`（整颗按钮悬停时微动，状态图标与减少动态效果时不动） |
 
 ### 2.3 Android 原生端（`apps/android`）
 
