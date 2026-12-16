@@ -10,6 +10,7 @@ import { createCollectionRoutes } from './collections/routes.js';
 import type { OAuthConfig } from './config.js';
 import type { SqliteClient } from './db/connection.js';
 import { createMediaRoutes } from './media/routes.js';
+import { createOwnerRoutes } from './owner/routes.js';
 import type { SerialTaskQueue } from './media/serial-queue.js';
 import { createPublicRoutes } from './public/routes.js';
 import { LocalS3MockAdapter } from './storage/local-mock.js';
@@ -196,6 +197,7 @@ export function createApp(config: CreateAppConfig): Hono {
       '/',
       createOAuthRoutes({
         sqlite: config.sqlite,
+        storage: storageRegistry,
         oauth: config.oauth,
         sessionSecret: config.sessionSecret,
         sessionTtlDays: config.sessionTtlDays,
@@ -226,6 +228,11 @@ export function createApp(config: CreateAppConfig): Hono {
       auth: authDeps,
       now,
     }),
+  );
+
+  app.route(
+    '/',
+    createOwnerRoutes({ sqlite: config.sqlite, storage: storageRegistry, auth: authDeps, now }),
   );
 
   // 4. Upload pipeline & V2 URL ingest placeholder

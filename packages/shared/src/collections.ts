@@ -10,6 +10,7 @@ import {
   TagNameSchema,
 } from './constants.js';
 import { AdminMediaDTOSchema, PublicMediaDTOSchema, VisibilitySchema } from './media.js';
+import { PublicOwnerDTOSchema } from './owner.js';
 
 export const PublicCollectionDTOSchema = z
   .object({
@@ -29,6 +30,8 @@ export const PublicCollectionsResponseSchema = z
     items: z.array(PublicCollectionDTOSchema),
     /** Every picture on the public wall, in a collection or not. */
     wallCount: z.number().int().nonnegative(),
+    /** Who keeps the wall; in this answer so the top bar never shows a name late. */
+    owner: PublicOwnerDTOSchema,
   })
   .strict();
 export type PublicCollectionsResponse = z.infer<typeof PublicCollectionsResponseSchema>;

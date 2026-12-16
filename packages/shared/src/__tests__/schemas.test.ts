@@ -11,6 +11,7 @@ import {
   MAX_UPLOAD_BYTES,
   MediaBatchRequestSchema,
   MediaListQuerySchema,
+  OwnerUpdateInputSchema,
   PublicCollectionDetailQuerySchema,
   PublicCollectionsResponseSchema,
   PublicWallQuerySchema,
@@ -267,8 +268,16 @@ describe('Batch requests, tokens, collections, and API errors', () => {
           },
         ],
         wallCount: 30,
+        owner: { name: 'Sin', avatarUrl: '/_mock-s3/public/site/owner-0123456789ab.webp' },
       }).success,
     ).toBe(true);
+
+    // The owner carries a name and a face only; anything else (an email) is refused
+    for (const owner of [undefined, { name: null, avatarUrl: null, email: 'a@b.c' }]) {
+      expect(
+        PublicCollectionsResponseSchema.safeParse({ items: [], wallCount: 0, owner }).success,
+      ).toBe(false);
+    }
 
     expect(
       CollectionCreateInputSchema.safeParse({
@@ -286,5 +295,16 @@ describe('Batch requests, tokens, collections, and API errors', () => {
         error: { code: 'UNKNOWN_CODE', message: 'nope' },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('Owner name override', () => {
+  it('trims, keeps 1 to 40 characters, and takes null to follow the sign-in again', () => {
+    expect(OwnerUpdateInputSchema.parse({ customName: '  雫  ' })).toEqual({ customName: '雫' });
+    expect(OwnerUpdateInputSchema.parse({ customName: null })).toEqual({ customName: null });
+    for (const customName of ['   ', 'x'.repeat(41), undefined]) {
+      expect(OwnerUpdateInputSchema.safeParse({ customName }).success).toBe(false);
+    }
+    expect(OwnerUpdateInputSchema.safeParse({ customName: 'x'.repeat(40) }).success).toBe(true);
   });
 });

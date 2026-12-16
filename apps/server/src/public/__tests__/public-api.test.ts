@@ -327,6 +327,8 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
     expect(body.items[1]?.coverThumbUrl).not.toContain('m_priv_outside');
     expect(body.items[1]?.publicMediaCount).toBe(1);
     expect(body.wallCount).toBe(1);
+    // Nobody has signed in with GitHub / Google yet: nobody is named
+    expect(body.owner).toEqual({ name: null, avatarUrl: null });
   });
 
   it('GET /api/v1/public/wall strictly sanitizes PublicMediaDTO (with sizeBytes) and isolates private fields from q/tag search', async () => {

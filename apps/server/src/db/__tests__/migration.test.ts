@@ -88,6 +88,7 @@ describe('SQLite WAL connection and idempotent migrations', () => {
         'media_fts',
         'media_tags',
         'sessions',
+        'site_owner',
         'storage_profiles',
         'tags',
         'uploads',
@@ -153,6 +154,35 @@ describe('SQLite WAL connection and idempotent migrations', () => {
         .get();
       expect(ftsSql?.sql.toLowerCase()).toContain('fts5');
       expect(ftsSql?.sql.toLowerCase()).toContain('trigram');
+    } finally {
+      handle.close();
+    }
+  });
+
+  it('keeps site_owner to a single row with the owner columns', () => {
+    const handle = createDatabase(':memory:');
+    try {
+      const columns = handle.sqlite
+        .prepare<[], { readonly name: string }>('PRAGMA table_info(site_owner)')
+        .all()
+        .map((col) => col.name);
+      expect(columns).toEqual([
+        'id',
+        'login_name',
+        'custom_name',
+        'avatar_key',
+        'avatar_provider',
+        'updated_at',
+      ]);
+
+      handle.sqlite.prepare("INSERT INTO site_owner (id, login_name) VALUES (1, 'Sin')").run();
+      expect(() =>
+        handle.sqlite.prepare("INSERT INTO site_owner (id, login_name) VALUES (2, 'Other')").run(),
+      ).toThrow(/CHECK constraint failed/);
+      runMigrations(handle.sqlite);
+      expect(
+        handle.sqlite.prepare<[], { readonly login_name: string }>('SELECT login_name FROM site_owner').all(),
+      ).toEqual([{ login_name: 'Sin' }]);
     } finally {
       handle.close();
     }

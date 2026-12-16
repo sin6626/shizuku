@@ -83,6 +83,15 @@ const MIGRATION_STATEMENTS: readonly string[] = [
     created_at      INTEGER NOT NULL,
     expires_at      INTEGER NOT NULL
   )`,
+  // One row (id = 1): who keeps the wall. Shown name = custom_name ?? login_name
+  `CREATE TABLE IF NOT EXISTS site_owner (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    login_name      TEXT,
+    custom_name     TEXT,
+    avatar_key      TEXT,
+    avatar_provider TEXT,
+    updated_at      INTEGER
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_media_list
     ON media (deleted_at, visibility, created_at DESC, id DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_collection_media_media

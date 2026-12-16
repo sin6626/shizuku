@@ -12,6 +12,8 @@ import { z } from 'zod';
 
 import type { OAuthConfig } from '../config.js';
 import type { SqliteClient } from '../db/connection.js';
+import { captureOwnerProfile, type OwnerProfile } from '../owner/service.js';
+import type { StorageRouter } from '../storage/registry.js';
 import { createSession, setSessionCookie } from './session.js';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -20,8 +22,14 @@ interface ProviderSpec {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
   readonly scope: string;
-  /** Emails the provider says the account owns and has verified; never unverified ones. */
-  readonly verifiedEmails: (accessToken: string, fetchImpl: FetchLike) => Promise<string[]>;
+  /**
+   * Emails the provider says the account owns and has verified (never unverified ones), and a way
+   * to read the account's name and face, asked only once the account is known to be the admin.
+   */
+  readonly identify: (
+    accessToken: string,
+    fetchImpl: FetchLike,
+  ) => Promise<{ emails: string[]; profile: () => Promise<OwnerProfile> }>;
 }
 
 const STATE_COOKIE_NAME = 'shizuku_oauth';
@@ -59,10 +67,23 @@ async function requestJson<S extends z.ZodTypeAny>(
 }
 
 const GitHubEmailsSchema = z.array(z.object({ email: z.string(), verified: z.boolean() }));
+const GitHubUserSchema = z.object({
+  login: z.string(),
+  name: z.string().nullish(),
+  avatar_url: z.string().nullish(),
+});
 const GoogleUserInfoSchema = z.object({
   email: z.string().optional(),
   email_verified: z.boolean().optional(),
+  name: z.string().nullish(),
+  picture: z.string().nullish(),
 });
+
+/** Blank names and addresses count as missing. */
+function present(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  return trimmed.length > 0 ? trimmed : null;
+}
 const TokenResponseSchema = z.object({
   access_token: z.string().min(1).optional(),
   error: z.string().optional(),
@@ -79,28 +100,41 @@ const PROVIDERS: Readonly<Record<OAuthProvider, ProviderSpec>> = {
     authorizeUrl: 'https://github.com/login/oauth/authorize',
     tokenUrl: 'https://github.com/login/oauth/access_token',
     scope: 'user:email',
-    async verifiedEmails(accessToken, fetchImpl) {
+    async identify(accessToken, fetchImpl) {
+      const init = {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'Shizuku',
+        },
+      };
       const emails = await requestJson(
         fetchImpl,
         'https://api.github.com/user/emails',
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            Accept: 'application/vnd.github+json',
-            'User-Agent': 'Shizuku',
-          },
-        },
+        init,
         GitHubEmailsSchema,
         'email request',
       );
-      return emails.filter((entry) => entry.verified).map((entry) => entry.email);
+      return {
+        emails: emails.filter((entry) => entry.verified).map((entry) => entry.email),
+        async profile() {
+          const user = await requestJson(
+            fetchImpl,
+            'https://api.github.com/user',
+            init,
+            GitHubUserSchema,
+            'profile request',
+          );
+          return { name: present(user.name) ?? present(user.login), avatarUrl: present(user.avatar_url) };
+        },
+      };
     },
   },
   google: {
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
-    scope: 'openid email',
-    async verifiedEmails(accessToken, fetchImpl) {
+    scope: 'openid email profile',
+    async identify(accessToken, fetchImpl) {
       const profile = await requestJson(
         fetchImpl,
         'https://openidconnect.googleapis.com/v1/userinfo',
@@ -108,7 +142,11 @@ const PROVIDERS: Readonly<Record<OAuthProvider, ProviderSpec>> = {
         GoogleUserInfoSchema,
         'profile request',
       );
-      return profile.email_verified === true && profile.email !== undefined ? [profile.email] : [];
+      return {
+        emails: profile.email_verified === true && profile.email !== undefined ? [profile.email] : [],
+        profile: () =>
+          Promise.resolve({ name: present(profile.name), avatarUrl: present(profile.picture) }),
+      };
     },
   },
 };
@@ -139,6 +177,8 @@ function sameString(a: string, b: string): boolean {
 
 export interface OAuthRoutesConfig {
   readonly sqlite: SqliteClient;
+  /** Where the admin's face is kept: the built-in storage's public bucket. */
+  readonly storage: StorageRouter;
   readonly oauth: OAuthConfig;
   readonly sessionSecret: string;
   readonly sessionTtlDays?: number;
@@ -229,6 +269,7 @@ export function createOAuthRoutes(config: OAuthRoutesConfig): Hono {
       return backToLogin(c, 'cancelled');
     }
 
+    let readProfile: () => Promise<OwnerProfile>;
     try {
       if (providerError !== undefined) {
         throw new OAuthFailure(`provider returned error ${safeCode(providerError)}`);
@@ -283,8 +324,9 @@ export function createOAuthRoutes(config: OAuthRoutesConfig): Hono {
         throw new OAuthFailure(`token request was refused (${safeCode(token.error)})`);
       }
 
-      const emails = await provider.spec.verifiedEmails(token.access_token, fetchImpl);
-      if (!emails.some((email) => config.oauth.adminEmails.includes(email.toLowerCase()))) {
+      const identity = await provider.spec.identify(token.access_token, fetchImpl);
+      readProfile = identity.profile;
+      if (!identity.emails.some((email) => config.oauth.adminEmails.includes(email.toLowerCase()))) {
         // The address itself stays out of the log; the reason is enough to know where to look
         logger.error(`[shizuku] ${provider.id} sign-in refused: no verified email on ADMIN_EMAILS`);
         return backToLogin(c, 'denied');
@@ -296,6 +338,12 @@ export function createOAuthRoutes(config: OAuthRoutesConfig): Hono {
       logger.error(`[shizuku] ${provider.id} sign-in failed: ${err.message}`);
       return backToLogin(c, 'failed');
     }
+
+    await captureOwnerProfile(
+      { sqlite: config.sqlite, storage: config.storage, fetchImpl, logger, nowMs: now() },
+      provider.id,
+      readProfile,
+    );
 
     const created = createSession(config.sqlite, {
       sessionSecret: config.sessionSecret,

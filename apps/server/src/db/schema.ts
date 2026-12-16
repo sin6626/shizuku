@@ -188,6 +188,16 @@ export const uploads = sqliteTable(
   ],
 );
 
+/** Singleton (id = 1): who keeps the wall. */
+export const siteOwner = sqliteTable('site_owner', {
+  id: integer('id').primaryKey(),
+  loginName: text('login_name'),
+  customName: text('custom_name'),
+  avatarKey: text('avatar_key'),
+  avatarProvider: text('avatar_provider'),
+  updatedAt: integer('updated_at'),
+});
+
 export const schema = {
   storageProfiles,
   media,
@@ -198,6 +208,7 @@ export const schema = {
   apiTokens,
   sessions,
   uploads,
+  siteOwner,
 };
 
 export type StorageProfileSelectRow = typeof storageProfiles.$inferSelect;

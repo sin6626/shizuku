@@ -3,8 +3,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { ApiErrorResponseSchema, AuthMeResponseSchema } from '@shizuku/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  AdminOwnerResponseSchema,
+  ApiErrorResponseSchema,
+  AuthMeResponseSchema,
+  PublicCollectionsResponseSchema,
+} from '@shizuku/shared';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../../app.js';
 import type { OAuthConfig } from '../../config.js';
@@ -20,6 +26,13 @@ const GITHUB_SECRET = 'github-client-secret-value';
 const GOOGLE_SECRET = 'google-client-secret-value';
 const AUTH_CODE = 'provider-auth-code-123';
 const ACCESS_TOKEN = 'provider-access-token-456';
+const GITHUB_AVATAR = 'https://avatars.githubusercontent.com/u/1?v=4';
+const GOOGLE_AVATAR = 'https://lh3.googleusercontent.com/a/owner=s96-c';
+const AVATAR_PNG = await sharp({
+  create: { width: 460, height: 300, channels: 3, background: { r: 30, g: 110, b: 230 } },
+})
+  .png()
+  .toBuffer();
 
 const BOTH_PROVIDERS: OAuthConfig = {
   github: { clientId: 'github-client-id', clientSecret: GITHUB_SECRET },
@@ -32,7 +45,10 @@ interface ProviderBehaviour {
   readonly tokenStatus?: number;
   readonly tokenBody?: unknown;
   readonly githubEmails?: ReadonlyArray<{ email: string; verified: boolean; primary?: boolean }>;
-  readonly googleProfile?: { email?: string; email_verified?: boolean };
+  readonly googleProfile?: { email?: string; email_verified?: boolean; name?: string; picture?: string };
+  readonly githubUser?: { login: string; name?: string | null; avatar_url?: string } | 'fail';
+  /** What the avatar address answers; a PNG by default. */
+  readonly avatar?: () => Response;
 }
 
 interface RecordedCall {
@@ -57,8 +73,22 @@ function fakeProviders(behaviour: ProviderBehaviour = {}) {
     }
     if (url === 'https://openidconnect.googleapis.com/v1/userinfo') {
       return Response.json(
-        behaviour.googleProfile ?? { sub: '1', email: OWNER_EMAIL, email_verified: true },
+        behaviour.googleProfile ?? {
+          sub: '1',
+          email: OWNER_EMAIL,
+          email_verified: true,
+          name: 'Sin Google',
+          picture: GOOGLE_AVATAR,
+        },
       );
+    }
+    if (url === 'https://api.github.com/user') {
+      return behaviour.githubUser === 'fail'
+        ? new Response('down', { status: 502 })
+        : Response.json(behaviour.githubUser ?? { login: 'sin6626', name: 'Sin', avatar_url: GITHUB_AVATAR });
+    }
+    if (url === GITHUB_AVATAR || url === GOOGLE_AVATAR) {
+      return behaviour.avatar?.() ?? new Response(AVATAR_PNG, { headers: { 'Content-Type': 'image/png' } });
     }
     return new Response('unexpected url', { status: 599 });
   };
@@ -92,6 +122,7 @@ describe('OAuth sign-in with GitHub and Google', () => {
     storage = new LocalS3MockAdapter({
       rootDir: path.join(tmpDir, 'mock-s3'),
       baseUrl: SITE_BASE_URL,
+      publicBaseUrl: `${SITE_BASE_URL}/_mock-s3/public`,
       signingSecret: SESSION_SECRET,
     });
     adminHash = await hashPassword('oauth-admin-pass');
@@ -231,7 +262,7 @@ describe('OAuth sign-in with GitHub and Google', () => {
     const { app, calls } = buildApp(BOTH_PROVIDERS);
     const { location, stateCookie, state } = await startFlow(app, 'google');
     expect(`${location.origin}${location.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth');
-    expect(location.searchParams.get('scope')).toBe('openid email');
+    expect(location.searchParams.get('scope')).toBe('openid email profile');
     expect(location.searchParams.get('code_challenge_method')).toBe('S256');
 
     const res = await callback(app, 'google', { code: AUTH_CODE, state }, stateCookie);
@@ -373,6 +404,210 @@ describe('OAuth sign-in with GitHub and Google', () => {
       expect(ApiErrorResponseSchema.parse(await res.json()).error.code).toBe('NOT_FOUND');
       expect(cookiePair(res, 'shizuku_oauth')).toBeUndefined();
     }
+  });
+
+  async function signIn(app: ReturnType<typeof buildApp>['app'], provider: 'github' | 'google') {
+    const { stateCookie, state } = await startFlow(app, provider);
+    return callback(app, provider, { code: AUTH_CODE, state }, stateCookie);
+  }
+
+  async function owner(app: ReturnType<typeof buildApp>['app']) {
+    const res = await app.request('/api/v1/public/collections');
+    const raw = await res.text();
+    // Neither the address nor anything the provider gave the server is ever handed out
+    for (const secret of [OWNER_EMAIL, ACCESS_TOKEN, GITHUB_AVATAR, GOOGLE_AVATAR]) {
+      expect(raw).not.toContain(secret);
+    }
+    return PublicCollectionsResponseSchema.parse(JSON.parse(raw)).owner;
+  }
+
+  async function storedFace(avatarUrl: string | null) {
+    expect(avatarUrl).toMatch(/\/_mock-s3\/public\/site\/owner-[0-9a-f]{12}\.webp$/);
+    const key = (avatarUrl ?? '').split('/_mock-s3/public/')[1] ?? '';
+    const head = await storage.headObject('public', key);
+    expect(head).toMatchObject({ exists: true, contentType: 'image/webp', cacheControl: 'public, max-age=3600' });
+    expect(await sharp(await storage.getObjectBuffer('public', key)).metadata()).toMatchObject({
+      width: 128,
+      height: 128,
+    });
+    return key;
+  }
+
+  it('keeps the GitHub name and face once the admin signs in, and asks /user with the same headers', async () => {
+    const { app, calls } = buildApp(BOTH_PROVIDERS);
+    const res = await signIn(app, 'github');
+    expect(res.headers.get('location')).toBe('/library');
+    expect(logged).toEqual([]);
+
+    const userCall = calls.find((call) => call.url === 'https://api.github.com/user');
+    const headers = new Headers(userCall?.init.headers);
+    expect(headers.get('authorization')).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(headers.get('accept')).toBe('application/vnd.github+json');
+    expect(headers.get('user-agent')).toBe('Shizuku');
+    // The avatar download never carries the provider token
+    const avatarCall = calls.find((call) => call.url === GITHUB_AVATAR);
+    expect(new Headers(avatarCall?.init.headers).get('authorization')).toBeNull();
+
+    const shown = await owner(app);
+    expect(shown.name).toBe('Sin');
+    await storedFace(shown.avatarUrl);
+
+    const cookie = cookiePair(res, 'shizuku_session') ?? '';
+    const admin = AdminOwnerResponseSchema.parse(
+      await (await app.request('/api/v1/owner', { headers: { Cookie: cookie } })).json(),
+    );
+    expect(admin).toEqual({
+      name: 'Sin',
+      loginName: 'Sin',
+      customName: null,
+      avatarUrl: shown.avatarUrl,
+      provider: 'github',
+    });
+  });
+
+  it('falls back to the GitHub login when the account has no display name', async () => {
+    const { app } = buildApp(BOTH_PROVIDERS, {
+      githubUser: { login: 'sin6626', name: null, avatar_url: GITHUB_AVATAR },
+    });
+    await signIn(app, 'github');
+    expect((await owner(app)).name).toBe('sin6626');
+  });
+
+  it('keeps the Google name and picture, replaces the old face and keeps a custom name over the login', async () => {
+    const { app } = buildApp(BOTH_PROVIDERS);
+    await signIn(app, 'github');
+    const githubKey = await storedFace((await owner(app)).avatarUrl);
+    db.sqlite.prepare("UPDATE site_owner SET custom_name = '雫' WHERE id = 1").run();
+
+    const google = buildApp(BOTH_PROVIDERS, {
+      avatar: () =>
+        new Response(
+          new Uint8Array(Buffer.concat([AVATAR_PNG, Buffer.from('different bytes, same picture')])),
+          { headers: { 'Content-Type': 'image/png' } },
+        ),
+    });
+    await signIn(google.app, 'google');
+    expect(logged).toEqual([]);
+    const shown = await owner(google.app);
+    expect(shown.name).toBe('雫');
+    const googleKey = await storedFace(shown.avatarUrl);
+    expect(googleKey).not.toBe(githubKey);
+    expect((await storage.headObject('public', githubKey)).exists).toBe(false);
+    expect(
+      db.sqlite.prepare('SELECT login_name, avatar_provider FROM site_owner WHERE id = 1').get(),
+    ).toEqual({ login_name: 'Sin Google', avatar_provider: 'google' });
+  });
+
+  it.each([
+    ['the avatar address is down', { avatar: () => new Response('nope', { status: 404 }) }, /HTTP 404/],
+    [
+      'the avatar is not an image',
+      { avatar: () => new Response('<html>', { headers: { 'Content-Type': 'text/html' } }) },
+      /not an image/,
+    ],
+    [
+      'the avatar says it is over 2 MB',
+      {
+        avatar: () =>
+          new Response(new Uint8Array(16), {
+            headers: { 'Content-Type': 'image/png', 'Content-Length': String(3 * 1024 * 1024) },
+          }),
+      },
+      /2 MB/,
+    ],
+    [
+      'the avatar runs past 2 MB',
+      {
+        avatar: () =>
+          new Response(new Uint8Array(2 * 1024 * 1024 + 1), { headers: { 'Content-Type': 'image/png' } }),
+      },
+      /cut off/,
+    ],
+    [
+      'the avatar is an SVG',
+      { avatar: () => new Response('<svg/>', { headers: { 'Content-Type': 'image/svg+xml' } }) },
+      /not an image/,
+    ],
+    [
+      'the avatar is not a picture sharp can read',
+      { avatar: () => new Response(new Uint8Array(64), { headers: { 'Content-Type': 'image/png' } }) },
+      /Error/,
+    ],
+  ] as const)('still signs the admin in when %s, keeps the name, and logs why', async (_label, behaviour, reason) => {
+    const { app } = buildApp(BOTH_PROVIDERS, behaviour);
+    const res = await signIn(app, 'github');
+    expect(res.headers.get('location')).toBe('/library');
+    expect(cookiePair(res, 'shizuku_session')).toBeDefined();
+
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatch(/^\[shizuku\] github profile not updated: /);
+    expect(logged[0]).toMatch(reason);
+    for (const secret of [OWNER_EMAIL, ACCESS_TOKEN, GITHUB_AVATAR]) {
+      expect(logged[0]).not.toContain(secret);
+    }
+    expect(await owner(app)).toEqual({ name: 'Sin', avatarUrl: null });
+  });
+
+  it('uses the new face even when the old one cannot be deleted, and says only that in the log', async () => {
+    const { app } = buildApp(BOTH_PROVIDERS);
+    await signIn(app, 'github');
+    const oldKey = await storedFace((await owner(app)).avatarUrl);
+    vi.spyOn(storage, 'deleteObject').mockRejectedValueOnce(new Error('bucket said no'));
+    const next = buildApp(BOTH_PROVIDERS, {
+      avatar: () =>
+        new Response(new Uint8Array(Buffer.concat([AVATAR_PNG, Buffer.from('another face')])), {
+          headers: { 'Content-Type': 'image/png' },
+        }),
+    });
+    await signIn(next.app, 'github');
+    expect(await storedFace((await owner(next.app)).avatarUrl)).not.toBe(oldKey);
+    expect(logged).toEqual([
+      `[shizuku] github profile updated, but the previous avatar ${oldKey} was not deleted (Error)`,
+    ]);
+    vi.restoreAllMocks();
+  });
+
+  it('fetches a face only from a provider avatar host, without following redirects', async () => {
+    const { app, calls } = buildApp(BOTH_PROVIDERS);
+    await signIn(app, 'github');
+    expect(calls.find((call) => call.url === GITHUB_AVATAR)?.init.redirect).toBe('error');
+
+    const elsewhere = buildApp(BOTH_PROVIDERS, {
+      githubUser: { login: 'sin6626', name: 'Sin', avatar_url: 'https://example.com/face.png' },
+    });
+    logged.length = 0;
+    await signIn(elsewhere.app, 'github');
+    expect(elsewhere.calls.some((call) => call.url.startsWith('https://example.com/'))).toBe(false);
+    expect(logged).toEqual(['[shizuku] github profile not updated: avatar address is not on a provider avatar host']);
+  });
+
+  it('keeps a long provider name to the same 40 characters a name typed in settings may have', async () => {
+    const { app } = buildApp(BOTH_PROVIDERS, {
+      githubUser: { login: 'sin6626', name: '雫'.repeat(60), avatar_url: GITHUB_AVATAR },
+    });
+    await signIn(app, 'github');
+    expect((await owner(app)).name).toBe('雫'.repeat(40));
+  });
+
+  it('still signs the admin in when GitHub /user fails, and logs the provider and reason', async () => {
+    const { app } = buildApp(BOTH_PROVIDERS, { githubUser: 'fail' });
+    const res = await signIn(app, 'github');
+    expect(cookiePair(res, 'shizuku_session')).toBeDefined();
+    expect(logged).toEqual(['[shizuku] github profile not updated: profile request returned HTTP 502']);
+    expect(await owner(app)).toEqual({ name: null, avatarUrl: null });
+  });
+
+  it.each([
+    ['github', { githubEmails: [{ email: STRANGER, verified: true }] }],
+    ['google', { googleProfile: { email: STRANGER, email_verified: true, name: 'Stranger', picture: GOOGLE_AVATAR } }],
+  ] as const)('stores nothing about a %s account that is not the admin', async (provider, behaviour) => {
+    const { app, calls } = buildApp(BOTH_PROVIDERS, behaviour);
+    const res = await signIn(app, provider);
+    expect(res.headers.get('location')).toBe('/login?error=denied');
+    expect(calls.some((call) => call.url === 'https://api.github.com/user')).toBe(false);
+    expect(calls.some((call) => call.url === GOOGLE_AVATAR || call.url === GITHUB_AVATAR)).toBe(false);
+    expect(db.sqlite.prepare('SELECT COUNT(*) AS n FROM site_owner').get()).toEqual({ n: 0 });
+    expect(await owner(app)).toEqual({ name: null, avatarUrl: null });
   });
 
   it('tells a signed-out visitor which providers are configured, in GitHub then Google order', async () => {

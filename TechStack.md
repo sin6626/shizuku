@@ -220,6 +220,16 @@ CREATE TABLE uploads (
   expires_at      INTEGER NOT NULL                   -- 超时后由每日清理任务同步删除行与 R2 staging/<id>
 );
 
+-- 公开页署名（单行 id = 1）：显示名 = custom_name ?? login_name；头像只存内置（.env）图床公开桶里的 key
+CREATE TABLE site_owner (
+  id              INTEGER PRIMARY KEY CHECK (id = 1),
+  login_name      TEXT,                              -- 每次 GitHub / Google 登录通过 ADMIN_EMAILS 后刷新
+  custom_name     TEXT,                              -- 设置页改的名字；NULL 跟随 login_name
+  avatar_key      TEXT,                              -- site/owner-<sha256 前 12 位>.webp（128×128）
+  avatar_provider TEXT,                              -- 头像来自 github / google
+  updated_at      INTEGER
+);
+
 -- FTS5 trigram 中文子串全文检索虚表
 CREATE VIRTUAL TABLE media_fts USING fts5 (
   media_id UNINDEXED,
@@ -309,6 +319,7 @@ export interface StorageAdapter {
 - 展示大图：静图为 `display/<yyyy>/<mm>/<id>_1920.webp`；GIF 为 `display/<yyyy>/<mm>/<id>.gif`（保持完整动效直出；同步至公开桶时覆写为有界缓存 **`public, max-age=3600`**）
 - 待上传暂存 Key：`staging/<uploadId>`（`uploads/complete` 处理完成后写入最终 `original_key` 并立即删除 `staging/<uploadId>` 与 `uploads` 表会话行；超时未完成者由每日清理任务回收）
 - V2 视频封面预留：`posters/<yyyy>/<mm>/<id>.webp`
+- 公开页头像：`site/owner-<源图 sha256 前 12 位>.webp`（128×128 cover WebP，只写内置图床的公开桶，`public, max-age=3600`；换了头像就删旧的）
 
 ### 4.4 单一幂等同步函数 `syncPublicObjects(mediaId)` 与公开副本有界缓存
 
@@ -356,7 +367,7 @@ effectivePublic = (media.deleted_at === null) AND (
 | 方法与路径 | 说明 | 关键响应 / 约束 |
 | --- | --- | --- |
 | `GET /api/health` | 健康检查 | `200 { ok: true, db: "ok", storage: "ok", version }` |
-| `GET /api/v1/public/collections` | 公开合集胶囊列表 | 供公开图墙顶栏居中流动合集胶囊使用；按 `sort_order ASC, created_at DESC` 返回 `PublicCollectionDTO[]`（`id`, `slug`, `name`, `description`, `coverThumbUrl`, `publicMediaCount`, `sortOrder`），另回 `wallCount`：整面公开墙的张数（顶栏「全部」旁的数字） |
+| `GET /api/v1/public/collections` | 公开合集胶囊列表 | 供公开图墙顶栏居中流动合集胶囊使用；按 `sort_order ASC, created_at DESC` 返回 `PublicCollectionDTO[]`（`id`, `slug`, `name`, `description`, `coverThumbUrl`, `publicMediaCount`, `sortOrder`），另回 `wallCount`：整面公开墙的张数（顶栏「全部」旁的数字），以及 `owner: PublicOwnerDTO`（`{ name, avatarUrl }`，白名单只有这两项，都可为 `null`；`avatarUrl` = 公开媒体基址 + `avatar_key`），没有公开合集时顶栏用它署名 |
 | `GET /api/v1/public/wall` | 公开图墙首页与检索数据 | 支持 `q`、`tag`、`cursor`、`limit`；仅返回 `PublicMediaDTO[]`（`visibility='public'`）、`nextCursor` 与 `total`（同一组筛选条件下的总张数，不受游标影响，灯箱页码用）；**`q` 严格仅查公开 `title` 与 `tags_text`，严禁碰 `note`/`ocr_text`/`agent_summary`** |
 | `GET /api/v1/public/collections/:slug` | 公开合集页数据 | 非公开或不存在一律 `404`；支持 **`q`、`tag`、`cursor`、`limit`**（同样严格仅查公开 `title` 与 `tags_text`）；返回 `collection` + 合集内分页 `PublicMediaDTO[]`（含合集内私密图但严格脱敏）+ `nextCursor` + `total` |
 | `GET /api/v1/public/media/:id` | 单图公开页数据 | 不满足 `effectivePublic` 一律 `404`；返回脱敏 `PublicMediaDTO` 与所属公开合集 |
@@ -373,10 +384,12 @@ effectivePublic = (media.deleted_at === null) AND (
 | `POST /api/v1/auth/logout` | Session | 删除当前 Session 并清除 Cookie |
 | `GET /api/v1/auth/me` | 可选 | 返回 `{ authenticated: boolean }`；未登录时附 `providers`（已配置的第三方登录，顺序 `github`、`google`），登录页据此显示按钮 |
 | `GET /api/v1/auth/oauth/:provider` | 无 | `provider` 为 `github` / `google`，未知或未配置返回 `404`；下发 10 分钟签名 Cookie（`HttpOnly; SameSite=Lax; Path=/api/v1/auth/oauth`，含 `state` 与 PKCE verifier）后 `302` 去服务商授权页（`S256` challenge，`redirect_uri` 为 `${OAUTH_CALLBACK_BASE_URL}/api/v1/auth/oauth/:provider/callback`） |
-| `GET /api/v1/auth/oauth/:provider/callback` | 无 | 一律清掉 state Cookie；拒绝授权 → `302 /login?error=cancelled`；Cookie 缺失/伪造/过期、服务商不符、`state` 不符、换 Token 或取邮箱失败 → `302 /login?error=failed` 并记一行脱敏日志；无已验证邮箱在 `ADMIN_EMAILS` → `302 /login?error=denied`；通过则同密码登录写 Session Cookie 并 `302 /library`。均 `Cache-Control: no-store` |
+| `GET /api/v1/auth/oauth/:provider/callback` | 无 | 一律清掉 state Cookie；拒绝授权 → `302 /login?error=cancelled`；Cookie 缺失/伪造/过期、服务商不符、`state` 不符、换 Token 或取邮箱失败 → `302 /login?error=failed` 并记一行脱敏日志；无已验证邮箱在 `ADMIN_EMAILS` → `302 /login?error=denied`；通过则先记下账号资料（GitHub 另请求 `GET https://api.github.com/user` 取 `name ?? login` 与 `avatar_url`；Google 的 scope 为 `openid email profile`，取 userinfo 的 `name` 与 `picture`）：写 `login_name`（截到 40 字，和设置页能填的一样长），下载头像（只从 `avatars.githubusercontent.com` 与 `*.googleusercontent.com` 取、`redirect: 'error'` 不跟跳转、只收 jpeg/png/webp/gif、10s 超时、超过 2MB 拒收）转 128×128 WebP 存进内置图床公开桶，换了头像就删旧的；这一步失败只记一行 `[shizuku] <provider> profile not updated: <原因>`（不含邮箱与 Token），旧头像删不掉时记 `[shizuku] <provider> profile updated, but the previous avatar … was not deleted`，照常登录。再同密码登录写 Session Cookie 并 `302 /library`。均 `Cache-Control: no-store` |
 | `GET /api/v1/tokens` | **仅管理员 Session** | 返回 Token 列表（`id`, `name`, `tokenPrefix`, `scopes`, `lastUsedAt`, `createdAt`, `revokedAt`），绝不返回明文与哈希 |
 | `POST /api/v1/tokens` | **仅管理员 Session** | 创建 Token，入参 `{ name, scopes: ('read' \| 'write')[] }`，仅本次响应返回一次性 `plainToken` |
 | `DELETE /api/v1/tokens/:id` | **仅管理员 Session** | 写入 `revoked_at`，即刻吊销 |
+| `GET /api/v1/owner` | **仅管理员 Session** | 返回 `{ name, loginName, customName, avatarUrl, provider }`（`provider` 为头像来源 `github` / `google` 或 `null`）；`Cache-Control: no-store`，有效 Bearer Token 返回 `403` |
+| `PATCH /api/v1/owner` | **仅管理员 Session** | 入参 `{ customName: string \| null }`（去首尾空白后 1–40 字，`null` 改回跟随登录名），返回同 `GET`；校验失败 `400 VALIDATION_ERROR` |
 | `GET /api/v1/storage/profiles` | **仅管理员 Session** | 返回 `{ items: StorageProfileDTO[], activeId }`，内置 `env` 永远排第一；永不返回 `secretAccessKey` 或密文，仅返回 `accessKeyIdMasked` 与 `hasSecret` |
 | `POST /api/v1/storage/profiles` | **仅管理员 Session** | 新建自定义 S3 兼容图床（上限 20 个）；服务端先跑 7 步真实连通性探针（`endpoint` → `privateWrite` → `privateRead` → `publicCopy` → `publicUrl` → `cors`[warn] → `cleanup`[warn]），失败返回 `422 STORAGE_TEST_FAILED` 且不落库 |
 | `PATCH /api/v1/storage/profiles/:id` | **仅管理员 Session** | 编辑自定义图床（`env` 返回 `409 ENV_READONLY`）；有图或活跃上传时锁死 `endpoint`/`privateBucket`/`publicBucket`/`forcePathStyle`（`409 IN_USE`）；修改 `endpoint` 或 `accessKeyId` 时须重填 `secretAccessKey`（否则 `400`）；保存前先跑探针 |

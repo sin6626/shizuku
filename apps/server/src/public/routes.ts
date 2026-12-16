@@ -12,6 +12,7 @@ import { Hono } from 'hono';
 
 import type { SqliteClient } from '../db/connection.js';
 import { InvalidCursorError } from '../db/search.js';
+import { getPublicOwner } from '../owner/service.js';
 import { LocalS3MockAdapter } from '../storage/local-mock.js';
 import { LockedStorageAdapter, type StorageRouter } from '../storage/registry.js';
 import type { StorageAdapter } from '../storage/types.js';
@@ -113,7 +114,11 @@ export function createPublicRoutes(config: PublicRoutesConfig): Hono {
   app.get('/api/v1/public/collections', (c) => {
     const items = listPublicCollections(config.sqlite, config.storage);
     return c.json(
-      PublicCollectionsResponseSchema.parse({ items, wallCount: countPublicWall(config.sqlite) }),
+      PublicCollectionsResponseSchema.parse({
+        items,
+        wallCount: countPublicWall(config.sqlite),
+        owner: getPublicOwner(config.sqlite, config.storage),
+      }),
       200,
     );
   });
