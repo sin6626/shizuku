@@ -51,7 +51,7 @@
   border-radius: 10px;
 }
 
-.sz-brand img {
+.sz-brand > svg {
   display: block;
   width: 34px;
   height: 34px;
@@ -60,13 +60,83 @@
   transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.sz-brand:hover img {
+.sz-brand:hover > svg {
   transform: rotate(-6deg) scale(1.05);
 }
 
-/* Without collections there is nothing to list, and the rest keeps to the right */
-.sz-brand:not(:has(+ .sz-names)) {
+/* Until the collections are in, and without any, the rest keeps to the right */
+.sz-brand:not(:has(+ :is(.sz-names, .sz-me))) {
   margin-right: auto;
+}
+
+/* Without collections the bar says who keeps the wall */
+.sz-me {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.sz-me-face {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(var(--shade) / 0.12);
+}
+
+.sz-me-face > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-me-face > .sz-color {
+  opacity: 0;
+}
+
+.sz-me[data-met="true"] .sz-me-face > .sz-color {
+  opacity: 1;
+}
+
+.sz-me-who {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sz-me-who > b {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.sz-me-who > :is(span, i) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sz-me-who > span {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.sz-me-who > i {
+  font-size: 13px;
+  font-weight: 500;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-ink);
 }
 
 .sz-names {
@@ -338,6 +408,81 @@
   margin: 0 6px 0 8px;
 }
 
+/* Each way of hanging drawn small with the newest pictures; only the one on show has its colour */
+.sz-seg.sz-views[data-icons] .sz-seg-item {
+  width: 48px;
+}
+
+.sz-mini {
+  display: grid;
+  gap: 1.5px;
+  width: 36px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.sz-mini[data-kind="wall"] {
+  grid-template: 1fr 1fr / 1.3fr 1fr 0.8fr;
+}
+
+.sz-mini[data-kind="wall"] > :nth-child(4) {
+  grid-column: span 2;
+}
+
+.sz-mini[data-kind="hall"] {
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px 0;
+}
+
+.sz-mini[data-kind="index"] {
+  grid-template-columns: 1fr 1.1fr;
+  align-items: center;
+}
+
+.sz-mini-titles {
+  display: grid;
+  gap: 3px;
+  padding-left: 2px;
+}
+
+.sz-mini-titles i {
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.sz-mini-titles i:nth-child(2) {
+  width: 70%;
+}
+
+.sz-mini-print {
+  position: relative;
+  display: block;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sz-mini-print img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-mini-color {
+  opacity: 0;
+  transition: opacity var(--motion-move) var(--motion-curve);
+}
+
+.sz-seg-item[aria-pressed="true"] .sz-mini-color {
+  opacity: 1;
+}
+
 /* Phones: which hanging is on show, said in two characters */
 .sz-view-pick {
   display: inline-flex;
@@ -593,9 +738,14 @@ html:has(.sz-page[data-view="hall"]) {
     margin-right: 14px;
   }
 
-  .sz-brand img {
+  .sz-brand > svg {
     width: 30px;
     height: 30px;
+  }
+
+  /* On a phone the line is only the face, the name and the count */
+  .sz-me-who > span {
+    display: none;
   }
 
   /* Names stop on a whole pill, and whatever runs past the edge fades out before a character is cut */

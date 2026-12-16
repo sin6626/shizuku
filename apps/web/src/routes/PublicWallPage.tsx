@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { BareWall, NoMatchNotice } from '../components/Notice';
@@ -116,6 +116,7 @@ export function PublicWallPage() {
   }, [collectionsError]);
 
   const suggestedTags = useSuggestedTags(items, hasFilters);
+  const thumbs = useMemo(() => items.slice(0, 5).map((item) => item.thumbUrl), [items]);
   const searched = Boolean(answered?.q || answered?.tag);
 
   return (
@@ -126,6 +127,8 @@ export function PublicWallPage() {
         searchQuery={query}
         searchTag={tag}
         wallCount={wallCount}
+        seen={total > 0 ? Math.min(1, items.length / total) : 0}
+        thumbs={thumbs}
         found={searched ? `${total} 张` : null}
         suggestedTags={suggestedTags}
         bare={answered !== null && !searched && !hasFilters && items.length === 0}

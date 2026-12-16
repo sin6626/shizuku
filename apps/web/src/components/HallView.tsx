@@ -82,6 +82,11 @@ export function HallView({ items, ariaLabel, testId, onOpenLightbox, lead, tail 
     return () => hall.removeEventListener('wheel', onWheel);
   }, []);
 
+  // The hall arrives after the page has measured itself; tell whoever follows the scroll (the drop in the icon) where it stands
+  useEffect(() => {
+    hallRef.current?.dispatchEvent(new Event('scroll'));
+  }, [items]);
+
   return (
     <section
       ref={hallRef}

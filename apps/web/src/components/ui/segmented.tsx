@@ -1,6 +1,6 @@
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Glide } from './glide';
 import { Tip } from './tooltip';
@@ -23,6 +23,8 @@ export interface SegmentedProps<T extends string> {
   readonly className?: string;
   readonly size?: 'sm' | 'md';
   readonly iconOnly?: boolean;
+  /** The thumb pinches and stretches like a drop of water on its way, and settles round. */
+  readonly flow?: boolean;
 }
 
 /**
@@ -37,14 +39,18 @@ export function Segmented<T extends string>({
   className = '',
   size = 'md',
   iconOnly = false,
+  flow = false,
 }: SegmentedProps<T>) {
   const id = useId();
+  // The first render places the thumb; only a choice someone makes sets it flowing.
+  const [chosen, setChosen] = useState(false);
   return (
     <ToggleGroup
       value={[value]}
       onValueChange={(next) => {
         const picked = next[0] as T | undefined;
         if (picked !== undefined && picked !== value) {
+          setChosen(true);
           onChange(picked);
         }
       }}
@@ -62,7 +68,9 @@ export function Segmented<T extends string>({
             data-testid={option.testId}
             className="sz-seg-item"
           >
-            {option.value === value && <Glide layoutId={`sz-seg-${id}`} className="sz-seg-thumb" />}
+            {option.value === value && (
+              <Glide layoutId={`sz-seg-${id}`} className="sz-seg-thumb" drop={flow && chosen} />
+            )}
             <span className="sz-seg-label">{option.label}</span>
           </Toggle>
         );

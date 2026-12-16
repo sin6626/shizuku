@@ -93,6 +93,8 @@ export const SPRINGS = {
   dialog: { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 },
   /** Selection pills and highlights gliding between items. */
   pill: { type: 'spring', stiffness: 520, damping: 42, mass: 0.7 },
+  /** The view switch's thumb flowing like a drop: softer, so it stretches on the way. */
+  drop: { type: 'spring', stiffness: 300, damping: 24, mass: 0.9 },
 } as const satisfies Record<string, Transition>;
 
 export function springOrFade(spring: Transition, reducedMotion: boolean): Transition {
