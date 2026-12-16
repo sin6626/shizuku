@@ -100,7 +100,8 @@
 }
 
 /* The app mark is a pale tile; at night it sits a step down so it is not the brightest thing on screen */
-[data-theme="dark"] :is(.sz-brand, .sz-side-brand, .sz-login-home) img {
+[data-theme="dark"] :is(.sz-side-brand, .sz-login-home) img,
+[data-theme="dark"] .sz-brand > svg {
   filter: brightness(0.86);
   box-shadow: none;
 }

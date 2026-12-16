@@ -75,7 +75,7 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
       el.getBoundingClientRect(),
     );
     return {
-      logoLeft: document.querySelector('.sz-brand img').getBoundingClientRect().left,
+      logoLeft: document.querySelector('.sz-brand > svg').getBoundingClientRect().left,
       wallLeft: Math.min(...tiles.map((r) => r.left)),
       tallestShare: Math.max(...tiles.map((r) => r.height)) / window.innerHeight,
     };
@@ -231,7 +231,7 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     range.selectNodeContents(document.querySelector('[data-testid="collection-heading"] h1'));
     const name = range.getBoundingClientRect();
     const prints = document.querySelector('.sz-opening-prints').getBoundingClientRect();
-    const logo = document.querySelector('.sz-brand img').getBoundingClientRect();
+    const logo = document.querySelector('.sz-brand > svg').getBoundingClientRect();
     const text = document.querySelector('.sz-opening-text').getBoundingClientRect();
     return { gap: prints.left - name.right, nameAndLogo: Math.abs(text.left - logo.left) };
   });
@@ -636,6 +636,140 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
   }
 }
 
+/** Watches for the "who keeps the wall" line from the first frame on. */
+const WATCH_ME = `(() => {
+  window.__meSeen = false;
+  new MutationObserver(() => {
+    if (document.querySelector('[data-testid="public-me"]')) window.__meSeen = true;
+  }).observe(document, { childList: true, subtree: true });
+})()`;
+
+/** A wall with collections never names its keeper, not even for a frame before the collections arrive. */
+async function checkNobodyNamedBeforeCollections({ page, cfg, checks }) {
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: WATCH_ME });
+  try {
+    await setViewport(page, DESKTOP);
+    const seen = {};
+    for (const [name, url] of [['wall', '/'], ['collection', `/c/${cfg.seed.publicCollectionSlugs[0]}`]]) {
+      await open(page, `${cfg.webUrl}${url}`, '.sz-names [aria-current]');
+      seen[name] = await page.evaluate(() => window.__meSeen);
+    }
+    recordCheck(checks, 'guard-collections-wall-never-flashes-the-keeper-line', !seen.wall && !seen.collection, seen);
+  } finally {
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+}
+
+/** The drop in the icon is empty-ish at the top, full only at the very end with everything in, and the hall counts sideways. */
+async function checkDropFillsAsTheWallIsSeen({ page, cfg, checks }) {
+  const level = () =>
+    page.evaluate(() => Number(document.querySelector('[data-testid="brand-mark"] clipPath:last-of-type rect').getAttribute('height')));
+  const FULL = 25.5;
+  await setViewport(page, DESKTOP);
+  await open(page, `${cfg.webUrl}/`, '[data-masonry-item]');
+  const top = await level();
+  let tiles = -1;
+  for (let round = 0; round < 30; round += 1) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(600);
+    const now = await page.evaluate(() => document.querySelectorAll('[data-masonry-item]').length);
+    if (now === tiles) break;
+    tiles = now;
+  }
+  const bottom = await level();
+  // At the start of the hall only a few works are in view: the drop is well under half, switched to or opened cold
+  const HALF = 1 + (FULL - 1) / 2;
+  try {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.click('[data-testid="view-mode-hall"]', { label: 'switch to the hall' });
+    await page.waitForSelector('.sz-hall', { state: 'visible', timeout: 10_000 });
+    await page.waitForTimeout(900);
+    const switched = await level();
+    await open(page, `${cfg.webUrl}/`, '.sz-hall');
+    const cold = await level();
+    const along = await page.evaluate(() => {
+      const hall = document.querySelector('.sz-hall');
+      return (hall.scrollLeft + hall.clientWidth) / hall.scrollWidth;
+    });
+    recordCheck(
+      checks,
+      'guard-icon-drop-fills-as-the-wall-is-seen',
+      top < FULL - 0.5 && Math.abs(bottom - FULL) < 0.01 && along < 0.5 && switched < HALF && cold < HALF,
+      { top, bottom, switched, cold, along, tiles },
+    );
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('shizuku:view'));
+  }
+}
+
+/** Pretend the wall has no collections: the top bar then says who keeps it. */
+const NO_COLLECTIONS = `(() => {
+  const real = window.fetch;
+  window.fetch = async (input, init) => {
+    const res = await real(input, init);
+    const url = typeof input === 'string' ? input : input.url;
+    if (!url.includes('/public/collections')) return res;
+    const body = await res.clone().json();
+    return new Response(JSON.stringify({ ...body, items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+})()`;
+
+/** The face is blue and white until a pointer meets it, then stays in colour for this tab's session only. */
+async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: NO_COLLECTIONS });
+  const read = () =>
+    page.evaluate(() => {
+      const me = document.querySelector('[data-testid="public-me"]');
+      const tagline = me.querySelector('.sz-me-who > span');
+      return {
+        met: me.dataset.met,
+        colour: Number(getComputedStyle(me.querySelector('.sz-color')).opacity),
+        text: me.innerText.replace(/\s+/g, ' '),
+        tagline: tagline.getBoundingClientRect().width > 0,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+  try {
+    await setViewport(page, DESKTOP);
+    await page.goto(`${cfg.webUrl}/`);
+    await page.evaluate(() => sessionStorage.clear());
+    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
+    const rest = await read();
+    const face = await page.evaluate(() => {
+      const r = document.querySelector('.sz-me-face').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    await page.mouse.move(face.x, face.y);
+    await page.waitForTimeout(1_400);
+    await page.mouse.move(700, 600);
+    await page.waitForTimeout(400);
+    const left = await read();
+    screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-who-keeps-the-wall.png')));
+    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
+    const reloaded = await read();
+    await page.evaluate(() => sessionStorage.clear());
+    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
+    const fresh = await read();
+    await setViewport(page, PHONE);
+    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
+    const phone = await read();
+    screenshots.push(await capturePng(page, path.join(dir, 'mobile-390-who-keeps-the-wall.png')));
+    recordCheck(
+      checks,
+      'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session',
+      rest.met === 'false' && rest.colour === 0 && /^Sin 一滴一滴攒下来的图 已攒 \d+ 滴$/.test(rest.text) &&
+        left.met === 'true' && left.colour === 1 &&
+        reloaded.met === 'true' && reloaded.colour === 1 &&
+        fresh.met === 'false' && fresh.colour === 0 &&
+        !phone.tagline && !phone.overflow && !rest.overflow,
+      { rest, left, reloaded, fresh, phone },
+    );
+  } finally {
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await page.evaluate(() => sessionStorage.clear());
+  }
+}
+
 export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   const context = { page, cfg, checks, screenshots, dir: cfg.evidenceDir };
   await page.cdp('egoAutomated.disable');
@@ -647,6 +781,9 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await page.evaluate(() => localStorage.clear());
   await checkDevelopmentOrigins(context);
   await checkPublicPages(context);
+  await checkWhoKeepsTheWall(context);
+  await checkNobodyNamedBeforeCollections(context);
+  await checkDropFillsAsTheWallIsSeen(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkLibrary(context);
