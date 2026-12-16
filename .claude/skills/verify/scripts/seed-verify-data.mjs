@@ -338,6 +338,19 @@ const SAMPLE_ARTWORKS = [
   },
 ];
 
+const OWNER_NAME = 'Sin';
+const OWNER_FACE = {
+  width: 256,
+  height: 256,
+  bg: '#E0F2FE',
+  accent: '#2563EB',
+  accent2: '#F59E0B',
+  shapes: [
+    { kind: 'circle', cx: 128, cy: 104, r: 52, fill: 'accent' },
+    { kind: 'rect', x: 48, y: 172, w: 160, h: 120, rx: 60, fill: 'accent2' },
+  ],
+};
+
 async function main() {
   const verifyDir = process.env.VERIFY_DIR;
   if (!verifyDir) {
@@ -356,6 +369,7 @@ async function main() {
     processImageBuffer,
     rebuildMediaFts,
     singleStorageRouter,
+    storeOwnerAvatar,
     syncPublicObjects,
   } = serverMod;
 
@@ -531,6 +545,13 @@ async function main() {
       await syncPublicObjects(db.sqlite, storageRouter, art.id);
     }
 
+    // Who keeps the wall, as if the owner had signed in with GitHub: a name and a 128px face in the public bucket
+    db.sqlite
+      .prepare('INSERT INTO site_owner (id, login_name, updated_at) VALUES (1, ?, ?)')
+      .run(OWNER_NAME, baseNow);
+    const ownerFace = await sharp(Buffer.from(buildArtworkSvg(OWNER_FACE), 'utf8')).png().toBuffer();
+    await storeOwnerAvatar(db.sqlite, storageRouter, ownerFace, 'github', baseNow);
+
     for (const col of collections) {
       if (col.coverMediaId) {
         db.sqlite
@@ -562,6 +583,7 @@ async function main() {
       publicSearchKeyword: 'Horizon',
       publicSearchExpectedId: '01JSHIZUKUPUB0000000000003',
       publicTag: 'cobalt',
+      ownerName: OWNER_NAME,
     };
 
     await writeFile(path.join(verifyDir, 'seed.json'), JSON.stringify(seedManifest, null, 2), 'utf8');

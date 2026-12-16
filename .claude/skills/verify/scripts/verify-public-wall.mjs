@@ -49,11 +49,23 @@ export async function setViewport(page, { width, height, mobile }) {
   });
 }
 
+/**
+ * A screenshot waits for the browser to paint a frame. On a busy machine one frame can take longer than the request
+ * is allowed; try once more after a breath, and fail for real only if the second try times out too.
+ */
 export async function capturePng(page, absFilePath) {
-  const result = await page.cdp('Page.captureScreenshot', {
-    format: 'png',
-    fromSurface: true,
-  });
+  const capture = () => page.cdp('Page.captureScreenshot', { format: 'png', fromSurface: true });
+  let result;
+  try {
+    result = await capture();
+  } catch (err) {
+    if (!/timed out|did not answer/i.test(String(err?.message ?? err))) {
+      throw err;
+    }
+    console.warn(`[verify] screenshot ${path.basename(absFilePath)} timed out once; trying again`);
+    await page.waitForTimeout(2_000);
+    result = await capture();
+  }
   await writeFile(absFilePath, Buffer.from(result.data, 'base64'));
   return absFilePath;
 }

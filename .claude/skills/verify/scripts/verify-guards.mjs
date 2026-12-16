@@ -720,11 +720,22 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
   const read = () =>
     page.evaluate(() => {
       const me = document.querySelector('[data-testid="public-me"]');
-      const tagline = me.querySelector('.sz-me-who > span');
+      const tagline = me.querySelector('.sz-saying');
+      const shown = (i) => {
+        const chars = [...tagline.querySelectorAll(`[data-line="${i}"] > span`)];
+        return chars.reduce((sum, c) => sum + Number(getComputedStyle(c).opacity), 0) / chars.length;
+      };
       return {
         met: me.dataset.met,
         colour: Number(getComputedStyle(me.querySelector('.sz-color')).opacity),
-        text: me.innerText.replace(/\s+/g, ' '),
+        // What a screen reader hears: the name, the whole saying, the count
+        text: [me.querySelector('.sz-me-who > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-who > i').textContent].join(' '),
+        lines: [shown(0), shown(1)],
+        countLeft: me.querySelector('.sz-me-who > i').getBoundingClientRect().left,
+        count: me.querySelector('.sz-me-who > i').textContent.match(/\d+/)?.[0],
+        // The seed's face, served from the built-in public bucket and actually drawn
+        face: me.querySelector('.sz-me-face > .sz-color').src,
+        faceLoaded: [...me.querySelectorAll('.sz-me-face > img')].every((img) => img.complete && img.naturalWidth === 128),
         tagline: tagline.getBoundingClientRect().width > 0,
         overflow: document.documentElement.scrollWidth > window.innerWidth,
       };
@@ -735,6 +746,9 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
     await page.evaluate(() => sessionStorage.clear());
     await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
     const rest = await read();
+    // One hold later the other line has risen in the same place and the count has not moved
+    await page.waitForTimeout(5_200);
+    const turned = await read();
     const face = await page.evaluate(() => {
       const r = document.querySelector('.sz-me-face').getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -756,13 +770,16 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
     screenshots.push(await capturePng(page, path.join(dir, 'mobile-390-who-keeps-the-wall.png')));
     recordCheck(
       checks,
-      'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session',
-      rest.met === 'false' && rest.colour === 0 && /^Sin 一滴一滴攒下来的图 已攒 \d+ 滴$/.test(rest.text) &&
+      'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session-while-the-saying-turns',
+      rest.met === 'false' && rest.colour === 0 && rest.text === `${cfg.seed.ownerName} 一滴一点攒下来的图，最后汇成一墙 已攒 ${rest.count} 滴` &&
+        rest.lines[0] === 1 && rest.lines[1] === 0 && turned.lines[0] === 0 && turned.lines[1] === 1 &&
+        Math.abs(turned.countLeft - rest.countLeft) < 0.5 &&
+        rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded &&
         left.met === 'true' && left.colour === 1 &&
         reloaded.met === 'true' && reloaded.colour === 1 &&
         fresh.met === 'false' && fresh.colour === 0 &&
         !phone.tagline && !phone.overflow && !rest.overflow,
-      { rest, left, reloaded, fresh, phone },
+      { rest, turned, left, reloaded, fresh, phone },
     );
   } finally {
     await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });

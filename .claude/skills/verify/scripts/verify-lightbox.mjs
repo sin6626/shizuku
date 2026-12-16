@@ -212,7 +212,13 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   const around = (id) => ({ before: order.indexOf(id) > 0, after: order.indexOf(id) < order.length - 1 });
   const desktop = { peek: 64, ...around(gifMediaId) };
   await page.mouse.move(700, 460, { label: 'move, then let the mouse rest' });
-  await page.waitForTimeout(2600);
+  // The label rests 2.4s after the last move and then fades; wait for that rather than a fixed time a busy machine misses
+  await page.waitForFunction(
+    () => document.querySelector('.sz-sign')?.getAttribute('data-idle') === 'true',
+    {},
+    { timeout: 8_000 },
+  );
+  await page.waitForTimeout(600);
   const resting = await readStrip(page);
   await page.mouse.move(720, 440, { label: 'wake the wall label' });
   await page.waitForTimeout(300);

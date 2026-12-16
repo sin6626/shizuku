@@ -17,6 +17,62 @@ async function chooseMode(page, mode, mobile) {
   }
 }
 
+/** Where the hall stands, and how far the work nearest the middle is from it. */
+function hallStance(page) {
+  return page.evaluate(() => {
+    const hall = document.querySelector('section[data-view="hall"]');
+    const middle = hall.scrollLeft + hall.clientWidth / 2;
+    const off = Math.min(
+      ...[...hall.querySelectorAll('.sz-work')].map((w) => Math.abs(w.offsetLeft + w.offsetWidth / 2 - middle)),
+    );
+    return { left: Math.round(hall.scrollLeft), off: Math.round(off), open: Boolean(document.querySelector('[data-testid="media-lightbox"]')) };
+  });
+}
+
+/**
+ * With a mouse the hall walks three ways: → steps one work into the middle, a vertical wheel glides sideways,
+ * and a press-and-drag carries the wall and lets it come to rest on a work without opening it. ← steps back.
+ */
+async function checkHallWalk(page, checks, recordCheck) {
+  const settle = () => page.waitForTimeout(1_100);
+  const start = await hallStance(page);
+  await page.press('body', 'ArrowRight');
+  await settle();
+  const key = await hallStance(page);
+  const box = await page.evaluate(() => {
+    const r = document.querySelector('section[data-view="hall"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.wheel(0, 300, { label: 'wheel along the hall' });
+  await settle();
+  const wheel = await hallStance(page);
+  await page.mouse.move(box.x + 200, box.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) {
+    await page.mouse.move(box.x + 200 - i * 50, box.y);
+  }
+  await page.mouse.up();
+  await settle();
+  const drag = await hallStance(page);
+  await page.press('body', 'ArrowLeft');
+  await settle();
+  const back = await hallStance(page);
+  recordCheck(
+    checks,
+    'desktop-1440-view-hall-walks-by-key-wheel-and-drag',
+    key.left > start.left && key.off <= 2 &&
+      wheel.left > key.left &&
+      drag.left > wheel.left && drag.off <= 2 && !drag.open &&
+      back.left < drag.left && back.off <= 2,
+    { start, key, wheel, drag, back },
+  );
+  await page.evaluate(() => {
+    document.querySelector('section[data-view="hall"]').scrollLeft = 0;
+  });
+  await page.waitForTimeout(300);
+}
+
 /**
  * The public wall hangs three ways. For each: it shows every public picture, survives a reload,
  * opens a picture and gives focus back, and never scrolls the page sideways.
@@ -74,6 +130,9 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
       { label, ...state, ...diag },
     );
     screenshots.push(await capturePng(page, path.join(evidenceDir, `${prefix}-view-${key}.png`)));
+    if (key === 'hall' && !mobile) {
+      await checkHallWalk(page, checks, recordCheck);
+    }
 
     // Open the first picture and come back to the same place
     const firstId = await page.evaluate(() =>

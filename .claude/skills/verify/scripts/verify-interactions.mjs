@@ -227,6 +227,7 @@ async function main() {
       publicSearchKeyword: seedData.publicSearchKeyword,
       publicSearchExpectedId: seedData.publicSearchExpectedId,
       publicTag: seedData.publicTag,
+      ownerName: seedData.ownerName,
     },
   };
 
