@@ -1,11 +1,11 @@
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { Monitor, Moon, Sun, type KubaiIconComponent } from 'kubai-icons-react/line';
 
 import { THEME_PREFERENCES, systemTheme, useTheme, type ThemePreference } from '../lib/theme';
 import { Icon } from './Icon';
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from './ui/menu';
 import { Tip } from './ui/tooltip';
 
-export const THEME_META: Record<ThemePreference, { readonly label: string; readonly icon: LucideIcon }> = {
+export const THEME_META: Record<ThemePreference, { readonly label: string; readonly icon: KubaiIconComponent }> = {
   system: { label: '跟随系统', icon: Monitor },
   light: { label: '浅色', icon: Sun },
   dark: { label: '深色', icon: Moon },

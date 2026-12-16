@@ -1,14 +1,5 @@
 import type { AdminCollectionDTO, AdminMediaDTO, MediaBatchRequest } from '@shizuku/shared';
-import {
-  Eye,
-  FolderMinus,
-  FolderPlus,
-  Lock,
-  RotateCcw,
-  Tag,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Eye, FolderMinus, FolderPlus, Lock, RotateCcw, Tag, Trash, X } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -469,7 +460,7 @@ export function BatchSelectionBar({
                   data-tone="danger"
                   className="sz-btn"
                 >
-                  <Icon icon={Trash2} />
+                  <Icon icon={Trash} />
                   <span>彻底删除</span>
                 </button>
               </>
@@ -553,7 +544,7 @@ export function BatchSelectionBar({
                   data-tone="danger"
                   className="sz-btn"
                 >
-                  <Icon icon={Trash2} />
+                  <Icon icon={Trash} />
                   <span>删除</span>
                 </button>
               </>

@@ -3,13 +3,14 @@ import {
   type AdminMediaDTO,
   type PublicMediaDTO,
 } from '@shizuku/shared';
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { BatchSelectionBar, type BatchCompletedOptions } from '../components/BatchSelectionBar';
 import { ErrorState } from '../components/ErrorState';
+import { Icon } from '../components/Icon';
 import type { LibraryFilterState, LibraryVisibilityFilter } from '../components/LibraryFilterMenu';
 import { LibraryGrid } from '../components/LibraryGrid';
 import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
@@ -494,7 +495,7 @@ export function LibraryPage() {
                 onClick={() => setFilter({ ...filter, [key]: undefined })}
                 aria-label={`清除筛选 ${label}`}
               >
-                <X size={12} strokeWidth={2} />
+                <Icon icon={X} size={12} strokeWidth={2} />
               </button>
             </span>
           ))}

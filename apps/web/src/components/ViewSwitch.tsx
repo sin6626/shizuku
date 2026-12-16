@@ -1,10 +1,10 @@
 import {
   ChevronDown,
-  Columns3,
+  Columns,
   GalleryHorizontal,
   LayoutDashboard,
-  type LucideIcon,
-} from 'lucide-react';
+  type KubaiIconComponent,
+} from 'kubai-icons-react/line';
 import { useState } from 'react';
 
 import { VIEW_MODES, type ViewMode } from '../lib/view-mode';
@@ -15,11 +15,11 @@ import { Segmented } from './ui/segmented';
 
 const VIEW_META: Record<
   ViewMode,
-  { readonly label: string; readonly short: string; readonly icon: LucideIcon }
+  { readonly label: string; readonly short: string; readonly icon: KubaiIconComponent }
 > = {
   wall: { label: '蓝白显色', short: '拼墙', icon: LayoutDashboard },
   hall: { label: '瓷白展厅', short: '展厅', icon: GalleryHorizontal },
-  index: { label: '图名索引', short: '索引', icon: Columns3 },
+  index: { label: '图名索引', short: '索引', icon: Columns },
 };
 
 export interface ViewSwitchProps {
@@ -82,7 +82,7 @@ export function ViewSwitch({ mode, onChange, thumbs }: ViewSwitchProps) {
         >
           <Icon icon={VIEW_META[mode].icon} />
           <span>{VIEW_META[mode].short}</span>
-          <ChevronDown aria-hidden="true" size={14} strokeWidth={1.75} />
+          <Icon icon={ChevronDown} size={14} strokeWidth={1.75} />
         </MenuTrigger>
         <MenuContent aria-label="展陈方式" className="w-[200px]">
           <MenuRadioGroup value={mode}>

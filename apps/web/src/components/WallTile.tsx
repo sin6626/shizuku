@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { AlertCircle, Check, Link2 } from 'lucide-react';
+import { Check, CircleAlert, Link2 } from 'kubai-icons-react/line';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -73,7 +73,7 @@ export function WallTile({
             title={copyLabel}
           >
             <Icon
-              icon={copyState === 'copied' ? Check : copyState === 'error' ? AlertCircle : Link2}
+              icon={copyState === 'copied' ? Check : copyState === 'error' ? CircleAlert : Link2}
             />
           </button>
         </div>

@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicOwnerDTO } from '@shizuku/shared';
-import { Lock } from 'lucide-react';
+import { Lock } from 'kubai-icons-react/line';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 

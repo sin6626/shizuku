@@ -1,5 +1,5 @@
 import { TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Loader2, Lock } from 'lucide-react';
+import { Check, Copy, LoaderCircle, Lock } from 'kubai-icons-react/line';
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -9,6 +9,7 @@ import type { RectBox } from '../lib/lightbox-math';
 import { useHold } from '../lib/use-hold';
 import { useTileLink } from '../lib/use-tile-link';
 import { Drop } from './Drop';
+import { Icon } from './Icon';
 import { MediaPrint } from './MediaPrint';
 
 const DAY_MS = 86_400_000;
@@ -124,7 +125,7 @@ export function LibraryTile({
           onClick={(event) => onToggleSelect(item, event.shiftKey)}
           className="sz-pick"
         >
-          <Check size={14} strokeWidth={2} />
+          <Icon icon={Check} size={14} strokeWidth={2} />
         </button>
 
         {trashed ? (
@@ -145,7 +146,7 @@ export function LibraryTile({
                 data-icon
                 className="sz-badge"
               >
-                {isPublic || carried ? <Drop size={8} /> : <Lock size={11} strokeWidth={2} />}
+                {isPublic || carried ? <Drop size={8} /> : <Icon icon={Lock} size={11} strokeWidth={2} />}
                 <span className="sr-only">{seenBy}</span>
               </span>
             )}
@@ -161,11 +162,11 @@ export function LibraryTile({
                 className="sz-tile-copy"
               >
                 {copyState === 'busy' ? (
-                  <Loader2 size={15} className="animate-spin" />
+                  <Icon icon={LoaderCircle} size={15} strokeWidth={2} className="animate-spin" />
                 ) : copyState === 'copied' ? (
-                  <Check size={15} />
+                  <Icon icon={Check} size={15} strokeWidth={2} />
                 ) : (
-                  <Copy size={15} strokeWidth={1.6} />
+                  <Icon icon={Copy} size={15} strokeWidth={1.6} />
                 )}
               </button>
             )}

@@ -1,5 +1,5 @@
 import { TRASH_RETENTION_DAYS } from '@shizuku/shared';
-import { Image, Inbox, Trash2 } from 'lucide-react';
+import { Image, Inbox, Trash } from 'kubai-icons-react/line';
 
 import { FilePickButton } from './FilePickButton';
 import { NoMatchNotice, Notice } from './Notice';
@@ -82,7 +82,7 @@ export function LibraryNotice({ answer, onReset, onFiles }: LibraryNoticeProps) 
     case 'trash':
       return (
         <Notice
-          icon={Trash2}
+          icon={Trash}
           title="回收站是空的"
           hint={`删掉的图会在这里留 ${TRASH_RETENTION_DAYS} 天`}
           testId="library-empty-state"

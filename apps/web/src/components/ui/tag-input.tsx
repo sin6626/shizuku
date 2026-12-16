@@ -1,9 +1,10 @@
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { forwardRef } from 'react';
 
 import { parseTagInput } from '../../lib/admin-helpers';
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../../lib/motion';
+import { Icon } from '../Icon';
 
 export interface TagInputProps {
   readonly tags: readonly string[];
@@ -45,7 +46,7 @@ export const TagInput = forwardRef<HTMLInputElement, TagInputProps>(function Tag
               aria-label={`去掉标签 ${tag}`}
               onClick={() => onChange(tags.filter((entry) => entry !== tag), draft)}
             >
-              <X size={12} strokeWidth={2} />
+              <Icon icon={X} size={12} strokeWidth={2} />
             </button>
           </motion.span>
         ))}

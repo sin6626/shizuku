@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Info, LayoutGrid } from 'lucide-react';
+import { Check, Copy, Info, LayoutGrid } from 'kubai-icons-react/line';
 import {
   useEffect,
   useLayoutEffect,

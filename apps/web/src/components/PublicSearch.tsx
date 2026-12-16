@@ -1,4 +1,4 @@
-import { Hash, Search, X } from 'lucide-react';
+import { Hash, Search, X } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -217,7 +217,7 @@ export function PublicSearch({
                 onClick={() => ask({ q: draft.trim(), tag: '' })}
               >
                 {searchTag}
-                <X size={11} strokeWidth={2.2} />
+                <Icon icon={X} size={11} strokeWidth={2.2} />
               </button>
             )}
             <input

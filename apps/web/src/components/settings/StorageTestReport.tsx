@@ -1,5 +1,5 @@
 import type { StorageCheckStatus, StorageTestResult } from '@shizuku/shared';
-import { Check, CircleAlert, Minus, X } from 'lucide-react';
+import { Check, CircleAlert, Minus, X } from 'kubai-icons-react/line';
 
 import {
   STORAGE_CHECK_LABELS,

@@ -1,7 +1,8 @@
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../../lib/motion';
+import { Icon } from '../Icon';
 
 export interface CopyButtonProps {
   readonly copied: boolean;
@@ -30,7 +31,7 @@ export function CopyButton({ copied, onCopy, testId }: CopyButtonProps) {
             exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
             transition={springOrFade(SPRINGS.pop, reduced)}
           >
-            {copied ? <Check size={16} strokeWidth={2} /> : <Copy size={16} strokeWidth={1.75} />}
+            {copied ? <Icon icon={Check} size={16} strokeWidth={2} /> : <Icon icon={Copy} size={16} strokeWidth={1.75} />}
           </motion.span>
         </AnimatePresence>
       </span>

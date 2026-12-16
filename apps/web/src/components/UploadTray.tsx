@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CircleAlert, ImageIcon, X } from 'lucide-react';
+import { Check, ChevronDown, CircleAlert, Image, X } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
@@ -38,7 +38,7 @@ function MiniPrint({ entry }: { readonly entry: UploadEntry }) {
           <img src={entry.previewUrl} alt="" className="sz-water" />
         </>
       ) : (
-        <Icon icon={ImageIcon} />
+        <Icon icon={Image} />
       )}
     </span>
   );
@@ -202,7 +202,7 @@ export function UploadTray({ uploads, onSelect }: UploadTrayProps) {
                     )}
                   </div>
                   {STAGES[entry.stage].level === 100 && (
-                    <Check size={16} strokeWidth={1.75} className="sz-dock-done" aria-hidden="true" />
+                    <Icon icon={Check} size={16} strokeWidth={1.75} className="sz-dock-done" />
                   )}
                 </li>
               ))}

@@ -1,5 +1,5 @@
 import type { AdminCollectionDTO, MediaType, TagSummary } from '@shizuku/shared';
-import { SlidersHorizontal } from 'lucide-react';
+import { Sliders } from 'kubai-icons-react/line';
 import { useState } from 'react';
 
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
@@ -104,7 +104,7 @@ export function LibraryFilterMenu(props: LibraryFilterMenuProps) {
       className="sz-icon-btn sz-filter-trigger"
       onClick={phone ? () => setOpen(true) : undefined}
     >
-      <Icon icon={SlidersHorizontal} />
+      <Icon icon={Sliders} />
       {active && <span aria-hidden="true" className="sz-dot" />}
     </button>
   );

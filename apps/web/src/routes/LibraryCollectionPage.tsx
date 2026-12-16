@@ -3,7 +3,7 @@ import {
   type AdminMediaDTO,
   type PublicMediaDTO,
 } from '@shizuku/shared';
-import { Check, Ellipsis, Link2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Link2, MoreHorizontal, Pencil, Trash, X } from 'kubai-icons-react/line';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -559,7 +559,7 @@ export function LibraryCollectionPage() {
                   data-testid="collection-more-btn"
                   className="sz-icon-btn"
                 >
-                  <Icon icon={Ellipsis} />
+                  <Icon icon={MoreHorizontal} />
                 </MenuTrigger>
               </Tip>
               <MenuContent aria-label="合集操作" align="end" className="w-[200px]">
@@ -576,7 +576,7 @@ export function LibraryCollectionPage() {
                   data-testid="collection-delete-btn"
                   className="sz-menu-danger"
                 >
-                  <Icon icon={Trash2} />
+                  <Icon icon={Trash} />
                   <span className="sz-menu-label">删除合集</span>
                 </MenuItem>
               </MenuContent>
@@ -604,7 +604,7 @@ export function LibraryCollectionPage() {
                 onClick={() => setFilter({ ...filter, [key]: undefined })}
                 aria-label={`清除筛选 ${label}`}
               >
-                <X size={12} strokeWidth={2} />
+                <Icon icon={X} size={12} strokeWidth={2} />
               </button>
             </span>
           ))}

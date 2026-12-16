@@ -1,21 +1,21 @@
 import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
 import {
   ArrowUpRight,
-  CheckSquare,
+  Checkbox,
   Folder,
-  Grid2x2,
+  Grid,
   Images,
   Inbox,
   LayoutDashboard,
-  Loader2,
+  LoaderCircle,
   Menu,
   Plus,
   Search,
   Settings,
-  Trash2,
+  Trash,
   X,
-  type LucideIcon,
-} from 'lucide-react';
+  type KubaiIconComponent,
+} from 'kubai-icons-react/line';
 import { LayoutGroup } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -186,7 +186,7 @@ export function LibraryToolbar({
               data-testid="library-search-loading"
               aria-label="正在搜索"
             >
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <Icon icon={LoaderCircle} size={14} strokeWidth={2} className="animate-spin" />
             </span>
           )}
           {hasSearchText && search.total !== undefined && !search.isFetching && (
@@ -239,7 +239,7 @@ export function LibraryToolbar({
           } as React.CSSProperties
         }
       >
-        <Grid2x2 size={15} strokeWidth={1.6} aria-hidden="true" />
+        <Icon icon={Grid} size={15} strokeWidth={1.6} />
         <input
           type="range"
           min={ROW_HEIGHT_RANGE.min}
@@ -287,7 +287,7 @@ export function LibraryToolbar({
               className={phone ? 'sz-icon-btn sz-select-mode-btn' : 'sz-btn sz-select-mode-btn'}
               data-tone={phone ? undefined : 'quiet'}
             >
-              <Icon icon={inSelectionMode ? X : CheckSquare} />
+              <Icon icon={inSelectionMode ? X : Checkbox} />
               {!phone && <span>{inSelectionMode ? '完成' : '选择'}</span>}
             </button>
           </Tip>
@@ -339,11 +339,11 @@ const NAV_ITEMS: ReadonlyArray<{
   readonly key: 'all' | 'unorganized' | 'trash';
   readonly label: string;
   readonly to: string;
-  readonly icon: LucideIcon;
+  readonly icon: KubaiIconComponent;
 }> = [
   { key: 'all', label: '全部', to: '/library', icon: Images },
   { key: 'unorganized', label: '未整理', to: '/library?view=unorganized', icon: Inbox },
-  { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash2 },
+  { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash },
 ];
 
 /** The soft white tile under the current place; it glides when the place changes. */
@@ -455,7 +455,7 @@ export function LibraryShell({
         <Link to="/" data-testid="library-nav-public-wall">
           <Icon icon={LayoutDashboard} className="sz-side-icon" />
           <span>公开图墙</span>
-          <Icon icon={ArrowUpRight} className="sz-side-out" />
+          <Icon icon={ArrowUpRight} trigger="none" className="sz-side-out" />
         </Link>
         <div className="sz-side-row">
           <Link

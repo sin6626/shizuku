@@ -1,4 +1,4 @@
-import { RotateCw, X } from 'lucide-react';
+import { RotateCw, X } from 'kubai-icons-react/line';
 
 import { Icon } from './Icon';
 

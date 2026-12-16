@@ -1,4 +1,4 @@
-import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
+import { Check, CircleAlert, LoaderCircle } from 'kubai-icons-react/line';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 
 import { PHONE_QUERY, useMedia } from '../../lib/use-media';

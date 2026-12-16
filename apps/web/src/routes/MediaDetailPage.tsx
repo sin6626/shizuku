@@ -1,5 +1,5 @@
 import type { AdminMediaDTO, AdminMediaDetailResponse, PublicMediaDTO } from '@shizuku/shared';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'kubai-icons-react/line';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 

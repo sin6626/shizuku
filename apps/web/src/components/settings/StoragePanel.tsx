@@ -4,14 +4,14 @@ import type {
   StorageTestResult,
 } from '@shizuku/shared';
 import {
-  ArrowRightLeft,
-  Ellipsis,
+  ArrowLeftRight,
   KeyRound,
+  MoreHorizontal,
   Pencil,
   Plus,
-  Trash2,
+  Trash,
   Unplug,
-} from 'lucide-react';
+} from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
@@ -406,7 +406,7 @@ function StorageRow({ profile, probe, testBusy, onActivate, onTest, onEdit, onDe
       data-block={deleteBlock ?? undefined}
       className="sz-menu-danger"
     >
-      <Icon icon={Trash2} />
+      <Icon icon={Trash} />
       <span className="sz-menu-label">删除</span>
       {deleteBlock && <span className="sz-menu-meta">{SHORT_BLOCK(profile)}</span>}
     </MenuItem>
@@ -451,13 +451,13 @@ function StorageRow({ profile, probe, testBusy, onActivate, onTest, onEdit, onDe
               data-testid={`storage-row-menu-${profile.id}`}
               className="sz-icon-btn sz-storage-row-more"
             >
-              <Icon icon={Ellipsis} />
+              <Icon icon={MoreHorizontal} />
             </MenuTrigger>
           </Tip>
           <MenuContent aria-label={`「${profile.name}」的操作`} className="sz-storage-menu w-[220px]">
             {!profile.isActive && !locked && (
               <MenuItem onClick={onActivate} data-testid="storage-action-activate">
-                <Icon icon={ArrowRightLeft} />
+                <Icon icon={ArrowLeftRight} />
                 <span className="sz-menu-label">设为当前</span>
               </MenuItem>
             )}

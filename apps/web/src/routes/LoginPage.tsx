@@ -3,7 +3,7 @@ import {
   type OAuthLoginError,
   type OAuthProvider,
 } from '@shizuku/shared';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'kubai-icons-react/line';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 

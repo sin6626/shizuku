@@ -1,5 +1,5 @@
 import type { AdminMediaDTO, AdminMediaDetailResponse } from '@shizuku/shared';
-import { Check } from 'lucide-react';
+import { Check } from 'kubai-icons-react/line';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { apiClient, formatApiErrorMessage } from '../lib/api';

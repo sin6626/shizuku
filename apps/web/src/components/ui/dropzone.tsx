@@ -1,7 +1,8 @@
-import { ImagePlus } from 'lucide-react';
+import { ImagePlus } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../../lib/motion';
+import { Icon } from '../Icon';
 
 /**
  * Covers the window while files hang over it. Solid, so nothing reads through; ripples spread
@@ -32,7 +33,7 @@ export function DropZone({ active, target }: { readonly active: boolean; readonl
                 <i />
                 <i />
               </span>
-              <ImagePlus size={30} strokeWidth={1.5} />
+              <Icon icon={ImagePlus} size={30} />
             </span>
             <p>松手，收进{target}</p>
             <small>JPG · PNG · WebP · GIF，单张 25 MB 以内</small>

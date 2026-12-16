@@ -1,5 +1,5 @@
 import type { ApiTokenSummary } from '@shizuku/shared';
-import { LogOut, Plus, X } from 'lucide-react';
+import { LogOut, Plus, X } from 'kubai-icons-react/line';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 

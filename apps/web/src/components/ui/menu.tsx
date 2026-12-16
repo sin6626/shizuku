@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'kubai-icons-react/line';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 

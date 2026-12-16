@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
-import { X } from 'lucide-react';
+import { X } from 'kubai-icons-react/line';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, type ReactNode, type RefObject } from 'react';
 

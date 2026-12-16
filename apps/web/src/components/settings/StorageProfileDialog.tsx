@@ -1,5 +1,5 @@
 import type { StorageProfileDTO, StorageTestResult } from '@shizuku/shared';
-import { Lock } from 'lucide-react';
+import { Lock } from 'kubai-icons-react/line';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { apiClient } from '../../lib/api';

@@ -1,11 +1,12 @@
-import { Search, type LucideIcon } from 'lucide-react';
+import { Search, type KubaiIconComponent } from 'kubai-icons-react/line';
 import type { ReactNode } from 'react';
 
 import { Drop } from './Drop';
+import { Icon } from './Icon';
 
 export interface NoticeProps {
   /** What the blank paper is waiting for. `drop` is reserved for "on public display". */
-  readonly icon: LucideIcon | 'drop';
+  readonly icon: KubaiIconComponent | 'drop';
   readonly title: string;
   readonly hint?: ReactNode;
   /** One way forward, if there is one. */
@@ -24,7 +25,8 @@ export function Notice({ icon: Glyph, title, hint, action, testId }: NoticeProps
             {Glyph === 'drop' ? (
               <Drop size={20} />
             ) : (
-              <Glyph size={30} strokeWidth={1.5} absoluteStrokeWidth />
+              // 1.2 at 30px draws the same 1.5px line as the 18px glyphs around the site
+              <Icon icon={Glyph} size={30} strokeWidth={1.2} />
             )}
           </i>
         </div>
