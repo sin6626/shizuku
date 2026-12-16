@@ -593,8 +593,11 @@
 }
 
 /* ---- B · Porcelain hall ---- */
+/* The gutter stays reserved like on every other view, so switching views never shifts the bar sideways; the strip it
+   leaves is painted as the room and its floor */
 html:has(.sz-page[data-view="hall"]) {
-  scrollbar-gutter: auto;
+  --hall-floor-h: 92px;
+  background: var(--color-hall-floor) linear-gradient(to top, var(--color-hall-floor) var(--hall-floor-h), var(--color-hall) var(--hall-floor-h)) no-repeat;
 }
 
 .sz-page[data-view="hall"] {
@@ -611,7 +614,7 @@ html:has(.sz-page[data-view="hall"]) {
   position: absolute;
   inset: auto 0 0;
   z-index: -1;
-  height: 92px;
+  height: var(--hall-floor-h);
   background: var(--color-hall-floor);
 }
 
