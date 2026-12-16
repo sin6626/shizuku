@@ -276,7 +276,7 @@
   - **验收**：单测证明自动预检调用 `readPrimaryClip()` 为 `0` 次；覆盖 4 行 MIME 判定表（含未知类型边界解码成功与失败删文件）、单/多图格式、`file://` 与本应用 `FileProvider` 拒绝、`openInputStream` `SecurityException` 返回「再复制一次」文案、`timestamp > 0` 持久化与 `timestamp <= 0` 仅内存抑制、手动粘贴无视已忽略签名、提交入队 URI 均为私有 `staged_ingest` 路径、`GalleryController.onCleared()` 清理未提交暂存；`UploadQueueTest` 与 `pnpm check:loc` 全绿。
   - **对应验收**：`AC-16`, `AC-17`, `AC-18`, `AC-19`
 
-- [ ] **T27** `[UI]` 落地底部 Dock 方案 C（自动长高浮条 + 并排手动粘贴入口）、主壳半屏收图面板接入与暗亮 Roborazzi 截图 [UI/UX 门禁]
+- [x] **T27** `[UI]` 落地底部 Dock 方案 C（自动长高浮条 + 并排手动粘贴入口）、主壳半屏收图面板接入与暗亮 Roborazzi 截图 [UI/UX 门禁]
   - **前置画板**：Sin 已拍板的底部 Dock 方案 C Ryugi 画板（`ClipboardPasteBanner` 从 `GalleryDock` 顶部自然长高 `56dp`，常驻手动粘贴入口与 `+` 在 `GalleryDock` 右侧并排 1 步直达，存入成功后不弹顶部冗余文字提示条）。
   - **禁碰核心功能清单**：系统分享 `ACTION_SEND`/`ACTION_SEND_MULTIPLE`、`ForwardShareManager` 无污染转发、`MediaViewerScreen` 看图器手势与共享元素、`GalleryWall` 2 列瀑布流、`GalleryDock` 360dp 窄屏合集横滚与搜索/收图可达性、深浅主题切换、服务端配置与鉴权、Web/Server 代码。
   - **范围**：`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ClipboardPasteBanner.kt`（新）、`apps/android/app/src/main/java/app/shizuku/gallery/ui/theme/ShizukuIcons.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryDock.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/GalleryHomeScreen.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/gallery/ShizukuMainShell.kt`、`apps/android/app/src/main/java/app/shizuku/gallery/ui/share/ShareIngestSheet.kt`（仅按需要增加向后兼容可选标题）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/ClipboardPasteUiTest.kt`（新）、`apps/android/app/src/test/java/app/shizuku/gallery/ui/GalleryDockTest.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/ui/GalleryWallScreenshotTest.kt`、`apps/android/app/src/test/java/app/shizuku/gallery/ui/DarkThemeScreenshotTest.kt`。
@@ -288,10 +288,10 @@
   - **验收**：CI 上先确保 `ThemeContractTest`、`GalleryDockTest`（含 `360dp` 窄屏）、`ClipboardPasteUiTest` 与全部单测全绿（截图步骤排在单测之后），再将 `android-roborazzi-screenshots` Artifact 下载至 `/tmp` 肉眼目检亮/暗 PNG 截图（热区、对齐、暗底发丝边、零遮挡与零 AI Slop）。
   - **对应验收**：`AC-16`, `AC-19`, `AC-20`
 
-- [ ] **真机验收门禁（`T27` 之后、`T28` 正式发版前 · 由 Sin 实测 `AC-22`）**
+- [x] **真机验收门禁（`T27` 之后、`T28` 正式发版前 · 已由 Sin 在 `V2339FA` 实测通过 `AC-22`）**
   - **前置条件**：`T27` 已通过 CI 与 Reviewer 终审，下载 CI 产出的 `android-debug-apk` 至本地 `/tmp` 并装机。注意 debug 包包名带 `.debug` 可与手机现有正式版并存；若重复安装新一次 CI 的 debug 包，因每次 CI 调试签名不同，安装前须先卸载手机上的旧 `.debug` 包。
   - **实测清单**：① 在 X Android 长按图片「复制照片」→ 切回 Shizuku 主图墙确认浮条出现，且点击「粘贴」前无系统「已粘贴」提示 → 点击「粘贴」弹起半屏收图面板预览原图 → 点「存入 Shizuku」入队并成功上传至图库；② 在 Chrome 长按图片「复制图片」重复对照验证；③ 关闭自动浮条后点击主界面常驻手动粘贴入口确认可正常收图，复制纯文本后点手动粘贴确认给出明确中文提示不弹空面板。
-  - **对应验收**：`AC-22`
+  - **对应验收**：`AC-22`（已由 Sin 在 `V2339FA` 真机验收通过并放行 `v0.1.4` 发版）
 
 - [ ] **T28** `[Main]` 升级 Android 默认版本至 `0.1.4`（`versionCode = 4`）、全量 CI 验证与防线文档收口
   - **范围**：`apps/android/app/build.gradle.kts`、`.github/workflows/ci.yml`、`Agent.md`、`DESIGN.md`。
