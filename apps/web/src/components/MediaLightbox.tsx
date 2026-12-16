@@ -38,8 +38,8 @@ export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
   readonly media: PublicMediaDTO;
   readonly items?: readonly PublicMediaDTO[];
-  /** The feed goes on after `items`. */
-  readonly hasMore?: boolean;
+  /** Every picture in the feed, including the ones after `items` not loaded yet. */
+  readonly total?: number;
   readonly activeIndex?: number;
   readonly originRect?: RectBox | null;
   readonly onSelectIndex?: (nextIndex: number) => void;
@@ -172,7 +172,7 @@ export function MediaLightbox({
   mode,
   media,
   items = [],
-  hasMore = false,
+  total = 0,
   activeIndex = -1,
   originRect = null,
   onSelectIndex,
@@ -235,7 +235,7 @@ export function MediaLightbox({
     return plate ? [{ ...plate, side }] : [];
   });
   const count =
-    items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${items.length}${hasMore ? '+' : ''}` : '';
+    items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${Math.max(total, items.length)}` : '';
   const sign = placeSign(frame, viewport, count, hover);
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
   const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));

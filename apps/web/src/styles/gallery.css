@@ -9,10 +9,40 @@
   gap: 4px;
   height: 68px;
   padding: 0 calc(var(--edge) - 4px) 0 var(--edge);
+}
+
+/* Once the wall scrolls under it, the glass reaches 36px further down and thins out there, so pictures pass under the
+   bar without a cut edge. At the top of the page the first row starts right under the bar and nothing lies on it. */
+@property --glass-reach {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.sz-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--glass-reach, 0px));
+  z-index: -1;
   background: var(--color-glass);
-  backdrop-filter: blur(20px) saturate(1.7);
-  -webkit-backdrop-filter: blur(20px) saturate(1.7);
-  box-shadow: 0 1px 0 var(--color-line);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  mask: linear-gradient(black calc(100% - var(--glass-reach, 0px)), transparent);
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .sz-top::before {
+    animation: sz-glass-reach linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 36px;
+  }
+}
+
+@keyframes sz-glass-reach {
+  to {
+    --glass-reach: 36px;
+  }
 }
 
 .sz-brand {
@@ -412,8 +442,8 @@ html:has(.sz-page[data-view="hall"]) {
   background: var(--color-hall-floor);
 }
 
-.sz-page[data-view="hall"] .sz-top {
-  background: none;
+.sz-page[data-view="hall"] .sz-top::before {
+  content: none;
 }
 
 .sz-hall {

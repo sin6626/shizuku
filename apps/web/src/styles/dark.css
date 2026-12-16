@@ -173,3 +173,13 @@
   background: var(--color-sky-50);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
+
+/* The viewer at night: the pictures before and after are themselves under a veil of the wall, instead of a blue-white
+   slab. The veil is the shade layer, so turning and pointing fade it with the same opacity as in light mode. */
+:root[data-theme="dark"] .sz-near .sz-shade {
+  background: color-mix(in srgb, var(--color-bg) 45%, transparent);
+}
+
+:root[data-theme="dark"] .sz-near .sz-shade > .sz-mono {
+  display: none;
+}

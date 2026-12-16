@@ -14,6 +14,8 @@ import { ViewSwitch } from './ViewSwitch';
 
 export interface PublicTopBarProps {
   readonly collections: readonly PublicCollectionDTO[];
+  /** Every picture on the public wall; null until the server has said. */
+  readonly wallCount: number | null;
   readonly activeSlug: string | null;
   readonly searchQuery: string;
   readonly searchTag: string;
@@ -36,7 +38,8 @@ function Here({ on }: { readonly on: boolean }) {
 function CollectionNames({
   collections,
   activeSlug,
-}: Pick<PublicTopBarProps, 'collections' | 'activeSlug'>) {
+  wallCount,
+}: Pick<PublicTopBarProps, 'collections' | 'activeSlug' | 'wallCount'>) {
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -66,6 +69,7 @@ function CollectionNames({
       >
         <Here on={activeSlug === null} />
         <span>全部</span>
+        {wallCount !== null && <sup>{wallCount}</sup>}
       </Link>
       {collections.map((col) => (
         <Link
@@ -86,6 +90,7 @@ function CollectionNames({
 /** Collection names are both the navigation and the only headline on the wall. */
 export function PublicTopBar({
   collections,
+  wallCount,
   activeSlug,
   searchQuery,
   searchTag,
@@ -106,7 +111,7 @@ export function PublicTopBar({
       </Link>
 
       {collections.length > 0 && (
-        <CollectionNames collections={collections} activeSlug={activeSlug} />
+        <CollectionNames collections={collections} activeSlug={activeSlug} wallCount={wallCount} />
       )}
 
       {!bare && (

@@ -356,9 +356,9 @@ effectivePublic = (media.deleted_at === null) AND (
 | 方法与路径 | 说明 | 关键响应 / 约束 |
 | --- | --- | --- |
 | `GET /api/health` | 健康检查 | `200 { ok: true, db: "ok", storage: "ok", version }` |
-| `GET /api/v1/public/collections` | 公开合集胶囊列表 | 供公开图墙顶栏居中流动合集胶囊使用；按 `sort_order ASC, created_at DESC` 返回 `PublicCollectionDTO[]`（`id`, `slug`, `name`, `description`, `coverThumbUrl`, `publicMediaCount`, `sortOrder`） |
-| `GET /api/v1/public/wall` | 公开图墙首页与检索数据 | 支持 `q`、`tag`、`cursor`、`limit`；仅返回 `PublicMediaDTO[]`（`visibility='public'`）与 `nextCursor`；**`q` 严格仅查公开 `title` 与 `tags_text`，严禁碰 `note`/`ocr_text`/`agent_summary`** |
-| `GET /api/v1/public/collections/:slug` | 公开合集页数据 | 非公开或不存在一律 `404`；支持 **`q`、`tag`、`cursor`、`limit`**（同样严格仅查公开 `title` 与 `tags_text`）；返回 `collection` + 合集内分页 `PublicMediaDTO[]`（含合集内私密图但严格脱敏）+ `nextCursor` |
+| `GET /api/v1/public/collections` | 公开合集胶囊列表 | 供公开图墙顶栏居中流动合集胶囊使用；按 `sort_order ASC, created_at DESC` 返回 `PublicCollectionDTO[]`（`id`, `slug`, `name`, `description`, `coverThumbUrl`, `publicMediaCount`, `sortOrder`），另回 `wallCount`：整面公开墙的张数（顶栏「全部」旁的数字） |
+| `GET /api/v1/public/wall` | 公开图墙首页与检索数据 | 支持 `q`、`tag`、`cursor`、`limit`；仅返回 `PublicMediaDTO[]`（`visibility='public'`）、`nextCursor` 与 `total`（同一组筛选条件下的总张数，不受游标影响，灯箱页码用）；**`q` 严格仅查公开 `title` 与 `tags_text`，严禁碰 `note`/`ocr_text`/`agent_summary`** |
+| `GET /api/v1/public/collections/:slug` | 公开合集页数据 | 非公开或不存在一律 `404`；支持 **`q`、`tag`、`cursor`、`limit`**（同样严格仅查公开 `title` 与 `tags_text`）；返回 `collection` + 合集内分页 `PublicMediaDTO[]`（含合集内私密图但严格脱敏）+ `nextCursor` + `total` |
 | `GET /api/v1/public/media/:id` | 单图公开页数据 | 不满足 `effectivePublic` 一律 `404`；返回脱敏 `PublicMediaDTO` 与所属公开合集 |
 | `GET /`, `/c/:slug`, `/m/:id` | 动态 OG HTML 壳 | 优先读取构建后的 `apps/web/dist/index.html` 注入转义后的 `og:title` / `og:description` / `og:image` / `og:url`；**无 `dist/index.html` 时自动回退至服务端内置安全 Fallback HTML 壳**（确保纯后端测试与独立启动不崩）；私密或不存在一律返回真实 `404` 且零泄密 |
 | `GET /login`, `/library`, `/library/collections/:slug`, `/library/settings` | 私库 SPA HTML 壳 | 生产/直连模式下返回不含任何私密数据的 SPA HTML 壳（`HTTP 200`，同样支持无 `dist/index.html` 安全 Fallback），鉴权交由前端拉取 `/api/v1/auth/me` 后跳转；其余未知路径一律返回 `HTTP 404` |

@@ -1,7 +1,7 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
 import { useMemo } from 'react';
 
-import { computeSpreads, spreadOptionsFor } from '../lib/gallery-layout';
+import { computeRows, wallRowsFor } from '../lib/gallery-layout';
 import { PositionedGrid, useContentWidth } from './PositionedGrid';
 import { WallTile, type WallTileProps } from './WallTile';
 
@@ -11,8 +11,8 @@ export interface GalleryViewProps extends Pick<WallTileProps, 'onActionError' | 
   readonly testId?: string;
 }
 
-/** A · Blue-and-white spreads: full-bleed, uncropped, every outer edge aligned. */
-export function SpreadView({
+/** A · The wall: uncropped pictures in rows of nearly one height, edge to edge. */
+export function WallRows({
   items,
   ariaLabel,
   testId,
@@ -22,11 +22,7 @@ export function SpreadView({
   const [ref, width] = useContentWidth<HTMLDivElement>();
   const layout = useMemo(
     () =>
-      computeSpreads(
-        items,
-        width,
-        spreadOptionsFor(width, window.innerHeight, window.devicePixelRatio),
-      ),
+      computeRows(items, width, wallRowsFor(width, window.innerHeight)),
     [items, width],
   );
 

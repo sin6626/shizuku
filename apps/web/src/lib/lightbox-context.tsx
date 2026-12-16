@@ -1,8 +1,10 @@
+import type { PublicMediaDTO } from '@shizuku/shared';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,6 +15,21 @@ interface LightboxVisibilityContextValue {
   readonly setHiddenMediaId: (id: string | null) => void;
   readonly requestFocusOnReveal: (id: string) => void;
 }
+
+/** The feed a page behind the viewer is showing, live: it keeps growing while the viewer turns through it. */
+export interface LightboxFeed {
+  readonly items: readonly PublicMediaDTO[];
+  readonly total: number;
+  readonly hasMore: boolean;
+  /** The last page failed; the page behind offers a retry, the viewer does not ask again by itself. */
+  readonly error: string | null;
+  readonly load: () => void;
+}
+
+const LightboxFeedContext = createContext<{
+  readonly feed: LightboxFeed | null;
+  readonly setFeed: (feed: LightboxFeed | null) => void;
+}>({ feed: null, setFeed: () => undefined });
 
 const LightboxVisibilityContext = createContext<LightboxVisibilityContextValue>({
   hiddenMediaId: null,
@@ -36,6 +53,7 @@ function focusTileByMediaId(mediaId: string): boolean {
 
 export function LightboxVisibilityProvider({ children }: { readonly children: ReactNode }) {
   const [hiddenMediaId, setHiddenMediaId] = useState<string | null>(null);
+  const [feed, setFeed] = useState<LightboxFeed | null>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
 
   const requestFocusOnReveal = useCallback((id: string) => {
@@ -76,15 +94,33 @@ export function LightboxVisibilityProvider({ children }: { readonly children: Re
     };
   }, [hiddenMediaId]);
 
+  const visibility = useMemo(
+    () => ({ hiddenMediaId, setHiddenMediaId, requestFocusOnReveal }),
+    [hiddenMediaId, requestFocusOnReveal],
+  );
+  const offered = useMemo(() => ({ feed, setFeed }), [feed]);
+
   return (
-    <LightboxVisibilityContext.Provider
-      value={{ hiddenMediaId, setHiddenMediaId, requestFocusOnReveal }}
-    >
-      {children}
+    <LightboxVisibilityContext.Provider value={visibility}>
+      <LightboxFeedContext.Provider value={offered}>{children}</LightboxFeedContext.Provider>
     </LightboxVisibilityContext.Provider>
   );
 }
 
 export function useLightboxVisibility(): LightboxVisibilityContextValue {
   return useContext(LightboxVisibilityContext);
+}
+
+/** The page behind the viewer offers its feed; the viewer turns through it and asks it for more near the end. */
+export function useOfferLightboxFeed(feed: LightboxFeed): void {
+  const { setFeed } = useContext(LightboxFeedContext);
+  const { items, total, hasMore, error, load } = feed;
+  useEffect(() => {
+    setFeed({ items, total, hasMore, error, load });
+  }, [error, hasMore, items, load, setFeed, total]);
+  useEffect(() => () => setFeed(null), [setFeed]);
+}
+
+export function useLightboxFeed(): LightboxFeed | null {
+  return useContext(LightboxFeedContext).feed;
 }

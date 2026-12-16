@@ -91,7 +91,8 @@ async function settle(page, ms = 400) {
     await Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        // A scroll-linked animation (the top bar's glass) never finishes; only time-based ones settle.
+        .filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity)
         .map((a) => a.finished.catch(() => {})),
     );
     return true;

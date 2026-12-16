@@ -101,6 +101,9 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     pressed: document.querySelectorAll('.sz-tags [aria-pressed="true"]').length,
     count: document.querySelector('[data-testid="public-search-count"]')?.textContent,
     tiles: document.querySelectorAll('[data-testid^="media-tile-"]').length,
+    // When this fails, say what folded the panel
+    panel: Boolean(document.querySelector('[data-testid="public-search-panel"]')),
+    focused: document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName ?? null,
   }));
   screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-search.png')));
   recordCheck(
@@ -211,7 +214,7 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
       ),
     };
   });
-  await page.click('[data-testid="view-mode-wall"]', { label: 'back to spreads' });
+  await page.click('[data-testid="view-mode-wall"]', { label: 'back to the wall rows' });
   recordCheck(
     checks,
     'guard-index-keeps-the-whole-top-bar',

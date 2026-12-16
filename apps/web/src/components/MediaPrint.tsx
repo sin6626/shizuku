@@ -217,7 +217,7 @@ export function MediaPrint({
           }
           setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
         }}
-        onTransitionEnd={() => setStage('done')}
+        onTransitionEnd={(event) => event.propertyName === 'opacity' && setStage('done')}
         data-developed={stage !== 'waiting'}
         className="sz-color"
       />

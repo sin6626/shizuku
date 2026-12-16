@@ -395,7 +395,7 @@ export function searchAdminMedia(
 export function searchPublicMedia(
   sqlite: SqliteClient,
   options: PublicMediaSearchOptions,
-): MediaSearchPage<PublicMediaRecordRow> {
+): MediaSearchPage<PublicMediaRecordRow> & { readonly total: number } {
   const limit = clampLimit(options.limit);
   const whereClauses: string[] = ['m.deleted_at IS NULL'];
   const params: unknown[] = [];
@@ -455,6 +455,13 @@ export function searchPublicMedia(
     params.push(pattern, pattern);
   }
 
+  const countRow = sqlite
+    .prepare<unknown[], { readonly total: number }>(
+      `SELECT COUNT(*) AS total FROM media m WHERE ${whereClauses.join(' AND ')}`,
+    )
+    .get(...params);
+  const total = countRow?.total ?? 0;
+
   applyCursorFilter(options.cursor, whereClauses, params);
 
   const sql = `
@@ -467,5 +474,5 @@ export function searchPublicMedia(
   params.push(limit + 1);
 
   const rows = sqlite.prepare<unknown[], PublicMediaRecordRow>(sql).all(...params);
-  return paginateRows(rows, limit);
+  return { ...paginateRows(rows, limit), total };
 }

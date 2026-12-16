@@ -90,7 +90,8 @@ async function waitForPageSettled(page, options = {}) {
     if (document.fonts?.ready) {
       await document.fonts.ready;
     }
-    const animations = document.getAnimations?.() ?? [];
+    // Scroll-linked animations (the top bar's glass) never finish; only time-based ones settle.
+    const animations = (document.getAnimations?.() ?? []).filter((a) => a.timeline === document.timeline);
     await Promise.race([
       Promise.allSettled(animations.map((a) => a.finished)),
       new Promise((resolve) => setTimeout(resolve, 600)),
@@ -284,7 +285,7 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
   // --- Desktop 1440x900 ---
   await setViewport(page, { width: 1440, height: 900, mobile: false });
 
-  // 1. Public wall `/` default state (edge-to-edge uncropped spreads, ThumbHash, static GIF resting state)
+  // 1. Public wall `/` default state (edge-to-edge uncropped rows, ThumbHash, static GIF resting state)
   await page.goto(`${webUrl}/`);
   // The browser profile may remember a view chosen by a person; a first visit has no choice yet
   await page.evaluate(() => window.localStorage.clear());
@@ -310,7 +311,7 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
       const cropped = Math.max(0, Math.log(shown / widest), Math.log(narrowest / shown));
       return { rect, cropped };
     });
-    const firstSpread = boxes.filter((box) => Math.abs(box.rect.top - wallRect.top) < 1);
+    const firstRow = boxes.filter((box) => Math.abs(box.rect.top - wallRect.top) < 1);
     // Share of the first screen that is picture, not interface
     const cell = 8;
     let covered = 0;
@@ -336,9 +337,9 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
 
     return {
       topbarHeight: bar ? Math.round(bar.getBoundingClientRect().height) : 0,
-      spreadColumns: firstSpread.length,
-      spreadRightGap: Math.round(
-        wallRect.right - Math.max(...firstSpread.map((box) => box.rect.right)),
+      firstRowCount: firstRow.length,
+      firstRowRightGap: Math.round(
+        wallRect.right - Math.max(...firstRow.map((box) => box.rect.right)),
       ),
       worstCropping: Math.max(...boxes.map((box) => box.cropped)),
       pictureShare: covered / cells,
@@ -357,8 +358,8 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     homeDesktopDiag.title.includes('Shizuku') &&
       homeDesktopDiag.bodyBg === 'rgb(255, 255, 255)' &&
       homeInspect.topbarHeight === 68 &&
-      homeInspect.spreadColumns >= 2 &&
-      homeInspect.spreadRightGap === 0 &&
+      homeInspect.firstRowCount >= 2 &&
+      homeInspect.firstRowRightGap === 0 &&
       homeInspect.worstCropping < 0.02 &&
       homeInspect.pictureShare >= 0.88 &&
       homeInspect.stillBlue === 0 &&
@@ -825,20 +826,30 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     const masonry = document.querySelector('[data-testid="public-masonry"]');
     const gifBadge = document.querySelector(`[data-testid="gif-badge-${targetGifId}"]`);
     return {
-      masonryColumns: masonry
-        ? new Set(
-            Array.from(masonry.querySelectorAll('[data-masonry-item]'))
-              .slice(0, 4)
-              .map((el) => Math.round(el.getBoundingClientRect().left)),
-          ).size
-        : 0,
+      // Rows of one height on a phone too: the first rows reach both edges, and no picture hangs much taller.
+      ...(() => {
+        const wall = masonry?.getBoundingClientRect();
+        const boxes = masonry
+          ? Array.from(masonry.querySelectorAll('[data-masonry-item]'), (el) => el.getBoundingClientRect())
+          : [];
+        const tops = [...new Set(boxes.map((box) => Math.round(box.top)))].slice(0, 3);
+        return {
+          firstRows: tops.length,
+          rowRightGaps: tops.map((top) =>
+            Math.round(wall.right - Math.max(...boxes.filter((b) => Math.round(b.top) === top).map((b) => b.right))),
+          ),
+          tallestTile: Math.round(Math.max(0, ...boxes.slice(0, 12).map((box) => box.height))),
+        };
+      })(),
       gifBadgeText: gifBadge?.textContent?.trim() ?? '',
     };
   }, { targetGifId: gifMediaId });
   recordCheck(
     checks,
     'mobile-390-home-default',
-    mobileInspect.masonryColumns === 2 &&
+    mobileInspect.firstRows === 3 &&
+      mobileInspect.rowRightGaps.every((gap) => Math.abs(gap) <= 1) &&
+      mobileInspect.tallestTile <= 260 &&
       mobileInspect.gifBadgeText === 'GIF' &&
       homeMobileDiag.scrollWidth <= homeMobileDiag.innerWidth &&
       homeMobileDiag.brokenImages.length === 0 &&

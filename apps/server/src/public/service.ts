@@ -136,6 +136,15 @@ export function listPublicCollections(
   return rows.map((row) => toPublicCollectionDTO(row, storage));
 }
 
+export function countPublicWall(sqlite: SqliteClient): number {
+  const row = sqlite
+    .prepare<[], { readonly total: number }>(
+      `SELECT COUNT(*) AS total FROM media WHERE deleted_at IS NULL AND visibility = 'public'`,
+    )
+    .get();
+  return row?.total ?? 0;
+}
+
 export function listPublicWall(
   sqlite: SqliteClient,
   storage: StorageRouter,
@@ -152,6 +161,7 @@ export function listPublicWall(
   return PublicWallResponseSchema.parse({
     items: page.rows.map((row) => projectPublicMediaRow(sqlite, storage, row)),
     nextCursor: page.nextCursor,
+    total: page.total,
   });
 }
 
@@ -208,6 +218,7 @@ export function getPublicCollectionDetail(
     collection: found.collection,
     items: page.rows.map((row) => projectPublicMediaRow(sqlite, storage, row)),
     nextCursor: page.nextCursor,
+    total: page.total,
   });
 }
 

@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { MediaLightbox } from '../components/MediaLightbox';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
+import { useLightboxFeed } from '../lib/lightbox-context';
 import type { LightboxRouteState } from '../lib/lightbox-math';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -167,9 +168,17 @@ export function MediaLightboxModalRoute() {
 
   const isAdminContext = Boolean(routeState?.isAdminContext);
 
-  const items = routeState?.items ?? [];
-  const hasMore = routeState?.hasMore;
+  // The page behind keeps its feed live, so the viewer can turn past the pictures it had when it opened.
+  const offered = useLightboxFeed();
+  const feed = offered?.items.some((entry) => entry.id === id) ? offered : null;
+  const items = feed?.items ?? routeState?.items ?? [];
+  const total = feed?.total ?? routeState?.total;
   const activeIndex = items.findIndex((entry) => entry.id === id);
+  useEffect(() => {
+    if (feed?.hasMore && !feed.error && activeIndex >= feed.items.length - 3) {
+      feed.load();
+    }
+  }, [activeIndex, feed]);
   const itemFromList = activeIndex >= 0 ? items[activeIndex] ?? null : null;
 
   const [fetchedMedia, setFetchedMedia] = useState<PublicMediaDTO | null>(null);
@@ -253,7 +262,7 @@ export function MediaLightboxModalRoute() {
       const nextState: LightboxRouteState = {
         backgroundLocation: routeState?.backgroundLocation,
         items,
-        hasMore,
+        total,
         initialIndex: nextIndex,
         triggerMediaId: target.id,
         isAdminContext,
@@ -263,7 +272,7 @@ export function MediaLightboxModalRoute() {
         state: nextState,
       });
     },
-    [hasMore, isAdminContext, items, navigate, routeState?.backgroundLocation],
+    [isAdminContext, items, navigate, routeState?.backgroundLocation, total],
   );
 
   const handleClose = useCallback(() => {
@@ -306,7 +315,7 @@ export function MediaLightboxModalRoute() {
       mode="modal"
       media={activeMedia}
       items={items}
-      hasMore={hasMore}
+      total={total}
       activeIndex={activeIndex}
       originRect={routeState?.originRect ?? null}
       onSelectIndex={items.length > 1 ? handleSelectIndex : undefined}

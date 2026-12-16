@@ -326,6 +326,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
     );
     expect(body.items[1]?.coverThumbUrl).not.toContain('m_priv_outside');
     expect(body.items[1]?.publicMediaCount).toBe(1);
+    expect(body.wallCount).toBe(1);
   });
 
   it('GET /api/v1/public/wall strictly sanitizes PublicMediaDTO (with sizeBytes) and isolates private fields from q/tag search', async () => {
@@ -389,6 +390,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
     expect(page1.items[0]?.id).toBe('m_pub_1');
     expect(page1.items[0]?.sizeBytes).toBe(512_000);
     expect(page1.nextCursor).not.toBeNull();
+    expect(page1.total).toBe(2);
     assertStrictPublicSanitization(page1.items[0] as unknown as Record<string, unknown>, [
       secretNoteShort,
       secretNoteLong,
@@ -402,6 +404,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
     const page2 = PublicWallResponseSchema.parse(await page2Res.json());
     expect(page2.items.map((item) => item.id)).toEqual(['m_pub_2']);
     expect(page2.nextCursor).toBeNull();
+    expect(page2.total).toBe(2);
 
     // Positive public searches: 1-2 char Chinese, 3+ char trigram, tag filter
     for (const query of ['q=蓝白', 'q=蓝白海岸', 'q=cobalt', 'tag=摄影']) {
@@ -409,6 +412,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
       expect(hitRes.status).toBe(200);
       const hit = PublicWallResponseSchema.parse(await hitRes.json());
       expect(hit.items.map((item) => item.id)).toEqual(['m_pub_1']);
+      expect(hit.total).toBe(1);
     }
 
     // Privacy isolation: searching private note / ocr_text / agent_summary MUST return 0 rows
@@ -426,6 +430,8 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
       expect(isoRes.status).toBe(200);
       const iso = PublicWallResponseSchema.parse(await isoRes.json());
       expect(iso.items).toEqual([]);
+      // The count must not give away a private match either
+      expect(iso.total).toBe(0);
     }
 
     // Reject unknown private query params and malformed cursor
@@ -527,6 +533,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
       await (await app.request('/api/v1/public/collections/japan-trip?q=东京')).json(),
     );
     expect(hitShort.items.map((item) => item.id)).toEqual(['m_c_1']);
+    expect(hitShort.total).toBe(1);
 
     const hitTrigram = PublicCollectionDetailResponseSchema.parse(
       await (await app.request('/api/v1/public/collections/japan-trip?q=东京建筑立')).json(),
@@ -546,6 +553,7 @@ describe('Public read-only APIs, health check, and search privacy isolation', ()
       expect(isoRes.status).toBe(200);
       const isoBody = PublicCollectionDetailResponseSchema.parse(await isoRes.json());
       expect(isoBody.items).toEqual([]);
+      expect(isoBody.total).toBe(0);
     }
   });
 

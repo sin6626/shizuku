@@ -3,7 +3,7 @@ import path from 'node:path';
 const MODES = [
   { key: 'hall', label: 'B porcelain hall' },
   { key: 'index', label: 'C blue-ink index' },
-  { key: 'wall', label: 'A blue-and-white spreads' },
+  { key: 'wall', label: 'A blue-and-white rows' },
 ];
 
 async function chooseMode(page, mode, mobile) {

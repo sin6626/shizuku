@@ -44,6 +44,30 @@
   transition: opacity var(--motion-develop) cubic-bezier(0.3, 0.1, 0.2, 1);
 }
 
+/* The public wall and the viewer: pictures meet square, with nothing drawn around them */
+.sz-page,
+.sz-lightbox {
+  --radius-print: 0px;
+  --color-print-edge: transparent;
+}
+
+/* Pointed at, a public picture leans in a little inside its own frame; the frame and its neighbours stay put */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sz-page .sz-print > img {
+    transition: transform 420ms var(--motion-curve);
+  }
+
+  .sz-page .sz-print > .sz-color {
+    transition:
+      opacity var(--motion-develop) cubic-bezier(0.3, 0.1, 0.2, 1),
+      transform 420ms var(--motion-curve);
+  }
+
+  .sz-page article:hover > .sz-print > img {
+    transform: scale(1.035);
+  }
+}
+
 .sz-color[data-developed="false"] {
   opacity: 0;
 }
