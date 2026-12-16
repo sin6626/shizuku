@@ -1,4 +1,4 @@
-import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
+import type { PublicCollectionDTO, PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -23,6 +23,7 @@ export function PublicWallPage() {
 
   const [collections, setCollections] = useState<PublicCollectionDTO[]>([]);
   const [wallCount, setWallCount] = useState<number | null>(null);
+  const [owner, setOwner] = useState<PublicOwnerDTO | null>(null);
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [items, setItems] = useState<PublicMediaDTO[]>([]);
@@ -56,6 +57,7 @@ export function PublicWallPage() {
         if (!controller.signal.aborted) {
           setCollections(res.items);
           setWallCount(res.wallCount);
+          setOwner(res.owner);
         }
       })
       .catch((err: unknown) => {
@@ -127,6 +129,7 @@ export function PublicWallPage() {
         searchQuery={query}
         searchTag={tag}
         wallCount={wallCount}
+        owner={owner}
         seen={total > 0 ? Math.min(1, items.length / total) : 0}
         thumbs={thumbs}
         found={searched ? `${total} 张` : null}

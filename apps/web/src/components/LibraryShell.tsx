@@ -316,17 +316,20 @@ let warming = false;
 
 /** The pointer or focus is on its way to 设置: ask now, the answer usually lands before the click. */
 function warmSettings(): void {
-  if (warming || (settingsCache.storage && settingsCache.tokens)) {
+  if (warming || (settingsCache.storage && settingsCache.tokens && settingsCache.owner)) {
     return;
   }
   warming = true;
-  Promise.all([apiClient.library.storage.list(), apiClient.library.tokens()])
-    .then(([storage, tokens]) => {
-      settingsCache.storage ??= storage;
-      settingsCache.tokens ??= tokens.items;
-    })
+  // Each answer is kept on its own, so one failing does not throw away the others
+  Promise.allSettled([
+    apiClient.library.storage.list().then((storage) => (settingsCache.storage ??= storage)),
+    apiClient.library.tokens().then((tokens) => (settingsCache.tokens ??= tokens.items)),
+    apiClient.library.owner().then((owner) => (settingsCache.owner ??= owner)),
+  ])
     // The page asks again on its own and shows any error there; this was only a head start
-    .catch((err: unknown) => console.warn('[settings warm-up]', err))
+    .then((results) =>
+      results.forEach((r) => r.status === 'rejected' && console.warn('[settings warm-up]', r.reason)),
+    )
     .finally(() => {
       warming = false;
     });

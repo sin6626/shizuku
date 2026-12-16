@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { THEME_META } from '../components/ThemeMenu';
+import { OwnerPanel } from '../components/settings/OwnerPanel';
 import { StoragePanel } from '../components/settings/StoragePanel';
 import { CopyButton } from '../components/ui/copy-button';
 import { Segmented } from '../components/ui/segmented';
@@ -321,29 +322,34 @@ export function LibrarySettingsPage() {
         </div>
       </section>
 
-      <section className="sz-panel" aria-labelledby="appearance-title" data-testid="appearance-panel">
-        <header className="sz-panel-head">
-          <h2 id="appearance-title">外观</h2>
-        </header>
-        <div className="sz-panel-body">
-          <Segmented
-            label="外观"
-            value={themePreference}
-            onChange={setThemePreference}
-            className="sz-appearance"
-            options={THEME_PREFERENCES.map((key) => ({
-              value: key,
-              testId: `appearance-${key}`,
-              label: (
-                <>
-                  <Icon icon={THEME_META[key].icon} />
-                  {THEME_META[key].label}
-                </>
-              ),
-            }))}
-          />
-        </div>
-      </section>
+      {/* Two small settings share a row on a desk, so the whole page still fits on the first screen */}
+      <div className="sz-panel-pair">
+        <section className="sz-panel" aria-labelledby="appearance-title" data-testid="appearance-panel">
+          <header className="sz-panel-head">
+            <h2 id="appearance-title">外观</h2>
+          </header>
+          <div className="sz-panel-body">
+            <Segmented
+              label="外观"
+              value={themePreference}
+              onChange={setThemePreference}
+              className="sz-appearance"
+              options={THEME_PREFERENCES.map((key) => ({
+                value: key,
+                testId: `appearance-${key}`,
+                label: (
+                  <>
+                    <Icon icon={THEME_META[key].icon} />
+                    {THEME_META[key].label}
+                  </>
+                ),
+              }))}
+            />
+          </div>
+        </section>
+
+        <OwnerPanel />
+      </div>
 
       <section className="sz-panel" aria-labelledby="session-title">
         <header className="sz-panel-head">

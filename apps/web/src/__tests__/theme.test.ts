@@ -195,8 +195,10 @@ describe('signing out forgets the settings page too', () => {
   it('clears the cached storage and token answers along with the library cache', () => {
     settingsCache.storage = { items: [] } as unknown as StorageProfilesListResponse;
     settingsCache.tokens = [];
+    settingsCache.owner = { name: 'Sin', loginName: 'Sin', customName: null, avatarUrl: null, provider: 'github' };
     markAdminUnauthenticated();
     expect(settingsCache.storage).toBeNull();
     expect(settingsCache.tokens).toBeNull();
+    expect(settingsCache.owner).toBeNull();
   });
 });

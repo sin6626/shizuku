@@ -80,6 +80,7 @@
 
 .sz-me-face {
   position: relative;
+  background: var(--color-mist);
   flex: none;
   width: 32px;
   height: 32px;
@@ -109,18 +110,19 @@
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  overflow: hidden;
+  /* Cut at the sides only, so the saying's characters can rise from below and drift above the line */
+  overflow: clip visible;
   white-space: nowrap;
 }
 
 .sz-me-who > b {
-  flex: none;
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text);
 }
 
-.sz-me-who > :is(span, i) {
+/* When the bar is tight the name and the count give way with an ellipsis; the saying keeps its whole width */
+.sz-me-who > :is(b, span, i) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,6 +131,32 @@
 .sz-me-who > span {
   font-size: 14px;
   color: var(--color-text-secondary);
+}
+
+/* Both lines of the saying share one cell, so the place is as wide as the longer one; characters rise past its edge */
+.sz-me-who > .sz-saying {
+  display: inline-grid;
+  flex: none;
+  overflow: visible;
+}
+
+.sz-saying > [data-line] {
+  grid-area: 1 / 1;
+}
+
+.sz-saying > [data-line] > span {
+  display: inline-block;
+}
+
+.sz-saying > [data-line="1"] > span {
+  opacity: 0;
+}
+
+/* On a narrow desk the open search field needs the room; the saying steps out until it closes */
+@media (max-width: 959px) {
+  .sz-top:has(.sz-search-slot[data-open="true"]) .sz-saying {
+    display: none;
+  }
 }
 
 .sz-me-who > i {
@@ -602,6 +630,19 @@ html:has(.sz-page[data-view="hall"]) {
   overflow: auto hidden;
 }
 
+/* With a mouse the wall can be taken by hand and carried sideways */
+@media (hover: hover) and (pointer: fine) {
+  .sz-hall {
+    cursor: grab;
+    user-select: none;
+  }
+
+  .sz-hall[data-dragging],
+  .sz-hall[data-dragging] .sz-hit {
+    cursor: grabbing;
+  }
+}
+
 .sz-work {
   position: relative;
   flex: none;
@@ -744,7 +785,7 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   /* On a phone the line is only the face, the name and the count */
-  .sz-me-who > span {
+  .sz-me-who > .sz-saying {
     display: none;
   }
 

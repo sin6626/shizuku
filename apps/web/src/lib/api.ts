@@ -3,6 +3,7 @@ import {
   AdminCollectionsResponseSchema,
   AdminMediaDetailResponseSchema,
   AdminMediaDTOSchema,
+  AdminOwnerResponseSchema,
   ApiErrorResponseSchema,
   ApiTokensListResponseSchema,
   AuthMeResponseSchema,
@@ -27,6 +28,7 @@ import {
   type AdminCollectionsResponse,
   type AdminMediaDetailResponse,
   type AdminMediaDTO,
+  type AdminOwnerResponse,
   type ApiErrorCode,
   type ApiTokensListResponse,
   type AuthMeResponse,
@@ -41,6 +43,7 @@ import {
   type MediaListResponse,
   type MediaType,
   type MediaUpdateInput,
+  type OwnerUpdateInput,
   type PublicCollectionDetailResponse,
   type PublicCollectionsResponse,
   type PublicMediaDetailResponse,
@@ -577,6 +580,17 @@ export const apiClient = {
         path: `/api/v1/tokens/${encodeURIComponent(id)}`,
         schema: RevokedApiTokenResponseSchema,
         signal,
+      });
+    },
+    owner(signal?: AbortSignal): Promise<AdminOwnerResponse> {
+      return apiRequest({ path: '/api/v1/owner', schema: AdminOwnerResponseSchema, signal });
+    },
+    updateOwner(input: OwnerUpdateInput): Promise<AdminOwnerResponse> {
+      return apiRequest({
+        method: 'PATCH',
+        path: '/api/v1/owner',
+        body: input,
+        schema: AdminOwnerResponseSchema,
       });
     },
     storage: {
