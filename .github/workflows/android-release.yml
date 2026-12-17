@@ -77,6 +77,16 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v5
 
+      # Robolectric's Android jars (350 MB) come from Maven Central, which often answers runners with 429.
+      # Kept here, they are fetched once per Robolectric version instead of whenever the Gradle cache is cold.
+      - name: Cache Robolectric Android jars
+        uses: actions/cache@v5
+        with:
+          path: apps/android/app/build/robolectric-sdk
+          key: robolectric-sdk-${{ hashFiles('apps/android/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-sdk-
+
       - name: Resolve and validate release version metadata
         id: version
         shell: bash
