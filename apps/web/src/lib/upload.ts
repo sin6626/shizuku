@@ -206,9 +206,23 @@ export async function computeBlobSha256Hex(blob: Blob): Promise<string> {
   return hex;
 }
 
-function stripFileExtension(filename: string): string | null {
+/** Names cameras, phones, chat apps and the clipboard make up; none of them says what the picture is. */
+const MADE_UP_NAMES = [
+  /^(image|unnamed|untitled|download|未命名|下载|无标题)[\s_\-\d().]*$/i,
+  /^(img|dsc[nf]?|pxl|mvimg|pict?|vid|wp|photo|mmexport|wechatimg)[\s_-]?\d[\w\s\-().:]*$/i,
+  /^(screen\s?shot|screen\s?recording|snapshot|pasted[\s_-]?image|snipaste|weixin image|微信图片|qq图片|屏幕截图|屏幕快照|截屏|截图)(?=$|[^\p{L}])/iu,
+  /^[\d\s_\-.:()]+$/,
+  /^(?=.*\d)(?=.*[a-z])[a-z\d]{16,}$/i,
+  /^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i,
+];
+
+/** The file name as a title, unless it is one of the names devices make up. */
+export function titleFromFileName(filename: string): string | null {
   const cleaned = filename.trim().replace(/\.[^.]+$/, '').trim();
-  return cleaned.length > 0 ? cleaned.slice(0, 180) : null;
+  if (!cleaned || MADE_UP_NAMES.some((pattern) => pattern.test(cleaned))) {
+    return null;
+  }
+  return cleaned.slice(0, 180);
 }
 
 export interface UploadFileOptions {
@@ -234,7 +248,7 @@ export async function uploadImageFile(
   options.onStageChange?.('hashing');
   const sha256 = await computeBlobSha256Hex(file);
 
-  const title = stripFileExtension(file.name);
+  const title = titleFromFileName(file.name);
   const initPayload = {
     sha256,
     mimeType: validation.mimeType,
