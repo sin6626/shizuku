@@ -196,7 +196,10 @@ dependencies {
 // fails every Robolectric test at once. Gradle resolves it instead, into the Gradle cache CI keeps,
 // and Robolectric only reads it from disk.
 val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
-dependencies { add(robolectricSdk.name, libs.robolectric.android.all) }
+dependencies {
+    add(robolectricSdk.name, libs.android.all.api34)
+    add(robolectricSdk.name, libs.android.all.api35)
+}
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
 val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
     from(robolectricSdk)

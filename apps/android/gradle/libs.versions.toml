@@ -57,8 +57,10 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref = "androidxTestCore" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
-# The SDK jar Robolectric runs `@Config(sdk = [34])` on; its name changes with Robolectric, so bump both together.
-robolectric-android-all = { group = "org.robolectric", name = "android-all-instrumented", version = "14-robolectric-10818077-i7" }
+# The Android jars Robolectric 4.14.1 reads: API 34 runs `@Config(sdk = [34])`, API 35 (the newest it knows)
+# loads the app's resources. Their names change with Robolectric, so bump them together.
+android-all-api34 = { group = "org.robolectric", name = "android-all-instrumented", version = "14-robolectric-10818077-i7" }
+android-all-api35 = { group = "org.robolectric", name = "android-all-instrumented", version = "15-robolectric-12650502-i7" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
