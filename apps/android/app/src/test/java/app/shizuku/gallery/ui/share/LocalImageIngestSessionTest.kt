@@ -481,7 +481,9 @@ class LocalImageIngestSessionTest {
                 ),
             )
             // Kick off staging into Dispatchers.IO while offline listCollections fails immediately.
-            queuedDispatcher.drainAll()
+            // Only these two may run here: staging can finish on IO and post its resume before a full
+            // drain stops, which would run the resume and leave no window to cancel in.
+            queuedDispatcher.runQueued()
 
             // Wait until IO wrote post_eof.png to EOF and posted the withContext resume back to queuedDispatcher.
             waitUntil { stagedFiles().size == 1 && queuedDispatcher.pendingCount() >= 1 }
@@ -589,6 +591,11 @@ class LocalImageIngestSessionTest {
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
             tasks.add(block)
+        }
+
+        /** Runs what is queued now; whatever is posted meanwhile waits for the next call. */
+        fun runQueued() {
+            repeat(tasks.size) { tasks.poll()?.run() }
         }
 
         fun drainAll() {
