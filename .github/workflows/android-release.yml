@@ -277,6 +277,16 @@ jobs:
             echo "> Public GitHub Release creation was skipped because Android signing secrets were incomplete. Download \`${APK_FILENAME}\` from workflow artifact \`android-release-apk\`."
           } >> "${GITHUB_STEP_SUMMARY}"
 
+      - name: Upload unit test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-unit-test-results
+          # The XML keeps each test's stdout/stderr, where a coroutine that died in the background shows up.
+          path: apps/android/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload Lint reports on failure
         if: failure()
         uses: actions/upload-artifact@v6
