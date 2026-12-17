@@ -67,6 +67,9 @@ fun GalleryHomeScreen(
     onPasteFromBanner: () -> Unit,
     onDismissPasteBanner: () -> Unit,
     onPasteManually: () -> Unit,
+    updateVersion: String?,
+    onDownloadUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
 ) {
     // Reset scroll once the target wall's data is actually shown, avoiding a visible jump on stale items.
     val wall = state.loaded?.let { "${it.collectionId}|${it.query}" }
@@ -164,6 +167,9 @@ fun GalleryHomeScreen(
                 onPasteFromBanner = onPasteFromBanner,
                 onDismissPasteBanner = onDismissPasteBanner,
                 onPasteManually = onPasteManually,
+                updateVersion = updateVersion,
+                onDownloadUpdate = onDownloadUpdate,
+                onDismissUpdate = onDismissUpdate,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .bottomSafePadding()

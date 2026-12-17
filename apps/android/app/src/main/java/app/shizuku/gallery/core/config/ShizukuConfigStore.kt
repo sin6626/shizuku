@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -139,20 +138,10 @@ class ShizukuConfigStore(
         return ShizukuConfig(serverBaseUrl = normalizedUrl, apiToken = trimmedToken)
     }
 
-    suspend fun currentLastNotifiedReleaseTag(): String? = dataStore.data.first()[KEY_LAST_NOTIFIED_RELEASE_TAG]
+    suspend fun currentDismissedReleaseTag(): String? = dataStore.data.first()[KEY_DISMISSED_RELEASE_TAG]
 
-    suspend fun setLastNotifiedReleaseTag(tag: String) {
-        dataStore.edit { prefs -> prefs[KEY_LAST_NOTIFIED_RELEASE_TAG] = tag }
-    }
-
-    /** True only on the very first call, so the notification permission is asked for once and never again. */
-    suspend fun claimNotificationPermissionAsk(): Boolean {
-        var firstAsk = false
-        dataStore.edit { prefs ->
-            firstAsk = prefs[KEY_NOTIFICATION_PERMISSION_ASKED] != true
-            prefs[KEY_NOTIFICATION_PERMISSION_ASKED] = true
-        }
-        return firstAsk
+    suspend fun setDismissedReleaseTag(tag: String) {
+        dataStore.edit { prefs -> prefs[KEY_DISMISSED_RELEASE_TAG] = tag }
     }
 
     /** Clears only server credentials; the user's appearance preference stays intact. */
@@ -182,8 +171,7 @@ class ShizukuConfigStore(
         private val KEY_THEME_MODE = stringPreferencesKey(KEY_THEME_MODE_RAW)
         private val KEY_LAST_HANDLED_CLIPBOARD_SIGNATURE =
             stringPreferencesKey("last_handled_clipboard_signature")
-        private val KEY_LAST_NOTIFIED_RELEASE_TAG = stringPreferencesKey("last_notified_release_tag")
-        private val KEY_NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
+        private val KEY_DISMISSED_RELEASE_TAG = stringPreferencesKey("dismissed_release_tag")
 
         /** The same boot hint as [peekCachedThemeMode], for the application before any store exists. */
         fun peekBootThemeMode(context: Context): ThemeMode = ThemeMode.fromWireValue(

@@ -1,37 +1,21 @@
 package app.shizuku.gallery.core.update
 
-import android.Manifest
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
-import app.shizuku.gallery.BuildConfig
-import app.shizuku.gallery.R
-import app.shizuku.gallery.ShizukuApp
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.network.ShizukuJson
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 const val LATEST_RELEASE_URL = "https://api.github.com/repos/sin6626/shizuku/releases/latest"
 
@@ -77,91 +61,41 @@ suspend fun fetchLatestRelease(httpClient: OkHttpClient, url: String = LATEST_RE
     return release
 }
 
-/** Tells the user about a newer release once per tag. Returns the release it told them about, or null. */
-suspend fun checkForUpdate(
-    fetchLatest: suspend () -> LatestRelease,
-    installedVersion: String,
-    configStore: ShizukuConfigStore,
-    notify: (LatestRelease) -> Boolean,
-): LatestRelease? {
-    val release = fetchLatest()
-    if (!isNewerRelease(release.tagName, installedVersion)) return null
-    if (configStore.currentLastNotifiedReleaseTag() == release.tagName) return null
-    if (!notify(release)) return null
-    configStore.setLastNotifiedReleaseTag(release.tagName)
-    return release
-}
+/**
+ * The in-app "有新版本" row: one GitHub look per [check], and a tag the user closed or downloaded never shows again.
+ * A failed look is only logged; nothing shows and nothing breaks.
+ */
+class UpdateReminder(
+    private val configStore: ShizukuConfigStore,
+    private val scope: CoroutineScope,
+) {
+    private val _release = MutableStateFlow<LatestRelease?>(null)
+    val release: StateFlow<LatestRelease?> = _release.asStateFlow()
 
-/** Returns false when the user has not let us post notifications. */
-fun postUpdateNotification(context: Context, release: LatestRelease): Boolean {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        return false
-    }
-    val manager = NotificationManagerCompat.from(context)
-    if (!manager.areNotificationsEnabled()) return false
-
-    manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(UPDATE_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("应用更新")
-            .build(),
-    )
-    val openRelease = PendingIntent.getActivity(
-        context,
-        0,
-        Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-    val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_launcher_monochrome)
-        .setContentTitle("Shizuku 有新版本 ${release.tagName.removePrefix("v")}")
-        .setContentText("点开去下载")
-        .setContentIntent(openRelease)
-        .setAutoCancel(true)
-        .build()
-    manager.notify(UPDATE_NOTIFICATION_ID, notification)
-    return true
-}
-
-private const val UPDATE_CHANNEL_ID = "app_update"
-private const val UPDATE_NOTIFICATION_ID = 1001
-
-class UpdateCheckWorker(
-    appContext: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(appContext, params) {
-
-    override suspend fun doWork(): Result {
-        val container = ShizukuApp.resolveContainer(applicationContext)
-        return try {
-            checkForUpdate(
-                fetchLatest = { fetchLatestRelease(container.apiClient.httpClient) },
-                installedVersion = BuildConfig.VERSION_NAME,
-                configStore = container.configStore,
-                notify = { postUpdateNotification(applicationContext, it) },
-            )
-            Result.success()
+    suspend fun check(fetchLatest: suspend () -> LatestRelease, installedVersion: String) {
+        val latest = try {
+            fetchLatest().takeIf { isNewerRelease(it.tagName, installedVersion) }
         } catch (err: IOException) {
-            Log.w(TAG, "检查新版本时网络失败，稍后重试", err)
-            Result.retry()
+            Log.w(TAG, "检查新版本时网络失败", err)
+            return
         } catch (err: IllegalArgumentException) {
-            // Includes kotlinx SerializationException: GitHub answered something we cannot read.
-            Log.e(TAG, "检查新版本时无法解析发布信息", err)
-            Result.failure()
+            // Includes kotlinx SerializationException and an unreadable tag: GitHub answered something we cannot read.
+            Log.w(TAG, "检查新版本时无法解析发布信息", err)
+            return
+        }
+        if (latest != null && configStore.currentDismissedReleaseTag() != latest.tagName) {
+            _release.value = latest
         }
     }
 
-    companion object {
-        private const val TAG = "UpdateCheckWorker"
-        private const val UNIQUE_WORK_NAME = "shizuku_update_check"
+    /** Hides the row at once; the returned job is the tag being written down. */
+    fun dismiss(): Job? {
+        val shown = _release.value ?: return null
+        _release.value = null
+        return scope.launch { configStore.setDismissedReleaseTag(shown.tagName) }
+    }
 
-        fun schedule(workManager: WorkManager) {
-            val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(1, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build()
-            workManager.enqueueUniquePeriodicWork(UNIQUE_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
-        }
+    private companion object {
+        const val TAG = "UpdateReminder"
     }
 }

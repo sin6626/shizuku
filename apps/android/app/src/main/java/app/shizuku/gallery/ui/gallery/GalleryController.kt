@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.shizuku.gallery.BuildConfig
 import app.shizuku.gallery.ShizukuContainer
 import app.shizuku.gallery.core.cache.WallCache
 import app.shizuku.gallery.core.config.ShizukuConfig
@@ -28,6 +29,9 @@ import app.shizuku.gallery.core.share.NoOpClipboardGateway
 import app.shizuku.gallery.core.share.PreparedForwardMedia
 import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import app.shizuku.gallery.core.update.LatestRelease
+import app.shizuku.gallery.core.update.UpdateReminder
+import app.shizuku.gallery.core.update.fetchLatestRelease
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +71,8 @@ class GalleryController(
     clipboardGateway: ClipboardGateway = NoOpClipboardGateway,
     selfPackageName: String = ShareIntentParser.DEFAULT_SELF_PACKAGE_NAME,
     scopeOverride: CoroutineScope? = null,
+    /** Null skips the release check, as in tests. */
+    private val fetchLatest: (suspend () -> LatestRelease)? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
@@ -112,6 +118,8 @@ class GalleryController(
         },
     )
 
+    val update = UpdateReminder(configStore, scope)
+
     private var started = false
     private var fetchJob: Job? = null
     private var loadMoreJob: Job? = null
@@ -125,6 +133,7 @@ class GalleryController(
             return
         }
         started = true
+        fetchLatest?.let { fetch -> scope.launch { update.check(fetch, BuildConfig.VERSION_NAME) } }
         scope.launch {
             configStore.themeModeFlow.collect { mode ->
                 _state.update { it.copy(themeMode = mode) }
@@ -958,6 +967,7 @@ class GalleryController(
                     contentResolver = container.appContext.contentResolver,
                     clipboardGateway = container.clipboardGateway,
                     selfPackageName = container.appContext.packageName,
+                    fetchLatest = { fetchLatestRelease(container.apiClient.httpClient) },
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

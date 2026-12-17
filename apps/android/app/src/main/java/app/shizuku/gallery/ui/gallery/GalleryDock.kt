@@ -102,6 +102,9 @@ internal fun GalleryDock(
     onPasteFromBanner: () -> Unit,
     onDismissPasteBanner: () -> Unit,
     onPasteManually: () -> Unit,
+    updateVersion: String?,
+    onDownloadUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ShizukuTheme.colors
@@ -149,6 +152,14 @@ internal fun GalleryDock(
                     reducedMotion = reducedMotion,
                     onPaste = onPasteFromBanner,
                     onDismiss = onDismissPasteBanner,
+                )
+                // A copied picture is the thing at hand: the release waits until its row is gone.
+                UpdateBanner(
+                    version = updateVersion,
+                    visible = !pasteBannerVisible,
+                    reducedMotion = reducedMotion,
+                    onDownload = onDownloadUpdate,
+                    onDismiss = onDismissUpdate,
                 )
                 Row(
                     modifier = Modifier.height(DockRowHeight),

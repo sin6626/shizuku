@@ -14,7 +14,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -50,51 +49,55 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun notifiesOncePerTag() = runTest {
-        val store = newStore()
-        val told = mutableListOf<String>()
-        val newer = LatestRelease("v0.1.5", "https://github.com/sin6626/shizuku/releases/tag/v0.1.5")
-        val check = suspend {
-            checkForUpdate({ newer }, "0.1.4", store) { told += it.tagName; true }
-        }
-
-        assertEquals(newer, check())
-        assertNull(check())
-        assertEquals(listOf("v0.1.5"), told)
-        assertEquals("v0.1.5", store.currentLastNotifiedReleaseTag())
-
-        val newest = newer.copy(tagName = "v0.1.6")
-        checkForUpdate({ newest }, "0.1.4", store) { told += it.tagName; true }
-        assertEquals(listOf("v0.1.5", "v0.1.6"), told)
+    fun newerReleaseNotYetDismissedIsShown() = runTest {
+        val reminder = UpdateReminder(newStore(), this)
+        reminder.check({ v015 }, "0.1.4-debug")
+        assertEquals(v015, reminder.release.value)
     }
 
     @Test
-    fun olderOrEqualReleaseNeverNotifies() = runTest {
+    fun closingRemembersTheTagSoItNeverShowsAgainButANewerOneDoes() = runTest {
         val store = newStore()
+        val reminder = UpdateReminder(store, this)
+        reminder.check({ v015 }, "0.1.4")
+        reminder.dismiss()!!.join()
+        assertNull(reminder.release.value)
+        assertEquals("v0.1.5", store.currentDismissedReleaseTag())
+        assertNull("Nothing left to dismiss", reminder.dismiss())
+
+        val nextStart = UpdateReminder(store, this)
+        nextStart.check({ v015 }, "0.1.4")
+        assertNull(nextStart.release.value)
+
+        val v016 = v015.copy(tagName = "v0.1.6")
+        nextStart.check({ v016 }, "0.1.4")
+        assertEquals(v016, nextStart.release.value)
+    }
+
+    @Test
+    fun olderOrEqualReleaseIsNotShown() = runTest {
         for (tag in listOf("v0.1.4", "v0.1.3")) {
-            val release = LatestRelease(tag, "https://github.com/sin6626/shizuku/releases/tag/$tag")
-            val told = checkForUpdate({ release }, "0.1.4-debug", store) { fail("must not notify $tag"); true }
-            assertNull(told)
+            val reminder = UpdateReminder(newStore(), this)
+            reminder.check({ v015.copy(tagName = tag) }, "0.1.4-debug")
+            assertNull(tag, reminder.release.value)
         }
-        assertNull(store.currentLastNotifiedReleaseTag())
     }
 
     @Test
-    fun deniedNotificationIsNotRememberedSoItIsToldOnceAllowed() = runTest {
-        val store = newStore()
-        val release = LatestRelease("v0.1.5", "https://github.com/sin6626/shizuku/releases/tag/v0.1.5")
-
-        assertNull(checkForUpdate({ release }, "0.1.4", store) { false })
-        assertNull(store.currentLastNotifiedReleaseTag())
-        assertEquals(release, checkForUpdate({ release }, "0.1.4", store) { true })
+    fun aFailedLookShowsNothingAndDoesNotThrow() = runTest {
+        val failures = listOf<suspend () -> LatestRelease>(
+            { throw IOException("offline") },
+            { throw IllegalArgumentException("unreadable body") },
+            { v015.copy(tagName = "latest") },
+        )
+        for (fetch in failures) {
+            val reminder = UpdateReminder(newStore(), this)
+            reminder.check(fetch, "0.1.4")
+            assertNull(reminder.release.value)
+        }
     }
 
-    @Test
-    fun permissionAskIsClaimedOnlyOnce() = runTest {
-        val store = newStore()
-        assertTrue(store.claimNotificationPermissionAsk())
-        assertFalse(store.claimNotificationPermissionAsk())
-    }
+    private val v015 = LatestRelease("v0.1.5", "https://github.com/sin6626/shizuku/releases/tag/v0.1.5")
 
     @Test
     fun fetchSendsGitHubHeadersAndParsesTheRelease() = runTest {

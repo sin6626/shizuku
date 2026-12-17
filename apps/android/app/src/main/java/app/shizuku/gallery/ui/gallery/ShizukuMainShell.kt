@@ -1,8 +1,11 @@
 package app.shizuku.gallery.ui.gallery
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -88,6 +91,7 @@ fun ShizukuMainShell(
     val state by controller.state.collectAsState()
     val clipboardBannerVisible by controller.clipboard.bannerVisible.collectAsState()
     val clipboardIngestState by controller.clipboard.ingestSheetState.collectAsState()
+    val updateRelease by controller.update.release.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
@@ -192,6 +196,9 @@ fun ShizukuMainShell(
         onIngestNoteChange = controller.clipboard::updateIngestNote,
         onSubmitIngest = controller.clipboard::submitIngest,
         onDismissIngest = controller.clipboard::dismissIngestSheet,
+        updateVersion = updateRelease?.tagName?.removePrefix("v"),
+        onDownloadUpdate = { updateRelease?.let { openReleasePage(context, it.htmlUrl, controller) } },
+        onDismissUpdate = { controller.update.dismiss() },
     )
 }
 
@@ -270,6 +277,9 @@ fun ShizukuMainContent(
     onIngestNoteChange: (String) -> Unit = {},
     onSubmitIngest: () -> Unit = {},
     onDismissIngest: () -> Unit = {},
+    updateVersion: String? = null,
+    onDownloadUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
 ) {
     val reducedMotion = rememberReducedMotion()
     val gridState = rememberLazyGridState()
@@ -441,6 +451,9 @@ fun ShizukuMainContent(
                         onPasteFromBanner = onPasteFromBanner,
                         onDismissPasteBanner = onDismissPasteBanner,
                         onPasteManually = onPasteManually,
+                        updateVersion = updateVersion.takeIf { wallUncovered },
+                        onDownloadUpdate = onDownloadUpdate,
+                        onDismissUpdate = onDismissUpdate,
                     )
                 }
 
@@ -651,5 +664,15 @@ private fun copyPublicMediaLink(
         controller.showMessage("已复制公开链接")
     } catch (err: Exception) {
         controller.showMessage(err.message ?: "复制公开链接失败", isError = true)
+    }
+}
+
+/** Remembers the tag only once the page really opened, so a phone without a browser keeps the row. */
+private fun openReleasePage(context: Context, url: String, controller: GalleryController) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        controller.update.dismiss()
+    } catch (_: ActivityNotFoundException) {
+        controller.showMessage("没有能打开网页的应用", isError = true)
     }
 }

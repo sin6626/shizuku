@@ -16,9 +16,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,8 +34,7 @@ import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 /**
- * The row the dock grows when a picture was just copied. The dock's bottom edge and every control in it stay
- * where they are: only its top moves up, uncovering the row in place. The whole row pastes except the cross.
+ * The row the dock grows when a picture was just copied. The whole row pastes except the cross.
  * No thumbnail: the clipboard has not been read yet, so it shows blank prints.
  */
 @Composable
@@ -37,6 +42,59 @@ internal fun ClipboardPasteBanner(
     visible: Boolean,
     reducedMotion: Boolean,
     onPaste: () -> Unit,
+    onDismiss: () -> Unit,
+) = DockBanner(
+    visible = visible,
+    reducedMotion = reducedMotion,
+    icon = ShizukuIcons.BlankPrints,
+    text = "刚复制的图片",
+    action = "粘贴",
+    closeLabel = "关闭粘贴提示",
+    onAction = onPaste,
+    onDismiss = onDismiss,
+)
+
+/**
+ * The same row when a newer release is out. The whole row downloads except the cross. Once [version] goes
+ * null the row still reads the last one while it closes.
+ */
+@Composable
+internal fun UpdateBanner(
+    version: String?,
+    visible: Boolean,
+    reducedMotion: Boolean,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var lastVersion by remember { mutableStateOf(version) }
+    SideEffect {
+        if (version != null) lastVersion = version
+    }
+    DockBanner(
+        visible = visible && version != null,
+        reducedMotion = reducedMotion,
+        icon = ShizukuIcons.Info,
+        text = "有新版本 ${version ?: lastVersion}",
+        action = "下载",
+        closeLabel = "关闭更新提示",
+        onAction = onDownload,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * A row the dock grows. The dock's bottom edge and every control in it stay where they are: only its top
+ * moves up, uncovering the row in place.
+ */
+@Composable
+private fun DockBanner(
+    visible: Boolean,
+    reducedMotion: Boolean,
+    icon: ImageVector,
+    text: String,
+    action: String,
+    closeLabel: String,
+    onAction: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = ShizukuTheme.colors
@@ -57,7 +115,7 @@ internal fun ClipboardPasteBanner(
             shrinkVertically(tween(motion, easing = ease), shrinkTowards = Alignment.Bottom) +
                 fadeOut(tween(motion / 2, easing = ease))
         },
-        label = "clipboardPasteBanner",
+        label = "dockBanner",
     ) {
         Row(
             modifier = Modifier
@@ -72,19 +130,19 @@ internal fun ClipboardPasteBanner(
                     .height(ShizukuTokens.TouchTarget)
                     // 4dp inside the dock's 16dp corner, so the pressed shape runs parallel to it.
                     .clip(ShizukuTokens.ShapeMenu)
-                    .clickable(role = Role.Button, onClick = onPaste)
+                    .clickable(role = Role.Button, onClick = onAction)
                     // The glyph's ink, not its 24dp box, starts on the line where "全部" starts below.
                     .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space12),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
             ) {
                 Icon(
-                    imageVector = ShizukuIcons.BlankPrints,
+                    imageVector = icon,
                     contentDescription = null,
                     tint = colors.inkSecondary,
                 )
                 Text(
-                    text = "刚复制的图片",
+                    text = text,
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.ink,
                     maxLines = 1,
@@ -92,7 +150,7 @@ internal fun ClipboardPasteBanner(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "粘贴",
+                    text = action,
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.accentInk,
                     maxLines = 1,
@@ -101,7 +159,7 @@ internal fun ClipboardPasteBanner(
             // Same column as the plus below it.
             IconAction(
                 icon = ShizukuIcons.Close,
-                label = "关闭粘贴提示",
+                label = closeLabel,
                 tint = colors.inkTertiary,
                 onClick = onDismiss,
             )
