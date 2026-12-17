@@ -80,7 +80,7 @@ class UpdateReminder(
             return
         } catch (err: IllegalArgumentException) {
             // Includes kotlinx SerializationException and an unreadable tag: GitHub answered something we cannot read.
-            Log.w(TAG, "检查新版本时无法解析发布信息", err)
+            Log.e(TAG, "检查新版本时无法解析发布信息", err)
             return
         }
         if (latest != null && configStore.currentDismissedReleaseTag() != latest.tagName) {
