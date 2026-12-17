@@ -150,8 +150,10 @@ class GalleryController(
                 }
                 _state.update { it.copy(config = config, configLoaded = true) }
                 if (config.isConfigured && configChanged) {
-                    refreshAll(isPullRefresh = false)
+                    // The last wall goes up before asking: a server that fails first would otherwise
+                    // find no wall to say it over, and the wall would then go up without the news.
                     showLastWall(config.serverBaseUrl)
+                    refreshAll(isPullRefresh = false)
                 } else if (!config.isConfigured) {
                     clipboard.hideBanner()
                     _state.update {
@@ -206,7 +208,7 @@ class GalleryController(
         }
     }
 
-    /** Pictures first, news later: whatever the server answers meanwhile wins. */
+    /** Pictures first, news later: whatever the server answers afterwards wins. */
     private suspend fun showLastWall(server: String) {
         val items = wallCache.read(server)
         rememberMediaAddresses(items)
