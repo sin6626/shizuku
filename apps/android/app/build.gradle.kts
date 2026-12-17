@@ -191,3 +191,19 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
 }
+
+// Robolectric would download its Android jar from Maven Central while the tests run, and a 429 there
+// fails every Robolectric test at once. Gradle resolves it instead, into the Gradle cache CI keeps,
+// and Robolectric only reads it from disk.
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
+dependencies { add(robolectricSdk.name, libs.robolectric.android.all) }
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+}
