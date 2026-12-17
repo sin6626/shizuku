@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { computeRows, type PlacedTile } from '../lib/gallery-layout';
@@ -27,7 +27,7 @@ function dayLabel(epochMs: number): string {
 const STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 /** A small print on the contact sheet: blue and white, in colour while it is the one on show. */
-function SheetPrint({
+const SheetPrint = memo(function SheetPrint({
   tile,
   active,
   eager,
@@ -53,7 +53,7 @@ function SheetPrint({
       data-testid={`media-tile-${item.id}`}
       data-index-id={item.id}
       data-active={active}
-      aria-label={item.title ?? '查看图片'}
+      aria-label={item.title ?? `${dayLabel(item.createdAt)}存的图`}
       style={{ left: tile.x, top: tile.y, width: tile.w, height: tile.h }}
       onPointerEnter={(event) => event.pointerType === 'mouse' && onActivate(item.id)}
       onFocus={() => onActivate(item.id)}
@@ -61,7 +61,7 @@ function SheetPrint({
       <MediaPrint item={item} renderedWidth={tile.w} keepMono eager={eager} />
     </Link>
   );
-}
+});
 
 export interface IndexViewProps extends Omit<GalleryViewProps, 'onActionError'> {
   /** Every picture on this wall; numbers the drops. Unknown on pages that show only part of the wall. */

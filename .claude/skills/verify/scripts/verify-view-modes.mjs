@@ -154,6 +154,8 @@ async function checkIndexSheet(page, checks, recordCheck) {
         inColour: prints.filter((p) => p.colour).map((p) => p.id),
         onPlate: document.querySelector('[data-testid="index-preview"]')?.dataset.flipId ?? null,
         caption: document.querySelector('[data-testid="index-caption"]')?.textContent ?? null,
+        // The wall develops slowly (900ms); on the sheet a print must keep up with a sweeping pointer
+        develop: getComputedStyle(document.querySelector('.sz-contact .sz-color')).transitionDuration,
       };
     });
   await page.mouse.move(1000, 500);
@@ -171,7 +173,8 @@ async function checkIndexSheet(page, checks, recordCheck) {
       rest.worstShape < 0.03 &&
       rest.inColour.length === 1 && rest.inColour[0] === rest.onPlate &&
       pointed.onPlate === other && pointed.inColour.length === 1 && pointed.inColour[0] === other &&
-      /\d+ × \d+/.test(pointed.caption ?? ''),
+      /\d+ × \d+/.test(pointed.caption ?? '') &&
+      rest.develop.split(',')[0].trim() === '0.22s',
     { other, rest, pointed },
   );
 }
