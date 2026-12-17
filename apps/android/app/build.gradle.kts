@@ -192,17 +192,17 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
-// Robolectric would download its Android jar from Maven Central while the tests run, and a 429 there
-// fails every Robolectric test at once. Gradle resolves it instead, into the Gradle cache CI keeps,
-// and Robolectric only reads it from disk.
-val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
-dependencies {
-    add(robolectricSdk.name, libs.android.all.api34)
-    add(robolectricSdk.name, libs.android.all.api35)
+// Robolectric would download its Android jars from Maven Central while the tests run, and a 429 there
+// fails every Robolectric test at once. Gradle resolves them instead, into the Gradle cache CI keeps,
+// and Robolectric only reads them from disk. One configuration per jar: both are versions of the same
+// module, and in a single configuration Gradle would keep only the newer one.
+val robolectricSdks = listOf(libs.android.all.api34, libs.android.all.api35).mapIndexed { index, jar ->
+    configurations.create("robolectricSdk$index") { isTransitive = false }
+        .also { dependencies.add(it.name, jar) }
 }
 val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
 val prepareRobolectricSdk = tasks.register<Sync>("prepareRobolectricSdk") {
-    from(robolectricSdk)
+    from(robolectricSdks)
     into(robolectricSdkDir)
 }
 tasks.withType<Test>().configureEach {
