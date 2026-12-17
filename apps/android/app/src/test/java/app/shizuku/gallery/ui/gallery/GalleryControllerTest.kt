@@ -23,6 +23,7 @@ import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import app.shizuku.gallery.ui.viewer.computeViewerPullScale
 import app.shizuku.gallery.ui.viewer.shouldDismissViewerPull
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +70,9 @@ class GalleryControllerTest {
     private lateinit var configStore: ShizukuConfigStore
     private lateinit var controller: GalleryController
 
+    /** A coroutine of the controller that died; without this a test would only see the state never coming. */
+    private val crashes = CopyOnWriteArrayList<Throwable>()
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -85,7 +89,9 @@ class GalleryControllerTest {
         server.start()
 
         dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        controllerScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, err -> crashes.add(err) },
+        )
         val dsFile = File(tempFolder.newFolder("ds"), "gallery_controller_test.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(scope = dataStoreScope) { dsFile }
         configStore = ShizukuConfigStore(dataStore)
@@ -115,6 +121,9 @@ class GalleryControllerTest {
         controller.start()
         // Repeated start() across configuration changes must stay idempotent
         controller.start()
+        // The app is up once it has read its settings. A first `data` read that DataStore (up to 1.2)
+        // races with a write takes the write's version without its value and so never sees that write.
+        runBlocking { waitUntil { controller.state.value.configLoaded } }
     }
 
     @After
@@ -290,7 +299,8 @@ class GalleryControllerTest {
         val known = ShizukuJson.decodeFromString(AdminMediaDto.serializer(), mediaJson("m1", "private"))
         WallCache(database.mediaCacheDao()).write(baseUrl, listOf(known))
         serve { null }
-        connect()
+        // Saved before, as on a start; connect() would also say "saved", which may land after the failure.
+        configStore.save(baseUrl, "shz_ok")
         waitUntil { controller.state.value.mediaItems.map { it.id } == listOf("m1") }
         waitUntil { controller.state.value.feedback?.isError == true }
         assertEquals(listOf("m1"), controller.state.value.mediaItems.map { it.id })
@@ -383,7 +393,8 @@ class GalleryControllerTest {
         assertTrue(bodies.any { it == """POST /api/v1/collections {"name":"海边"}""" })
 
         controller.recognizeText(controller.state.value.mediaItems.single())
-        waitUntil { controller.state.value.mediaItems.single().ocrText == "蓝晒笔记" }
+        // The text lands before the message about it does.
+        waitUntil { controller.state.value.mediaItems.single().ocrText == "蓝晒笔记" && !controller.state.value.isRecognizing }
         assertTrue(bodies.any { it.startsWith("PATCH /api/v1/media/m1/ocr") && it.contains("蓝晒笔记") })
         assertEquals("识别到 4 字", controller.state.value.feedback?.message)
     }
@@ -476,6 +487,7 @@ class GalleryControllerTest {
     private suspend fun waitUntil(timeoutMs: Long = 3_000L, predicate: suspend () -> Boolean) {
         val start = System.currentTimeMillis()
         while (!predicate()) {
+            crashes.firstOrNull()?.let { throw AssertionError("A GalleryController coroutine crashed", it) }
             if (System.currentTimeMillis() - start > timeoutMs) {
                 throw AssertionError("Timed out waiting for expected GalleryController state")
             }
