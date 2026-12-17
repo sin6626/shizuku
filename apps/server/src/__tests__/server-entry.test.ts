@@ -277,9 +277,9 @@ describe('Server configuration validation and graceful HTTP lifecycle', () => {
   it('handles SIGTERM gracefully in a standalone server process and exits with code 0', async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'shizuku-sigterm-'));
     const adminHash = await hashPassword('sigterm-test-password');
-    const tsxBin = path.join(SERVER_PKG_DIR, 'node_modules', '.bin', 'tsx');
-
-    const child = spawn(tsxBin, [SERVER_ENTRY_TS_PATH], {
+    // Plain node with tsx as a loader: the signal reaches the server itself. The tsx CLI sits in between and relays
+    // signals, giving the child only 30ms to acknowledge before it SIGKILLs it and exits 143, which a busy CI machine misses.
+    const child = spawn(process.execPath, ['--import', 'tsx', SERVER_ENTRY_TS_PATH], {
       cwd: SERVER_PKG_DIR,
       env: {
         ...process.env,
