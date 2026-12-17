@@ -7,7 +7,6 @@ import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -23,6 +22,7 @@ import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.queue.PendingUploadDao
 import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.ShizukuDatabase
+import app.shizuku.gallery.core.queue.openTestDatabase
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import kotlinx.coroutines.CoroutineDispatcher
@@ -151,9 +151,7 @@ class LocalImageIngestSessionTest {
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
         val workManager = WorkManager.getInstance(context)
-        database = Room.inMemoryDatabaseBuilder(context, ShizukuDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = openTestDatabase(context)
 
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {

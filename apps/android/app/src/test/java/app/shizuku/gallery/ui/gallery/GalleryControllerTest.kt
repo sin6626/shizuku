@@ -2,7 +2,6 @@ package app.shizuku.gallery.ui.gallery
 
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -18,6 +17,7 @@ import app.shizuku.gallery.core.network.ShizukuJson
 import app.shizuku.gallery.core.ocr.OcrResult
 import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.queue.ShizukuDatabase
+import app.shizuku.gallery.core.queue.openTestDatabase
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
@@ -81,9 +81,7 @@ class GalleryControllerTest {
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
         workManager = WorkManager.getInstance(context)
-        database = Room.inMemoryDatabaseBuilder(context, ShizukuDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = openTestDatabase(context)
 
         server = MockWebServer()
         server.start()

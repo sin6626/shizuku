@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -29,6 +28,7 @@ import app.shizuku.gallery.core.ocr.OcrResult
 import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.queue.AndroidUploadContentResolver
 import app.shizuku.gallery.core.queue.ShizukuDatabase
+import app.shizuku.gallery.core.queue.openTestDatabase
 import app.shizuku.gallery.core.queue.UploadContentResolver
 import app.shizuku.gallery.core.queue.UploadProcessor
 import app.shizuku.gallery.core.queue.UploadQueueRepository
@@ -153,9 +153,7 @@ class ShareIngestActivityTest {
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
         val workManager = WorkManager.getInstance(context)
-        database = Room.inMemoryDatabaseBuilder(context, ShizukuDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = openTestDatabase(context)
 
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {

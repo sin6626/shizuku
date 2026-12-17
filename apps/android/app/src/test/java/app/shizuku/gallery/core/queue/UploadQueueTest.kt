@@ -1,7 +1,6 @@
 package app.shizuku.gallery.core.queue
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -78,9 +77,7 @@ class UploadQueueTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, wmConfig)
         workManager = WorkManager.getInstance(context)
 
-        database = Room.inMemoryDatabaseBuilder(context, ShizukuDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
+        database = openTestDatabase(context)
 
         server = MockWebServer()
         server.start()
