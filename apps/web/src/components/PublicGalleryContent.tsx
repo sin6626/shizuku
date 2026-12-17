@@ -118,12 +118,22 @@ export function PublicGalleryContent({
   );
 
   if (viewMode !== 'wall') {
-    const View = viewMode === 'hall' ? HallView : IndexView;
     return (
       <>
         {banner}
         <Suspense fallback={null}>
-          <View {...shared} items={items} lead={lead} tail={tail} />
+          {viewMode === 'hall' ? (
+            <HallView {...shared} items={items} lead={lead} tail={tail} />
+          ) : (
+            // Drops are numbered across the whole wall, so only the unfiltered wall knows them.
+            <IndexView
+              {...shared}
+              items={items}
+              total={collection || hasFilters ? undefined : total}
+              lead={lead}
+              tail={tail}
+            />
+          )}
         </Suspense>
       </>
     );

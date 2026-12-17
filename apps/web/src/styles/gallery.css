@@ -713,54 +713,57 @@ html:has(.sz-page[data-view="hall"]) {
   white-space: nowrap;
 }
 
-/* ---- C · Blue-ink index ---- */
+/* ---- C · Contact sheet: the pictures are the index ---- */
 .sz-index > nav {
   width: 42%;
-  padding: 12px 32px 96px var(--edge);
-  color: var(--color-accent-ink);
+  padding: 4px 32px 120px var(--edge);
 }
 
 .sz-index h2 {
-  margin: 32px 0 6px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 26px 0 10px;
+  color: var(--color-accent-ink);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
 }
 
-.sz-index > nav > div:first-of-type h2 {
-  margin-top: 8px;
+.sz-index h2 span {
+  color: var(--color-text-tertiary);
+  font-weight: 400;
 }
 
-.sz-index a {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: baseline;
-  border-radius: 4px;
-  font-size: 34px;
-  font-weight: 500;
-  line-height: 44px;
-  letter-spacing: -0.015em;
-  transition: color var(--motion-quick) var(--motion-curve);
+.sz-index section:first-child h2 {
+  margin-top: 12px;
 }
 
-.sz-index a span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sz-contact {
+  position: relative;
 }
 
-.sz-index a i {
-  font-size: 13px;
-  font-style: normal;
-  letter-spacing: 0;
+/* Every print keeps its own shape; the one on show is in colour, and colour is all that marks it */
+.sz-contact > a {
+  position: absolute;
 }
 
-.sz-index a[data-active="true"] {
-  color: var(--color-text);
+.sz-contact > a:focus-visible {
+  outline-width: 2px;
+  outline-style: solid;
+  outline-offset: 2px;
+}
+
+.sz-contact .sz-color {
+  transition: opacity 220ms var(--motion-curve);
+}
+
+.sz-contact > a:not([data-active="true"]) .sz-color {
+  opacity: 0;
 }
 
 .sz-plate {
+  --cap: 34px;
   position: fixed;
   top: 68px;
   right: 0;
@@ -771,9 +774,38 @@ html:has(.sz-page[data-view="hall"]) {
   background: var(--color-plate);
 }
 
+/* Room under the picture for one line of caption */
 .sz-plate > div {
-  width: min(58vw - 64px, (100svh - 68px - 64px) * var(--ratio));
+  width: min(58vw - 64px, (100svh - 68px - 64px - var(--cap)) * var(--ratio));
   aspect-ratio: var(--ratio);
+  margin-bottom: var(--cap);
+}
+
+.sz-plate > p {
+  position: absolute;
+  right: 32px;
+  bottom: 14px;
+  left: 32px;
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.sz-plate > p b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.sz-plate > p span {
+  flex: none;
 }
 
 .sz-plate .sz-print {
@@ -942,12 +974,8 @@ html:has(.sz-page[data-view="hall"]) {
     padding: calc(32svh + 8px) var(--edge) calc(68svh - 136px);
   }
 
-  .sz-index a {
-    font-size: 20px;
-    line-height: 36px;
-  }
-
   .sz-plate {
+    --cap: 22px;
     top: 60px;
     z-index: 10;
     width: 100%;
@@ -955,7 +983,15 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-plate > div {
-    width: min(100vw - 24px, (32svh - 24px) * var(--ratio));
+    width: min(100vw - 24px, (32svh - 24px - var(--cap)) * var(--ratio));
+  }
+
+  .sz-plate > p {
+    right: 12px;
+    bottom: 6px;
+    left: 12px;
+    gap: 12px;
+    font-size: 12px;
   }
 
   .sz-index .sz-lead h1 {
