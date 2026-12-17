@@ -205,7 +205,8 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     const picture = document.querySelector('[data-testid="index-preview"]').getBoundingClientRect();
     return {
       barWidth: bar.width,
-      screen: document.documentElement.clientWidth,
+      // The page without the room kept for a scrollbar, whether or not the sheet is long enough to scroll
+      screen: document.body.clientWidth,
       plateTop: plate.top - bar.bottom,
       air: Math.min(
         picture.left - plate.left,

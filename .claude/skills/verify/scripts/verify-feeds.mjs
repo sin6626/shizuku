@@ -92,10 +92,12 @@ export async function runFeedsSuite({ page, cfg, checks }) {
     await page.press('body', 'Escape');
     await page.waitForTimeout(900);
     const landed = await page.evaluate((rowId) => {
-      const row = document.querySelector(`[data-index-id="${rowId}"]`).getBoundingClientRect();
+      const print = document.querySelector(`[data-index-id="${rowId}"]`).getBoundingClientRect();
+      const plate = document.querySelector('.sz-plate').getBoundingClientRect();
       return {
         preview: document.querySelector('[data-testid="index-preview"]').dataset.flipId,
-        rowHeight: Math.round(((row.top + row.height / 2) / window.innerHeight) * 100),
+        // The print is in full view under the picture that lies over the top of the list
+        inView: print.top >= plate.bottom - 1 && print.bottom <= window.innerHeight + 1,
         scrollY: Math.round(window.scrollY),
       };
     }, id);
@@ -103,7 +105,7 @@ export async function runFeedsSuite({ page, cfg, checks }) {
       checks,
       'feed-index-goes-on-from-the-picture-last-looked-at',
       landed.preview === id &&
-        Math.abs(landed.rowHeight - 46) <= 3 &&
+        landed.inView &&
         landed.scrollY === scrollWhileCovered,
       { id, scrollWhileCovered, ...landed },
     );

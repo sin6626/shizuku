@@ -2,7 +2,7 @@ import path from 'node:path';
 
 const MODES = [
   { key: 'hall', label: 'B porcelain hall' },
-  { key: 'index', label: 'C blue-ink index' },
+  { key: 'index', label: 'C contact sheet' },
   { key: 'wall', label: 'A blue-and-white rows' },
 ];
 
@@ -132,6 +132,51 @@ async function checkHallWalk(page, checks, recordCheck) {
 }
 
 /**
+ * The index is a contact sheet: every print keeps its picture's shape, only the one on show is in colour, and
+ * pointing at another print puts that one on the plate.
+ */
+async function checkIndexSheet(page, checks, recordCheck) {
+  const look = () =>
+    page.evaluate(async () => {
+      const { items } = await (await fetch('/api/v1/public/wall')).json();
+      const ratio = Object.fromEntries(items.map((m) => [m.id, m.width / m.height]));
+      const prints = [...document.querySelectorAll('.sz-contact > a')].map((a) => {
+        const r = a.getBoundingClientRect();
+        return {
+          id: a.dataset.indexId,
+          off: Math.abs(r.width / r.height / ratio[a.dataset.indexId] - 1),
+          colour: Number(getComputedStyle(a.querySelector('.sz-color')).opacity) > 0.5,
+        };
+      });
+      return {
+        prints: prints.length,
+        worstShape: Math.max(...prints.map((p) => p.off)),
+        inColour: prints.filter((p) => p.colour).map((p) => p.id),
+        onPlate: document.querySelector('[data-testid="index-preview"]')?.dataset.flipId ?? null,
+        caption: document.querySelector('[data-testid="index-caption"]')?.textContent ?? null,
+      };
+    });
+  await page.mouse.move(1000, 500);
+  await page.waitForTimeout(400);
+  const rest = await look();
+  const other = await page.evaluate(() => document.querySelectorAll('.sz-contact > a')[2]?.dataset.indexId);
+  await page.hover(`[data-index-id="${other}"]`, { label: 'point at another print on the sheet' });
+  await page.waitForTimeout(500);
+  const pointed = await look();
+  await page.mouse.move(1000, 500);
+  recordCheck(
+    checks,
+    'desktop-1440-view-index-sheet-uncropped-and-only-the-one-on-show-in-colour',
+    rest.prints > 3 &&
+      rest.worstShape < 0.03 &&
+      rest.inColour.length === 1 && rest.inColour[0] === rest.onPlate &&
+      pointed.onPlate === other && pointed.inColour.length === 1 && pointed.inColour[0] === other &&
+      /\d+ × \d+/.test(pointed.caption ?? ''),
+    { other, rest, pointed },
+  );
+}
+
+/**
  * The public wall hangs three ways. For each: it shows every public picture, survives a reload,
  * opens a picture and gives focus back, and never scrolls the page sideways.
  */
@@ -196,6 +241,9 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     screenshots.push(await capturePng(page, path.join(evidenceDir, `${prefix}-view-${key}.png`)));
     if (key === 'hall' && !mobile) {
       await checkHallWalk(page, checks, recordCheck);
+    }
+    if (key === 'index' && !mobile) {
+      await checkIndexSheet(page, checks, recordCheck);
     }
 
     // Open the first picture and come back to the same place
