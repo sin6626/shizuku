@@ -209,8 +209,11 @@ export async function computeBlobSha256Hex(blob: Blob): Promise<string> {
 /** Names cameras, phones, chat apps and the clipboard make up; none of them says what the picture is. */
 const MADE_UP_NAMES = [
   /^(image|unnamed|untitled|download|未命名|下载|无标题)[\s_\-\d().]*$/i,
-  /^(img|dsc[nf]?|pxl|mvimg|pict?|vid|wp|photo|mmexport|wechatimg)[\s_-]?\d[\w\s\-().:]*$/i,
+  // After the device prefix only numbers, separators and the suffixes devices add (IMG-…-WA0001, PXL_….MP)
+  /^(img|dsc[nf]?|pxl|mvimg|pict?|vid|wp|photo|mmexport|wechatimg)[\s_-]?\d[\d\s_\-().:]*(?:[_.-](?:wa|mp|hdr|edited?)\d*[\d\s_\-().:]*)*$/i,
+  // A screenshot keeps nothing a person typed after it worth a title (Android appends the app: Screenshot_…_Chrome)
   /^(screen\s?shot|screen\s?recording|snapshot|pasted[\s_-]?image|snipaste|weixin image|微信图片|qq图片|屏幕截图|屏幕快照|截屏|截图)(?=$|[^\p{L}])/iu,
+  // Only numbers: a timestamp or a counter. A real title like "1984" is lost too, which is the lesser harm
   /^[\d\s_\-.:()]+$/,
   /^(?=.*\d)(?=.*[a-z])[a-z\d]{16,}$/i,
   /^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i,

@@ -11,6 +11,8 @@ describe('upload titles', () => {
       'IMG-20251201-WA0001.jpg',
       'DSC_0001.jpg',
       'PXL_20251201_123456789.jpg',
+      'PXL_20251201_123456789.MP.jpg',
+      'IMG_1234 (1).JPG',
       'Screenshot 2025-12-01 at 10.30.00.png',
       'Screen Shot 2025-12-01 at 10.30.00.png',
       'Screenshot_20251201-103000.png',
@@ -36,5 +38,8 @@ describe('upload titles', () => {
     expect(titleFromFileName('images of kyoto.jpg')).toBe('images of kyoto');
     expect(titleFromFileName('截图工具教程.png')).toBe('截图工具教程');
     expect(titleFromFileName('2049 poster.jpg')).toBe('2049 poster');
+    expect(titleFromFileName('photo 2024 kyoto trip.jpg')).toBe('photo 2024 kyoto trip');
+    expect(titleFromFileName('Img2Img result.png')).toBe('Img2Img result');
+    expect(titleFromFileName('Pic 1 of my cat.jpg')).toBe('Pic 1 of my cat');
   });
 });
