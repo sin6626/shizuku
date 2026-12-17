@@ -775,17 +775,22 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 /* Room under the picture for one line of caption */
-.sz-plate > div {
-  width: min(58vw - 64px, (100svh - 68px - 64px - var(--cap)) * var(--ratio));
-  aspect-ratio: var(--ratio);
-  margin-bottom: var(--cap);
+.sz-plate > figure {
+  position: relative;
+  margin: 0 0 var(--cap);
 }
 
-.sz-plate > p {
+.sz-plate figure > div {
+  width: min(58vw - 64px, (100svh - 68px - 64px - var(--cap)) * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+
+/* The caption hangs from the picture's left edge and may run on to the plate's right margin */
+.sz-plate figcaption {
   position: absolute;
-  right: 32px;
-  bottom: 14px;
-  left: 32px;
+  top: calc(100% + 10px);
+  left: 0;
+  max-width: calc(50% + 29vw - 32px);
   display: flex;
   gap: 14px;
   align-items: baseline;
@@ -796,7 +801,7 @@ html:has(.sz-page[data-view="hall"]) {
   white-space: nowrap;
 }
 
-.sz-plate > p b {
+.sz-plate figcaption b {
   min-width: 0;
   overflow: hidden;
   color: var(--color-text);
@@ -804,7 +809,7 @@ html:has(.sz-page[data-view="hall"]) {
   text-overflow: ellipsis;
 }
 
-.sz-plate > p span {
+.sz-plate figcaption span {
   flex: none;
 }
 
@@ -982,14 +987,21 @@ html:has(.sz-page[data-view="hall"]) {
     height: 32svh;
   }
 
-  .sz-plate > div {
+  .sz-plate figure > div {
     width: min(100vw - 24px, (32svh - 24px - var(--cap)) * var(--ratio));
   }
 
-  .sz-plate > p {
+  /* On a phone the picture is small: the caption runs along the bottom of the plate instead */
+  .sz-plate > figure {
+    position: static;
+  }
+
+  .sz-plate figcaption {
+    top: auto;
     right: 12px;
     bottom: 6px;
     left: 12px;
+    max-width: none;
     gap: 12px;
     font-size: 12px;
   }

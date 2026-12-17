@@ -207,7 +207,7 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
       </nav>
       <div ref={plateRef} className="sz-plate">
         {active && (
-          <>
+          <figure>
             <div
               key={active.id}
               data-testid="index-preview"
@@ -221,7 +221,7 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
             >
               <MediaPrint item={active} renderedWidth={840} eager />
             </div>
-            <p data-testid="index-caption">
+            <figcaption data-testid="index-caption">
               {active.title && <b>{active.title}</b>}
               {total !== undefined && <span className="tabular-nums">第 {total - activeIndex} 滴</span>}
               <span className="tabular-nums">
@@ -229,8 +229,8 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
                 {format && ` · ${format}`}
               </span>
               <span>{dayLabel(active.createdAt)}</span>
-            </p>
-          </>
+            </figcaption>
+          </figure>
         )}
       </div>
     </div>
