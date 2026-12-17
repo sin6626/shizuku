@@ -113,7 +113,7 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun fetchFailsLoudlyOnUnreadableBodyAndRetriesOnHttpError() = runTest {
+    fun fetchRejectsUnreadableBodyAndRaisesIOExceptionOnHttpError() = runTest {
         withServer { server ->
             server.enqueue(MockResponse().setBody("""{"message":"Not Found"}"""))
             server.enqueue(
