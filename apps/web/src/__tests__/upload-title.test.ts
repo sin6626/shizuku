@@ -42,4 +42,10 @@ describe('upload titles', () => {
     expect(titleFromFileName('Img2Img result.png')).toBe('Img2Img result');
     expect(titleFromFileName('Pic 1 of my cat.jpg')).toBe('Pic 1 of my cat');
   });
+
+  it('answers at once for a long crafted name', () => {
+    const start = performance.now();
+    titleFromFileName('img1' + '_wa1'.repeat(60) + '!.png');
+    expect(performance.now() - start).toBeLessThan(50);
+  });
 });
