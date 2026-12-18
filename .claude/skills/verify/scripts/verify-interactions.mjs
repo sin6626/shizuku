@@ -76,6 +76,10 @@ try {
   const page = task.page('p1');
   // Hover, focus and the clipboard must not depend on whether a person is using this computer meanwhile.
   await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  // ego keeps a task's window off screen, and a window off screen draws no frames of its own: a screenshot taken while
+  // a page is still loading then waits for the load to end (8s on the dark suite's slow cold reload), and others time
+  // out. An open screencast counts as someone watching, so the page keeps drawing as it would on screen.
+  await page.cdp('Page.startScreencast', { format: 'jpeg', quality: 1, maxWidth: 16, maxHeight: 16 });
   // Nor may the suite overwrite what that person has just copied.
   await page.cdp('Page.enable');
   await page.cdp('Page.addScriptToEvaluateOnNewDocument', {

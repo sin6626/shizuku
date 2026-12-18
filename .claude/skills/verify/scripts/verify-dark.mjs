@@ -14,7 +14,8 @@ import { capturePng, collectDiagnostics, hasZeroErrors, recordCheck, setViewport
  * Mean brightness (0-255) of an 8-bit RGB or RGBA PNG, as Chrome writes screenshots. The browser
  * runtime here cannot load native image libraries, and zlib plus the five PNG filters is all it takes.
  */
-function pngBrightness(png) {
+/** Mean brightness of a PNG, over its first `rows` rows (all of them by default). */
+function pngBrightness(png, rows = Infinity) {
   let pos = 8;
   let width = 0;
   let height = 0;
@@ -39,7 +40,8 @@ function pngBrightness(png) {
   const stride = width * channels;
   let previous = Buffer.alloc(stride);
   let sum = 0;
-  for (let y = 0; y < height; y += 1) {
+  const counted = Math.min(height, rows);
+  for (let y = 0; y < counted; y += 1) {
     const filter = raw[y * (stride + 1)];
     const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
     const row = Buffer.alloc(stride);
@@ -66,7 +68,7 @@ function pngBrightness(png) {
     }
     previous = row;
   }
-  return sum / (width * height);
+  return sum / (width * counted);
 }
 
 const DESK = { width: 1440, height: 900, mobile: false };
@@ -248,8 +250,11 @@ async function reloadWithoutWhite(ctx, name, url, strip) {
     await page.goto(url, { waitUntil: 'commit', timeout: 15_000 });
     const start = Date.now();
     while (Date.now() - start < 1600) {
-      const shot = await page.cdp('Page.captureScreenshot', { format: 'png', clip: { ...strip, scale: 1 } });
-      levels.push({ ms: Date.now() - start, mean: Math.round(pngBrightness(Buffer.from(shot.data, 'base64'))) });
+      // A clip only a few pixels tall does not come back while a page loads on a 1x screen (it waits for the load to
+      // end), so a taller band is taken from the same top edge and only the strip's own rows are measured
+      const band = { ...strip, height: Math.max(strip.height, 120), scale: 1 };
+      const shot = await page.cdp('Page.captureScreenshot', { format: 'png', clip: band });
+      levels.push({ ms: Date.now() - start, mean: Math.round(pngBrightness(Buffer.from(shot.data, 'base64'), strip.height)) });
     }
     await page.waitForFunction(() => document.readyState === 'complete', undefined, { timeout: 15_000 });
   } finally {
