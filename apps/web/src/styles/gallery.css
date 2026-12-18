@@ -712,14 +712,18 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 .sz-hall .sz-lead {
+  --lead: 560px;
   flex: none;
-  max-width: 560px;
+  max-width: var(--lead);
   margin-right: 120px;
 }
 
+/* The name is sized to fit its own room (--name-em is its width in em), so the first work never hangs over its end;
+   a name too long even at the smallest size wraps inside the room instead of running under the works */
 .sz-hall .sz-lead h1 {
-  font-size: clamp(96px, 22svh, 220px);
-  white-space: nowrap;
+  font-size: max(72px, min(clamp(96px, 22svh, 220px), var(--lead) / var(--name-em, 4)));
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 699px) {
@@ -862,11 +866,11 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-hall .sz-lead {
-    max-width: 76vw;
+    --lead: 76vw;
     margin-right: 48px;
   }
 
   .sz-hall .sz-lead h1 {
-    font-size: 88px;
+    font-size: max(48px, min(88px, var(--lead) / var(--name-em, 4)));
   }
 }

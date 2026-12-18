@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { useCopyLink } from '../lib/use-copy-link';
 import { useContentWidth } from './PositionedGrid';
@@ -46,7 +46,11 @@ export function CollectionLead(props: {
   readonly onActionError: (message: string) => void;
 }) {
   return (
-    <div className="sz-lead" data-testid="collection-heading">
+    <div
+      className="sz-lead"
+      data-testid="collection-heading"
+      style={{ '--name-em': nameWidthInEm(props.collection.name) } as CSSProperties}
+    >
       <OpeningText {...props} />
     </div>
   );

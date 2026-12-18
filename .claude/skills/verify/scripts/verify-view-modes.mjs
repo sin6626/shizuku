@@ -183,6 +183,56 @@ async function checkIndexSheet(page, checks, recordCheck) {
  * The public wall hangs three ways. For each: it shows every public picture, survives a reload,
  * opens a picture and gives focus back, and never scrolls the page sideways.
  */
+/**
+ * In the hall a collection's name is the first thing hung: it stands whole in its own room, in the display voice, and
+ * the first work hangs after it, never over its last character (1440×900 once cut 「究」 of 「蓝白研究」 in half).
+ */
+async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefix) {
+  const { webUrl, evidenceDir, seed } = cfg;
+  const was = await page.evaluate(() => localStorage.getItem('shizuku:view'));
+  await page.evaluate(() => localStorage.setItem('shizuku:view', 'hall'));
+  const leads = [];
+  for (const slug of seed.publicCollectionSlugs) {
+    await page.goto(`${webUrl}/c/${slug}`);
+    await page.waitForSelector('.sz-hall .sz-lead h1', { state: 'visible', timeout: 10_000 });
+    await page.waitForSelector('.sz-hall .sz-work', { state: 'visible', timeout: 10_000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(600);
+    leads.push(
+      await page.evaluate(() => {
+        const h1 = document.querySelector('.sz-hall .sz-lead h1');
+        const range = document.createRange();
+        range.selectNodeContents(h1);
+        const text = range.getBoundingClientRect();
+        const lead = h1.parentElement.getBoundingClientRect();
+        const work = document.querySelector('.sz-hall .sz-work').getBoundingClientRect();
+        const style = getComputedStyle(h1);
+        return {
+          name: h1.textContent,
+          size: parseFloat(style.fontSize),
+          lines: Math.round(text.height / parseFloat(style.lineHeight)),
+          textRight: Math.round(text.right),
+          leadRight: Math.round(lead.right),
+          workLeft: Math.round(work.left),
+          spills: h1.scrollWidth > h1.clientWidth + 1,
+          voice: style.fontFamily.includes('LXGW WenKai Screen') && document.fonts.check(`${style.fontSize} "LXGW WenKai Screen"`, h1.textContent),
+        };
+      }),
+    );
+  }
+  screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-lead-clear-of-the-first-work.png`)));
+  await page.evaluate((view) => (view ? localStorage.setItem('shizuku:view', view) : localStorage.removeItem('shizuku:view')), was);
+  await page.goto(`${webUrl}/`);
+  await page.waitForSelector('[data-testid="public-masonry"]', { state: 'visible', timeout: 10_000 });
+  helpers.recordCheck(
+    checks,
+    `${prefix}-view-hall-lead-stands-clear-of-the-first-work`,
+    leads.length > 0 &&
+      leads.every((l) => l.voice && !l.spills && l.textRight <= l.leadRight + 1 && l.textRight < l.workLeft),
+    { leads },
+  );
+}
+
 export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile, helpers }) {
   const { webUrl, evidenceDir, seed } = cfg;
   const { capturePng, collectDiagnostics, hasZeroErrors, recordCheck } = helpers;
@@ -306,6 +356,7 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
   if (!mobile) {
     await checkSwitchHover(page, checks, recordCheck);
   }
+  await checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefix);
 }
 
 /** Pointed at, a way of hanging that is not on show develops in full and lifts 2px; the one on show stays put. */
