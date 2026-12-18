@@ -1,6 +1,7 @@
 import type { PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
 import { useState } from 'react';
 
+import { ColophonLine } from './ColophonLine';
 import { DropNo, formatDropDate } from './DropNo';
 import { Saying } from './Saying';
 
@@ -79,6 +80,7 @@ export function Colophon({
   const [first, last] = [formatDropDate(Math.min(...days)), formatDropDate(Math.max(...days))];
   return (
     <footer className="sz-colophon" data-testid="wall-colophon">
+      <ColophonLine />
       <p className="sz-colophon-title">汇成一墙</p>
       <p className="sz-colophon-note">
         {keeper !== null && <span>{keeper} 攒</span>}

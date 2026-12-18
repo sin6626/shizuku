@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { setWaterLevel } from '../lib/water-level';
+
 /** The name as it is signed: 雫 in the display voice, then shizuku in its Latin italic. */
 export function BrandMark() {
   return (
@@ -33,6 +35,7 @@ export function WaterLine({ seen }: { readonly seen: number }) {
       const level = Math.min(1, reach * seen);
       line.style.setProperty('--level', String(level));
       line.dataset.level = level.toFixed(3);
+      setWaterLevel(level);
     };
     const ask = () => {
       frame ||= requestAnimationFrame(update);
@@ -48,6 +51,7 @@ export function WaterLine({ seen }: { readonly seen: number }) {
       document.removeEventListener('scroll', ask, { capture: true });
       window.removeEventListener('resize', ask);
       grows.disconnect();
+      setWaterLevel(0);
     };
   }, [seen]);
 

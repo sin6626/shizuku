@@ -161,12 +161,47 @@
   text-align: center;
 }
 
-.sz-colophon::before {
-  content: "";
+/* The short hairline over the title; the drawing around it gives a falling drop and its ripple room to move */
+.sz-colophon-line {
+  position: relative;
   width: 48px;
   height: 1px;
   margin-bottom: 22px;
-  background: var(--color-line-strong);
+}
+
+.sz-colophon-line svg {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  width: 200px;
+  height: 56px;
+  margin-left: -100px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sz-colophon-rest,
+.sz-colophon-tint,
+.sz-colophon-ring {
+  fill: none;
+  stroke-width: 1;
+}
+
+.sz-colophon-rest {
+  stroke: var(--color-line-strong);
+}
+
+.sz-colophon-tint {
+  stroke: var(--color-accent-ink);
+}
+
+.sz-colophon-ring {
+  stroke: var(--color-accent-ink);
+  stroke-width: 0.75;
+}
+
+.sz-colophon-bead {
+  fill: var(--color-accent-ink);
 }
 
 .sz-colophon-title {
