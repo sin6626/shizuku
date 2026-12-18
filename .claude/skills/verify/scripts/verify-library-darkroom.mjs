@@ -147,7 +147,12 @@ function readTrash() {
   const days = document.querySelector('[data-testid^="trash-days-"]');
   const purge = document.querySelector('[data-testid="batch-purge-btn"]');
   const restore = document.querySelector('[data-testid="batch-restore-btn"]');
+  const pick = days?.parentElement?.querySelector('.sz-pick') ?? null;
+  const a = days?.getBoundingClientRect();
+  const b = pick?.getBoundingClientRect();
   return {
+    // The chip and the pick circle share a tile however short it is
+    chipClear: Boolean(a && b) && (a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top),
     title: head?.querySelector('h1')?.textContent ?? '',
     titleVoice: window.__voice(head?.querySelector('h1')),
     rule: head?.querySelector('p')?.textContent ?? '',
@@ -326,6 +331,7 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
             trash.titleVoice === 'display' &&
             trash.rule.includes('30 天') &&
             /^剩 \d+ 天$/.test(trash.daysText) &&
+            trash.chipClear &&
             trash.daysVoice === 'data' &&
             trash.purge?.fill === trash.danger &&
             trash.purge.text === '彻底删除 1 张' &&
