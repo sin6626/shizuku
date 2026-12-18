@@ -14,6 +14,7 @@ import { subscribeLibraryMutated } from '../lib/library-events';
 import {
   LibraryWorkspaceContext,
   type LibraryUploadScope,
+  type LibraryWait,
   type LibraryWorkspaceContextValue,
 } from '../lib/library-workspace-context';
 import { useUploads } from '../lib/use-uploads';
@@ -59,8 +60,10 @@ export function LibraryLayout() {
   const [createColOpen, setCreateColOpen] = useState(false);
 
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
-  const [hasToolbar, setHasToolbar] = useState(false);
-  const [isFetching, setIsFetching] = useState(false);
+  // Guessed from the address so the top bar is right from the first frame, before the page says
+  const [hasToolbar, setHasToolbar] = useState(() => !location.pathname.startsWith('/library/settings'));
+  // Every page but settings opens with nothing of its own on screen
+  const [pageWait, setWait] = useState<LibraryWait>('first');
 
   const [uploadScope, setUploadScopeState] = useState<LibraryUploadScope>(DEFAULT_UPLOAD_SCOPE);
   const onSelectBatchRef = useRef<((mediaIds: string[]) => void) | undefined>(undefined);
@@ -169,7 +172,7 @@ export function LibraryLayout() {
       setUploadScope,
       toolbarHost,
       setHasToolbar,
-      setIsFetching,
+      setWait,
       rowHeight,
       setRowHeight,
     }),
@@ -189,10 +192,6 @@ export function LibraryLayout() {
     ],
   );
 
-  if (gate.status === 'checking') {
-    return <div className="min-h-screen" data-testid="library-auth-checking" />;
-  }
-
   if (gate.status === 'error') {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -206,10 +205,13 @@ export function LibraryLayout() {
 
   const activeNav = resolveActiveNav(location.pathname, searchParams.get('view'));
   const canSelectUploadedBatch = uploadScope.enabled && uploadScope.onSelectBatch !== undefined;
+  // While the sign-in is checked the shell is already up, empty, with the drop where the first list will be: the same
+  // shell and the same drop carry on into the page, so nothing jumps and a falling drop is never cut off
+  const signedIn = gate.status === 'authenticated';
 
   return (
     <LibraryWorkspaceContext.Provider value={workspaceValue}>
-      <div data-testid="library-layout" {...uploads.dropZone}>
+      <div data-testid="library-layout" data-auth={gate.status} {...uploads.dropZone}>
         <LibraryShell
           collections={collections}
           counts={counts}
@@ -218,19 +220,23 @@ export function LibraryLayout() {
           onOpenCreateCollection={() => setCreateColOpen(true)}
           toolbarHostRef={setToolbarHost}
           hasToolbar={hasToolbar}
-          isFetching={isFetching}
+          wait={signedIn ? pageWait : 'first'}
         >
-          <UploadTray
-            uploads={uploads}
-            onSelect={
-              canSelectUploadedBatch
-                ? (ids) => {
-                    onSelectBatchRef.current?.(ids);
-                  }
-                : undefined
-            }
-          />
-          <Outlet />
+          {signedIn && (
+            <>
+              <UploadTray
+                uploads={uploads}
+                onSelect={
+                  canSelectUploadedBatch
+                    ? (ids) => {
+                        onSelectBatchRef.current?.(ids);
+                      }
+                    : undefined
+                }
+              />
+              <Outlet />
+            </>
+          )}
         </LibraryShell>
 
         <DropZone active={uploads.dragActive} target={uploadScope.targetLabel} />

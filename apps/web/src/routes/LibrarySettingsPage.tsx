@@ -29,7 +29,7 @@ interface CreatedTokenBanner {
 }
 
 export function LibrarySettingsPage() {
-  const { metaError, refreshMeta, setHasToolbar, setIsFetching, setUploadScope } =
+  const { metaError, refreshMeta, setHasToolbar, setUploadScope, setWait } =
     useLibraryWorkspace();
   const navigate = useNavigate();
   const { preference: themePreference, setPreference: setThemePreference } = useTheme();
@@ -57,9 +57,9 @@ export function LibrarySettingsPage() {
 
   useEffect(() => {
     setHasToolbar(false);
-    setIsFetching(false);
+    setWait('idle');
     setUploadScope({ enabled: false, collectionId: undefined, targetLabel: '图库' });
-  }, [setHasToolbar, setIsFetching, setUploadScope]);
+  }, [setHasToolbar, setUploadScope, setWait]);
 
   // Whatever the list shows is what the next visit starts from
   useEffect(() => {

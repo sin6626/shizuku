@@ -5,12 +5,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { apiClient } from '../lib/api';
+import type { LibraryWait } from '../lib/library-workspace-context';
 import { settingsCache } from '../lib/settings-cache';
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { useTurnLink } from '../lib/use-turn-link';
 import { BrandMark } from './BrandMark';
 import { Drop } from './Drop';
 import { DropNo, padCount } from './DropNo';
+import { DropWait } from './DropWait';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
 import {
@@ -74,7 +76,8 @@ export interface LibraryShellProps {
   /** Portal host callback ref used by persistent LibraryLayout so child pages mount their own toolbar. */
   readonly toolbarHostRef?: (el: HTMLDivElement | null) => void;
   readonly hasToolbar?: boolean;
-  readonly isFetching?: boolean;
+  /** A drop in the middle of the main area for the first wait; the top bar's hairline takes the blue for the rest. */
+  readonly wait?: LibraryWait;
   readonly children: ReactNode;
 }
 
@@ -367,7 +370,7 @@ export function LibraryShell({
   toolbar,
   toolbarHostRef,
   hasToolbar,
-  isFetching = false,
+  wait = 'idle',
   children,
 }: LibraryShellProps) {
   const backToWall = useTurnLink('/', 'out');
@@ -522,15 +525,15 @@ export function LibraryShell({
           </button>
           {toolbar && <LibraryToolbar collections={collections} toolbar={toolbar} />}
           {toolbarHostRef && <div ref={toolbarHostRef} className="contents" />}
-          {isFetching && (
-            <span
-              className="sz-top-progress"
-              data-testid="library-loading-bar"
-              aria-hidden="true"
-            />
-          )}
+          <span
+            className="sz-top-progress"
+            data-testid="library-loading-bar"
+            data-on={wait === 'again'}
+            aria-hidden="true"
+          />
         </header>
         <main className="sz-library-main">{children}</main>
+        <DropWait waiting={wait === 'first'} />
       </div>
     </div>
   );

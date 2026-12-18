@@ -309,31 +309,55 @@
   }
 }
 
+/* Asking again for what is already on screen: the top bar's hairline takes the blue, gently, until the answer is in */
 .sz-top-progress {
   position: absolute;
   right: 0;
   bottom: -1px;
   left: 0;
-  height: 2px;
-  overflow: hidden;
+  height: 1px;
+  background: var(--color-accent-ink);
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 200ms linear;
 }
 
-.sz-top-progress::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 32%;
-  background: var(--color-sky-500);
-  animation: sz-progress-slide 1.1s var(--motion-curve) infinite;
+.sz-top-progress[data-on="true"] {
+  opacity: 0.9;
+  transition-delay: 200ms;
+  animation: sz-hairline-breath 1.4s ease-in-out 400ms infinite;
 }
 
-@keyframes sz-progress-slide {
-  0% {
-    transform: translateX(-100%);
+@keyframes sz-hairline-breath {
+  50% {
+    opacity: 0.45;
   }
-  100% {
-    transform: translateX(320%);
+}
+
+/* The first wait: one short hairline in the middle of the main area, a third of the way down, taking a drop */
+.sz-drop-wait {
+  position: fixed;
+  top: calc(var(--top) + (100dvh - var(--top)) * 0.34);
+  right: 0;
+  left: var(--side);
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms linear;
+}
+
+.sz-drop-wait[data-shown="true"] {
+  opacity: 1;
+}
+
+.sz-drop-wait > .sz-drop-line {
+  width: 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sz-top-progress[data-on="true"] {
+    animation: none;
   }
 }
 
@@ -845,6 +869,11 @@
 
   .sz-library > .sz-side {
     display: none;
+  }
+
+  .sz-drop-wait {
+    top: calc(var(--top) + (100dvh - var(--top)) * 0.3);
+    left: 0;
   }
 
   .sz-search {

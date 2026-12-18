@@ -15,7 +15,7 @@ import { LibraryToolbar } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
 import { computeShiftSelectionRange, libraryViewerState } from '../lib/admin-helpers';
 import { useLibraryFeed } from '../lib/use-library-feed';
-import { useLibraryWorkspace } from '../lib/library-workspace-context';
+import { useLibraryWorkspace, type LibraryWait } from '../lib/library-workspace-context';
 import type { RectBox } from '../lib/lightbox-math';
 
 export function LibraryPage() {
@@ -32,7 +32,7 @@ export function LibraryPage() {
     setUploadScope,
     toolbarHost,
     setHasToolbar,
-    setIsFetching,
+    setWait,
     rowHeight,
     setRowHeight,
   } = useLibraryWorkspace();
@@ -171,10 +171,12 @@ export function LibraryPage() {
     return () => setHasToolbar(false);
   }, [setHasToolbar]);
 
+  // Nothing of this view on screen yet is the first wait; anything already showing is only being asked for again
+  const wait: LibraryWait = feed.error ? 'idle' : !feed.snapshot ? 'first' : feed.isFetching ? 'again' : 'idle';
   useEffect(() => {
-    setIsFetching(feed.isFetching);
-    return () => setIsFetching(false);
-  }, [feed.isFetching, setIsFetching]);
+    setWait(wait);
+    return () => setWait('idle');
+  }, [setWait, wait]);
 
   useEffect(() => {
     setUploadScope({

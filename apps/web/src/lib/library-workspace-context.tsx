@@ -10,6 +10,12 @@ export interface LibraryUploadScope {
   readonly onSelectBatch?: (mediaIds: string[]) => void;
 }
 
+/**
+ * What the library is waiting on: `first` when the page has nothing of its own on screen yet (a drop falls in the middle
+ * of the main area), `again` when what is on screen is being asked for again (the top bar's hairline takes the blue).
+ */
+export type LibraryWait = 'idle' | 'first' | 'again';
+
 export interface LibraryWorkspaceContextValue {
   readonly collections: AdminCollectionDTO[];
   readonly setCollections: Dispatch<SetStateAction<AdminCollectionDTO[]>>;
@@ -24,7 +30,7 @@ export interface LibraryWorkspaceContextValue {
   readonly setUploadScope: (scope: LibraryUploadScope) => void;
   readonly toolbarHost: HTMLElement | null;
   readonly setHasToolbar: (hasToolbar: boolean) => void;
-  readonly setIsFetching: (fetching: boolean) => void;
+  readonly setWait: (wait: LibraryWait) => void;
   readonly rowHeight: number;
   readonly setRowHeight: (next: number) => void;
 }
