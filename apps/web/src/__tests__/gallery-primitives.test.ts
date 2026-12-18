@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dropNumber, formatDropDate, formatDropNo } from '../components/DropNo';
+import { dropNumber, formatDropDate, formatDropNo, formatDropRange } from '../components/DropNo';
 import { getTileMotionConfig } from '../components/PositionedGrid';
 import {
   FEED_PAGE_SIZE,
@@ -237,6 +237,8 @@ describe('Drop numbers', () => {
     // Before the server has said how many, the loaded pictures are the floor
     expect(dropNumber(0, 0, 3)).toBe(3);
     expect(formatDropNo(25, 23, 21)).toBe('№ 025 · 023 · 021');
+    expect(formatDropRange(1, 25)).toBe('№ 001 — 025');
+    expect(formatDropRange(1, 1)).toBe('№ 001');
     expect(formatDropDate(new Date(2026, 11, 7, 23, 59).getTime())).toBe('2026.12.07');
   });
 });

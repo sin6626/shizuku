@@ -21,9 +21,9 @@ export function formatDropNo(...numbers: readonly number[]): string {
   return `№ ${numbers.map((n) => String(n).padStart(3, '0')).join(' · ')}`;
 }
 
-/** A run of drops, as a catalogue gives one: № 001 — 025. */
+/** A run of drops, as a catalogue gives one: № 001 — 025; a run of one is just its number. */
 export function formatDropRange(first: number, last: number): string {
-  return `${formatDropNo(first)} — ${String(last).padStart(3, '0')}`;
+  return first >= last ? formatDropNo(first) : `${formatDropNo(first)} — ${String(last).padStart(3, '0')}`;
 }
 
 /** The day a drop was kept, typed like a label on the back of a print: 2026.12.17. */
