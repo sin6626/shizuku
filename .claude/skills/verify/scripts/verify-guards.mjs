@@ -10,6 +10,7 @@ import {
   recordCheck,
   setViewport,
 } from './verify-public-wall.mjs';
+import { runTopBarChecks } from './verify-top-bar.mjs';
 import { checkPageTurns } from './verify-turns.mjs';
 
 /** Things people ran into once. Each check does what they did and looks at what they saw. */
@@ -684,30 +685,6 @@ async function checkPhoneLibrary({ page, cfg, checks, screenshots, dir }) {
   }
 }
 
-/** Watches for the "who keeps the wall" line from the first frame on. */
-const WATCH_ME = `(() => {
-  window.__meSeen = false;
-  new MutationObserver(() => {
-    if (document.querySelector('[data-testid="public-me"]')) window.__meSeen = true;
-  }).observe(document, { childList: true, subtree: true });
-})()`;
-
-/** A wall with collections never names its keeper, not even for a frame before the collections arrive. */
-async function checkNobodyNamedBeforeCollections({ page, cfg, checks }) {
-  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: WATCH_ME });
-  try {
-    await setViewport(page, DESKTOP);
-    const seen = {};
-    for (const [name, url] of [['wall', '/'], ['collection', `/c/${cfg.seed.publicCollectionSlugs[0]}`]]) {
-      await open(page, `${cfg.webUrl}${url}`, '.sz-names [aria-current]');
-      seen[name] = await page.evaluate(() => window.__meSeen);
-    }
-    recordCheck(checks, 'guard-collections-wall-never-flashes-the-keeper-line', !seen.wall && !seen.collection, seen);
-  } finally {
-    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-  }
-}
-
 /** The water under the bar is short at the top, full only at the very end with everything in, and the hall counts sideways. */
 async function checkWaterRisesAsTheWallIsSeen({ page, cfg, checks }) {
   const level = () => page.evaluate(() => Number(document.querySelector('[data-testid="water-line"]').dataset.level));
@@ -749,151 +726,6 @@ async function checkWaterRisesAsTheWallIsSeen({ page, cfg, checks }) {
   }
 }
 
-/** Pretend the wall has no collections: the top bar then says who keeps it. */
-const NO_COLLECTIONS = `(() => {
-  const real = window.fetch;
-  window.fetch = async (input, init) => {
-    const res = await real(input, init);
-    const url = typeof input === 'string' ? input : input.url;
-    if (!url.includes('/public/collections')) return res;
-    const body = await res.clone().json();
-    return new Response(JSON.stringify({ ...body, items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-})()`;
-
-/**
- * Scrolled, the masthead slides under the bar and is gone; the bar keeps its height and its hairline, and not one of its
- * controls moves (the lock, the far right of it, is measured before and after).
- */
-async function foldMasthead(page, prefix, screenshots, dir) {
-  const read = () =>
-    page.evaluate(() => {
-      const bar = document.querySelector('.sz-top').getBoundingClientRect();
-      const lock = document.querySelector('[data-testid="enter-library-link"]').getBoundingClientRect();
-      const line = document.querySelector('[data-testid="water-line"]').getBoundingClientRect();
-      return {
-        bar: Math.round(bar.height),
-        barBottom: bar.bottom,
-        lock: [lock.left, lock.top],
-        masthead: document.querySelector('[data-testid="public-me"]').getBoundingClientRect().toJSON(),
-        line: Math.abs(line.bottom - bar.bottom) < 1 && line.height <= 1,
-      };
-    });
-  const top = await read();
-  await page.evaluate(() => window.scrollTo(0, 480));
-  await page.waitForTimeout(600);
-  const folded = await read();
-  screenshots.push(await capturePng(page, path.join(dir, `${prefix}-masthead-folded.png`)));
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(300);
-  return {
-    prefix,
-    below: top.masthead.top >= top.barBottom - 0.5,
-    under: folded.masthead.bottom <= folded.barBottom + 0.5,
-    still: Math.abs(top.lock[0] - folded.lock[0]) < 0.5 && Math.abs(top.lock[1] - folded.lock[1]) < 0.5,
-    bar: top.bar,
-    barAfter: folded.bar,
-    line: top.line && folded.line,
-  };
-}
-
-/**
- * Without collections the wall opens with its masthead: the keeper, the saying as its title, the run of drops. The face
- * is blue and white until a pointer meets it, then stays in colour for this tab's session only.
- */
-async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
-  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: NO_COLLECTIONS });
-  const read = () =>
-    page.evaluate(() => {
-      const me = document.querySelector('[data-testid="public-me"]');
-      const tagline = me.querySelector('.sz-saying');
-      const shown = (i) => {
-        const chars = [...tagline.querySelectorAll(`[data-line="${i}"] > span`)];
-        return chars.reduce((sum, c) => sum + Number(getComputedStyle(c).opacity), 0) / chars.length;
-      };
-      return {
-        met: me.dataset.met,
-        colour: Number(getComputedStyle(me.querySelector('.sz-color')).opacity),
-        // What a screen reader hears: the name, the whole saying, the count
-        text: [me.querySelector('.sz-me-by > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-data > .sz-no > .sr-only').textContent].join(' '),
-        seen: me.querySelector('.sz-me-data > .sz-no > [aria-hidden]').textContent,
-        lines: [shown(0), shown(1)],
-        countLeft: me.querySelector('.sz-me-data > .sz-no').getBoundingClientRect().left,
-        count: me.querySelector('.sz-me-data > .sz-no > .sr-only').textContent.match(/\d+/)?.[0],
-        // The seed's face, served from the built-in public bucket and actually drawn
-        face: me.querySelector('.sz-me-face > .sz-color').src,
-        faceLoaded: [...me.querySelectorAll('.sz-me-face > img')].every((img) => img.complete && img.naturalWidth === 128),
-        // At rest the face is a cyanotype like the wall: its grey screens onto the cyanotype blue, nothing paler under it
-        blue: (() => {
-          const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'sz-cyan' }));
-          const cyan = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return getComputedStyle(me.querySelector('.sz-me-face')).backgroundColor === cyan;
-        })(),
-        // The saying is the title on a phone too, whole within the screen
-        tagline: tagline.getBoundingClientRect().width > 0 && tagline.getBoundingClientRect().right <= window.innerWidth,
-        overflow: document.documentElement.scrollWidth > window.innerWidth,
-      };
-    });
-  try {
-    await setViewport(page, DESKTOP);
-    await page.goto(`${cfg.webUrl}/`);
-    await page.evaluate(() => sessionStorage.clear());
-    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
-    const rest = await read();
-    screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-who-keeps-the-wall-at-rest.png')));
-    // One hold later the other line has risen in the same place and the count has not moved
-    await page.waitForTimeout(5_200);
-    const turned = await read();
-    const face = await page.evaluate(() => {
-      const r = document.querySelector('.sz-me-face').getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    });
-    await page.mouse.move(face.x, face.y);
-    await page.waitForTimeout(1_400);
-    await page.mouse.move(700, 600);
-    await page.waitForTimeout(400);
-    const left = await read();
-    screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-who-keeps-the-wall.png')));
-    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
-    const reloaded = await read();
-    await page.evaluate(() => sessionStorage.clear());
-    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
-    const fresh = await read();
-    await setViewport(page, PHONE);
-    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
-    const phone = await read();
-    screenshots.push(await capturePng(page, path.join(dir, 'mobile-390-who-keeps-the-wall.png')));
-    const folds = [await foldMasthead(page, 'mobile-390', screenshots, dir)];
-    await setViewport(page, DESKTOP);
-    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
-    folds.push(await foldMasthead(page, 'desktop-1440', screenshots, dir));
-    recordCheck(
-      checks,
-      'guard-masthead-folds-under-a-bar-that-does-not-move',
-      folds.every((f) => f.below && f.under && f.still && f.bar === f.barAfter && f.line),
-      { folds },
-    );
-    recordCheck(
-      checks,
-      'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session-while-the-saying-turns',
-      rest.met === 'false' && rest.colour === 0 && rest.text === `${cfg.seed.ownerName} 一滴一点攒下来的图，最后汇成一墙 已攒 ${rest.count} 滴` &&
-        rest.seen === `№ 001 — ${rest.count.padStart(3, '0')}` &&
-        rest.lines[0] === 1 && rest.lines[1] === 0 && turned.lines[0] === 0 && turned.lines[1] === 1 &&
-        Math.abs(turned.countLeft - rest.countLeft) < 0.5 &&
-        rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded && rest.blue && phone.blue &&
-        left.met === 'true' && left.colour === 1 &&
-        reloaded.met === 'true' && reloaded.colour === 1 &&
-        fresh.met === 'false' && fresh.colour === 0 &&
-        phone.tagline && !phone.overflow && !rest.overflow,
-      { rest, turned, left, reloaded, fresh, phone },
-    );
-  } finally {
-    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-    await page.evaluate(() => sessionStorage.clear());
-  }
-}
-
 export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   const context = { page, cfg, checks, screenshots, dir: cfg.evidenceDir };
   await page.cdp('egoAutomated.disable');
@@ -905,8 +737,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await page.evaluate(() => localStorage.clear());
   await checkDevelopmentOrigins(context);
   await checkPublicPages(context);
-  await checkWhoKeepsTheWall(context);
-  await checkNobodyNamedBeforeCollections(context);
+  await runTopBarChecks(context);
   await checkWaterRisesAsTheWallIsSeen(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {

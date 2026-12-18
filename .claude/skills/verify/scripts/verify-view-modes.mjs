@@ -313,8 +313,9 @@ function standing(page, selector) {
 }
 
 /**
- * Without collections the hall opens on the masthead and ends on the last page; both hang in the middle of the wall,
- * between the bar and the horizon, never against the bar (a phone once put both flush under it).
+ * Without collections the hall opens straight onto its first work, hung where the wall begins (12vw in on a desk, the
+ * wall's own 16px on a phone) with its two-line label under it, and ends on the last page; nothing is flush against the
+ * bar and every label stays above the horizon (a phone once put the opening and the end flush under the bar).
  */
 async function checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, prefix) {
   const { webUrl, evidenceDir } = cfg;
@@ -322,11 +323,30 @@ async function checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, pr
   try {
     await page.evaluate(() => localStorage.setItem('shizuku:view', 'hall'));
     await page.goto(`${webUrl}/`);
-    await page.waitForSelector('.sz-hall .sz-masthead', { state: 'visible', timeout: 10_000 });
+    await page.waitForSelector('.sz-hall .sz-work', { state: 'visible', timeout: 10_000 });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(600);
-    const opening = await standing(page, '.sz-hall .sz-masthead');
-    screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-masthead-at-start.png`)));
+    const opening = await page.evaluate(() => {
+      const hall = document.querySelector('.sz-hall');
+      const first = hall.firstElementChild;
+      const print = first.querySelector('.sz-print').getBoundingClientRect();
+      const label = first.querySelector('figcaption');
+      const bar = document.querySelector('.sz-top').getBoundingClientRect().bottom;
+      const horizon = window.innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+      return {
+        firstIsAWork: first.classList.contains('sz-work'),
+        left: Math.round(print.left),
+        wantLeft: window.innerWidth < 700 ? 16 : Math.round(window.innerWidth * 0.12),
+        top: Math.round(print.top - bar),
+        labelLines: label ? [...label.children].filter((line) => line.getBoundingClientRect().height > 0).length : 0,
+        labelNo: label?.querySelector('.sz-no [aria-hidden]')?.textContent ?? '',
+        bottom: Math.round(horizon - label.getBoundingClientRect().bottom),
+        inView: print.left >= 0 && print.right <= window.innerWidth,
+        scrollLeft: Math.round(hall.scrollLeft),
+        masthead: document.querySelector('.sz-masthead') !== null,
+      };
+    });
+    screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-opening-without-collections.png`)));
     for (let i = 0; i < 30 && !(await page.evaluate(() => Boolean(document.querySelector('.sz-hall .sz-colophon')))); i += 1) {
       await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(document.querySelector('.sz-hall').scrollWidth, 0));
       await page.waitForTimeout(300);
@@ -337,8 +357,9 @@ async function checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, pr
     screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-last-page.png`)));
     helpers.recordCheck(
       checks,
-      `${prefix}-view-hall-opens-and-ends-between-the-bar-and-the-horizon`,
-      opening.scrollLeft === 0 && opening.inView && opening.top >= 16 && opening.bottom >= 16 &&
+      `${prefix}-view-hall-opens-on-its-first-work-and-ends-between-the-bar-and-the-horizon`,
+      opening.scrollLeft === 0 && opening.firstIsAWork && !opening.masthead && Math.abs(opening.left - opening.wantLeft) <= 2 &&
+        opening.inView && opening.top >= 16 && opening.bottom >= 16 && opening.labelLines === 2 && /^№ \d{3}$/.test(opening.labelNo) &&
         ending.inView && ending.top >= 16 && ending.bottom >= 16,
       { opening, ending },
     );

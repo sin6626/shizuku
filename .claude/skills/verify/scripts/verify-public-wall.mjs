@@ -374,7 +374,7 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
     'desktop-1440-home-default-masonry-thumbhash-gif',
     homeDesktopDiag.title.includes('Shizuku') &&
       homeDesktopDiag.bodyBg === 'rgb(255, 255, 255)' &&
-      homeInspect.topbarHeight === 68 &&
+      homeInspect.topbarHeight === 64 &&
       homeInspect.firstRowCount >= 2 &&
       homeInspect.firstRowRightGap === 0 &&
       homeInspect.worstCropping < 0.02 &&
