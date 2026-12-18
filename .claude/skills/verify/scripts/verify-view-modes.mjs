@@ -156,6 +156,19 @@ async function checkIndexSheet(page, checks, recordCheck) {
         caption: document.querySelector('[data-testid="index-caption"]')?.textContent ?? null,
         // The wall develops slowly (900ms); on the sheet a print must keep up with a sweeping pointer
         develop: getComputedStyle(document.querySelector('.sz-contact .sz-color')).transitionDuration,
+        table: (() => {
+          const plate = document.querySelector('.sz-plate');
+          const print = document.querySelector('[data-testid="index-preview"]');
+          const marks = getComputedStyle(print, '::after');
+          return {
+            paper: getComputedStyle(plate).backgroundColor === getComputedStyle(document.body).backgroundColor,
+            marks: (marks.backgroundImage.match(/linear-gradient/g) ?? []).length,
+            reach: parseFloat(marks.top),
+            captionGap: Math.round(
+              document.querySelector('[data-testid="index-caption"]').getBoundingClientRect().top - print.getBoundingClientRect().bottom,
+            ),
+          };
+        })(),
       };
     });
   await page.mouse.move(1000, 500);
@@ -174,7 +187,8 @@ async function checkIndexSheet(page, checks, recordCheck) {
       rest.inColour.length === 1 && rest.inColour[0] === rest.onPlate &&
       pointed.onPlate === other && pointed.inColour.length === 1 && pointed.inColour[0] === other &&
       /\d+ × \d+/.test(pointed.caption ?? '') &&
-      rest.develop.split(',')[0].trim() === '0.22s',
+      rest.develop.split(',')[0].trim() === '0.22s' &&
+      rest.table.paper && rest.table.marks === 8 && rest.table.reach < 0 && rest.table.captionGap > -rest.table.reach,
     { other, rest, pointed },
   );
 }

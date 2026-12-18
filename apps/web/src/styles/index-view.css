@@ -48,8 +48,9 @@
   opacity: 0;
 }
 
+/* A light table: the same paper as the page, set off by one hairline, with crop marks at the print's four corners */
 .sz-plate {
-  --cap: 34px;
+  --cap: 46px;
   position: fixed;
   top: 68px;
   right: 0;
@@ -57,7 +58,8 @@
   place-items: center;
   width: 58%;
   height: calc(100svh - 68px);
-  background: var(--color-plate);
+  background: var(--color-bg);
+  box-shadow: inset 1px 0 0 var(--color-line);
 }
 
 /* Room under the picture for one line of caption */
@@ -67,14 +69,37 @@
 }
 
 .sz-plate figure > div {
+  position: relative;
   width: min(58vw - 64px, (100svh - 68px - 64px - var(--cap)) * var(--ratio));
   aspect-ratio: var(--ratio);
+}
+
+/* Crop marks: at each corner, a short hairline along each edge, stopped short of the print */
+.sz-plate figure > div::after {
+  --mark: var(--color-text-tertiary);
+  --gap: 18px;
+  --len: 12px;
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--gap));
+  background:
+    linear-gradient(var(--mark), var(--mark)) left 0 top var(--gap) / var(--len) 1px,
+    linear-gradient(var(--mark), var(--mark)) left var(--gap) top 0 / 1px var(--len),
+    linear-gradient(var(--mark), var(--mark)) right 0 top var(--gap) / var(--len) 1px,
+    linear-gradient(var(--mark), var(--mark)) right var(--gap) top 0 / 1px var(--len),
+    linear-gradient(var(--mark), var(--mark)) left 0 bottom var(--gap) / var(--len) 1px,
+    linear-gradient(var(--mark), var(--mark)) left var(--gap) bottom 0 / 1px var(--len),
+    linear-gradient(var(--mark), var(--mark)) right 0 bottom var(--gap) / var(--len) 1px,
+    linear-gradient(var(--mark), var(--mark)) right var(--gap) bottom 0 / 1px var(--len);
+  background-repeat: no-repeat;
+  opacity: 0.7;
+  pointer-events: none;
 }
 
 /* The caption hangs from the picture's left edge and may run on to the plate's right margin */
 .sz-plate figcaption {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 24px);
   left: 0;
   max-width: calc(50% + 29vw - 32px);
   display: flex;
@@ -123,6 +148,7 @@
 
   .sz-plate {
     --cap: 22px;
+    box-shadow: inset 0 -1px 0 var(--color-line);
     top: 60px;
     z-index: 10;
     width: 100%;
@@ -131,6 +157,11 @@
 
   .sz-plate figure > div {
     width: min(100vw - 24px, (32svh - 24px - var(--cap)) * var(--ratio));
+  }
+
+  .sz-plate figure > div::after {
+    --gap: 9px;
+    --len: 6px;
   }
 
   /* On a phone the picture is small: the caption runs along the bottom of the plate instead */
