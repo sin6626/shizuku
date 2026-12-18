@@ -636,7 +636,7 @@
   right: 6px;
 }
 
-/* Choosing: the chosen ones keep their colour and wear a ring; the rest step back to half */
+/* Choosing: the chosen ones stay developed and wear a ring; the rest step back into blue and white */
 [data-picking="true"] .sz-hit {
   cursor: pointer;
 }
@@ -645,22 +645,14 @@
   display: none;
 }
 
-.sz-lib-tile .sz-color {
-  transition:
-    opacity var(--motion-develop) cubic-bezier(0.3, 0.1, 0.2, 1),
-    filter 160ms var(--motion-curve);
-}
-
 /* Cached prints skip the develop, not the step back */
 .sz-lib-tile .sz-print[data-mode="library"][data-instant="true"] .sz-color {
-  transition:
-    opacity 160ms var(--motion-curve),
-    filter 160ms var(--motion-curve);
+  transition: opacity 160ms var(--motion-curve);
 }
 
 [data-has-selection="true"] [data-selected="false"][data-trashed="false"] .sz-color {
-  opacity: 0.5;
-  filter: grayscale(0.85);
+  opacity: 0;
+  transition-duration: 220ms;
 }
 
 [data-picking="true"] [data-selected="true"] .sz-print::after {

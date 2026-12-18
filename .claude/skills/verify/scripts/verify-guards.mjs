@@ -306,6 +306,46 @@ async function pick(page, ids) {
   await page.waitForSelector('[data-testid="batch-selection-bar"]', { state: 'visible', timeout: 3_000 });
 }
 
+/**
+ * Choosing: the chosen ones develop in colour and the rest step back into the site's one mark, the blue and white
+ * print (a grey screen over the cyanotype blue), never a grey, half-faded "disabled" look.
+ */
+async function checkChoosingDevelops({ page, checks, screenshots, dir, chosen }) {
+  await page.mouse.move(4, 400);
+  await page.waitForTimeout(1_200);
+  const tones = await page.evaluate((chosenIds) => {
+    const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'sz-cyan' }));
+    const cyan = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll('[data-testid^="library-card-"][data-trashed="false"]')].map((card) => {
+      const print = card.querySelector('.sz-print');
+      const colour = getComputedStyle(print.querySelector(':scope > .sz-color'));
+      const mono = print.querySelector(':scope > .sz-mono');
+      return {
+        chosen: chosenIds.includes(card.dataset.testid.replace('library-card-', '')),
+        colour: Number(colour.opacity),
+        grey: colour.filter !== 'none',
+        blue: getComputedStyle(print).backgroundColor === cyan && cyan !== 'rgba(0, 0, 0, 0)',
+        mono: mono
+          ? getComputedStyle(mono).mixBlendMode === 'screen' && getComputedStyle(mono).filter.includes('grayscale(1)') && mono.naturalWidth > 0
+          : false,
+      };
+    });
+  }, chosen);
+  screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-library-choosing-blue-and-white.png')));
+  const picked = tones.filter((t) => t.chosen);
+  const rest = tones.filter((t) => !t.chosen);
+  recordCheck(
+    checks,
+    'guard-choosing-leaves-the-rest-blue-and-white',
+    picked.length === chosen.length &&
+      picked.every((t) => t.colour === 1 && !t.grey) &&
+      rest.length > 0 &&
+      rest.every((t) => t.colour === 0 && !t.grey && t.blue && t.mono),
+    { picked, rest },
+  );
+}
+
 async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
   const { webUrl, verifyDir } = cfg;
   await setViewport(page, DESKTOP);
@@ -368,6 +408,7 @@ async function checkLibrary({ page, cfg, checks, screenshots, dir }) {
     lightbox: await has(page, '[data-testid="media-lightbox"]'),
   };
   await pick(page, ids.slice(0, 2));
+  await checkChoosingDevelops({ page, checks, screenshots, dir, chosen: ids.slice(0, 2) });
   const afterPopovers = [];
   for (const name of ['add-collection', 'tag']) {
     await page.click(`[data-testid="batch-${name}-btn"]`, { label: `open ${name}` });

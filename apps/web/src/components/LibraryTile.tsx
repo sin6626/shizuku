@@ -102,7 +102,7 @@ export function LibraryTile({
         item={item}
         renderedWidth={renderedWidth}
         gifPlaying={gifPlaying}
-        keepMono={trashed}
+        keepMono={trashed || selectionMode}
         mode="library"
       >
         <Link
