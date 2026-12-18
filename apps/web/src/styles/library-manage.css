@@ -259,12 +259,14 @@
   min-width: 0;
 }
 
+/* The same name as on the public wall, in the same voice */
 .sz-collection-head h1 {
   color: var(--color-sky-900);
+  font-family: var(--font-display);
   font-size: 28px;
-  font-weight: 650;
+  font-weight: 400;
   line-height: 36px;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.04em;
   overflow-wrap: anywhere;
 }
 

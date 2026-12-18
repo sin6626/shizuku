@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { useCopyLink } from '../lib/use-copy-link';
 import { useContentWidth } from './PositionedGrid';
@@ -8,17 +8,12 @@ const PHONE_WIDTH = 700;
 const GAP = 6;
 /** Clear space between the name and the pictures. */
 const AIR = 48;
+/** The display voice's letter-spacing, as gallery.css sets it on collection names. */
+const TRACKING = 0.04;
 
-/** Width of a name in em: CJK glyphs are square, Latin ones roughly half as wide. */
+/** Width of a name in em: CJK glyphs are square, Latin ones roughly half as wide, each tracked out by 0.04em. */
 function nameWidthInEm(name: string): number {
-  return Math.max(1, [...name].reduce((em, char) => em + (char > '⹿' ? 1 : 0.6), 0));
-}
-
-/** The display serif is several megabytes of slices, so only collection pages ask for it. */
-function useDisplayFont() {
-  useEffect(() => {
-    void import('@fontsource-variable/noto-serif-sc');
-  }, []);
+  return Math.max(1, [...name].reduce((em, char) => em + (char > '⹿' ? 1 : 0.6) + TRACKING, 0));
 }
 
 function OpeningText({
@@ -50,7 +45,6 @@ export function CollectionLead(props: {
   readonly collection: PublicCollectionDTO;
   readonly onActionError: (message: string) => void;
 }) {
-  useDisplayFont();
   return (
     <div className="sz-lead" data-testid="collection-heading">
       <OpeningText {...props} />
@@ -79,7 +73,6 @@ export function CollectionOpening({
   onActionError,
   children,
 }: CollectionOpeningProps) {
-  useDisplayFont();
   const [ref, width] = useContentWidth<HTMLElement>();
   const phone = width < PHONE_WIDTH;
   const ratios = items.map((item) => item.width / item.height);

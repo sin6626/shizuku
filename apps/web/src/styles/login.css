@@ -1,11 +1,16 @@
+@import "@fontsource-variable/geist";
+
 @font-face {
   font-family: "Shizuku Drop";
   src: url("../assets/drop.woff") format("woff");
   unicode-range: U+2022, U+25CF;
 }
 
-/* Desktop: sign in on the left, one picture on the right. Phone: the picture fills the screen. */
+/* Desktop: sign in on the left, one picture on the right. Phone: the picture fills the screen.
+   The page was finished in Geist and keeps it; the rest of the site speaks in the system face. */
 .sz-login {
+  --font-login: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  font-family: var(--font-login);
   display: grid;
   grid-template-columns: minmax(440px, 2fr) 3fr;
   min-height: 100svh;
@@ -123,13 +128,13 @@
   background: var(--color-mist);
   caret-color: var(--color-accent-ink);
   color: var(--color-accent-ink);
-  font: 400 22px/24px "Shizuku Drop", var(--font-sans);
+  font: 400 22px/24px "Shizuku Drop", var(--font-login);
   letter-spacing: 0.08em;
 }
 
 .sz-login-key input::placeholder {
   color: var(--color-text-tertiary);
-  font: 400 15px/24px var(--font-sans);
+  font: 400 15px/24px var(--font-login);
   letter-spacing: 0;
 }
 

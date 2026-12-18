@@ -1,4 +1,5 @@
-@import "@fontsource-variable/geist";
+@import "@fontsource/xanh-mono/400.css";
+@import "@fontsource/xanh-mono/400-italic.css";
 @import "tailwindcss";
 @import "./styles/print.css";
 @import "./styles/gallery.css";
@@ -73,8 +74,12 @@
   --color-backdrop: rgba(16, 52, 104, 0.2);
   --color-sheet-backdrop: rgba(16, 52, 104, 0.24);
 
-  --font-sans: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-  --font-display: "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", serif;
+  /* Three voices, each with one job (DESIGN.md). Display is a person speaking: names, the saying, titles on a label.
+     Text is the interface and stays out of the way. Data is what a drop is numbered, measured and dated with. */
+  --font-display: "Shizuku Display Latin", "Shizuku Display Fallback", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-data: "Xanh Mono", "Shizuku Data Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace;
 
   --radius-print: 3px;
   --radius-photo: 6px;
@@ -128,6 +133,36 @@
   }
 }
 
+/* Latin in the display voice is Instrument Serif's italic, registered as the upright face of its own family so the
+   Chinese next to it stays upright instead of being slanted by the browser */
+@font-face {
+  font-family: "Shizuku Display Latin";
+  font-display: swap;
+  src: url("@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+/* Until a web face arrives, a local one scaled to its width and height (measured against Times New Roman Italic and
+   Menlo), so names and numbers do not jump when it lands. Xanh Mono has no №, so Menlo's, scaled to the same advance,
+   draws it for good. */
+@font-face {
+  font-family: "Shizuku Display Fallback";
+  src: local("Times New Roman Italic"), local("TimesNewRomanPS-ItalicMT"), local("Georgia Italic");
+  size-adjust: 89.6%;
+  ascent-override: 110%;
+  descent-override: 35%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
+@font-face {
+  font-family: "Shizuku Data Fallback";
+  src: local("Menlo"), local("Consolas"), local("Courier New");
+  size-adjust: 83%;
+  ascent-override: 117%;
+  descent-override: 26.5%;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2116;
+}
+
 @layer base {
   html {
     color-scheme: only light;
@@ -136,7 +171,7 @@
     scrollbar-color: var(--color-edge) transparent;
     background-color: var(--color-bg);
     color: var(--color-text);
-    font-family: var(--font-sans);
+    font-family: var(--font-text);
     font-size: 16px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -193,6 +228,21 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* The data voice: a drop's number and a date lean like a typed label, counts and sizes stand upright */
+.sz-no,
+.sz-count {
+  font-family: var(--font-data);
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+
+/* Only the Latin leans: Chinese beside it has no italic and is never slanted by the browser */
+.sz-no {
+  font-style: italic;
+  font-synthesis: none;
 }
 
 .no-scrollbar {

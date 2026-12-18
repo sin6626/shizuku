@@ -11,6 +11,9 @@ if (!rootEl) {
 }
 
 startThemeSync();
+// The display voice's Chinese comes in a hundred slices, described by 100 KB of @font-face: not worth holding up the
+// first paint for, so it arrives just after (font-display: swap either way)
+void import('lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css');
 
 createRoot(rootEl).render(
   <StrictMode>

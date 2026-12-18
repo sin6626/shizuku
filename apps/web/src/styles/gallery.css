@@ -116,8 +116,10 @@
 }
 
 .sz-me-who > b {
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   color: var(--color-text);
 }
 
@@ -129,7 +131,9 @@
 }
 
 .sz-me-who > span {
-  font-size: 14px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 0.04em;
   color: var(--color-text-secondary);
 }
 
@@ -578,11 +582,11 @@
 
 .sz-opening h1,
 .sz-lead h1 {
-  margin-left: -0.05em;
+  margin-left: -0.04em;
   font-family: var(--font-display);
-  font-weight: 500;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
 }
 
 .sz-opening p,
@@ -684,15 +688,18 @@ html:has(.sz-page[data-view="hall"]) {
   transform: translateY(-4px);
 }
 
+/* A work's label: its name in the display voice, its first tag in the plain one */
 .sz-work figcaption {
   position: absolute;
   top: calc(100% + 22px);
   left: 0;
   max-width: 100%;
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
   line-height: 20px;
+  letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -700,6 +707,9 @@ html:has(.sz-page[data-view="hall"]) {
 .sz-work figcaption span {
   margin-left: 12px;
   color: var(--color-text-tertiary);
+  font-family: var(--font-text);
+  font-size: 13px;
+  letter-spacing: 0;
 }
 
 .sz-hall .sz-lead {

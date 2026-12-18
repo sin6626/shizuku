@@ -62,6 +62,26 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     expect(allCss).not.toContain('prefers-color-scheme: dark');
   });
 
+  it('speaks in three voices: the display voice never reaches a control, and only /login keeps Geist', () => {
+    const styleDir = path.join(WEB_ROOT, 'src/styles');
+    const sheets = [path.join(WEB_ROOT, 'src/index.css'), ...readdirSync(styleDir).map((name) => path.join(styleDir, name))];
+    const rules = sheets.flatMap((file) =>
+      [...readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+        ([, selector, body]) => ({ file: path.basename(file), selector: selector!.trim(), body: body! }),
+      ),
+    );
+    const display = rules.filter((rule) => rule.body.includes('var(--font-display)'));
+    expect(display.length).toBeGreaterThan(0);
+    for (const rule of display) {
+      expect(rule.selector).not.toMatch(/button|input|textarea|select|\.sz-btn|\.sz-menu|\.sz-field|\[role/);
+    }
+    const tokens = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
+    for (const voice of ['--font-display:', '--font-text:', '--font-data:']) expect(tokens).toContain(voice);
+    expect([...new Set(rules.filter((rule) => /Geist|--font-sans/.test(rule.body)).map((rule) => rule.file))]).toEqual([
+      'login.css',
+    ]);
+  });
+
   it('configures Continuity motion durations (desktop 2/3, 25ms stagger, 150ms reduced fade)', () => {
     expect(MOTION_CURVE).toEqual([0.32, 0.72, 0, 1]);
     expect(MOTION_CURVE_CSS).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
