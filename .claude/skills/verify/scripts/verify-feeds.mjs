@@ -1,3 +1,4 @@
+import { runColophonDropChecks } from './verify-colophon-drop.mjs';
 import { collectDiagnostics, hasZeroErrors, recordCheck, setViewport } from './verify-public-wall.mjs';
 
 /** The seed has fewer pictures than one page holds, so pages are made this small. */
@@ -85,7 +86,7 @@ async function checkLastPage(page, checks, feed, count, endedEarly) {
 }
 
 /** Feeds load to their end by scrolling alone, and the index goes on from the picture last looked at. */
-export async function runFeedsSuite({ page, cfg, checks }) {
+export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
   const script = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `
       const realFetch = window.fetch;
@@ -141,6 +142,34 @@ export async function runFeedsSuite({ page, cfg, checks }) {
         await checkLastPage(page, checks, feed, items.length, endedEarly);
       }
     }
+
+    await runColophonDropChecks({
+      page,
+      cfg,
+      checks,
+      screenshots,
+      // Opens the wall, starts the given trace, and walks the wall down page by page until 汇成一墙 is in sight
+      loadWall: async (trace) => {
+        const { items } = await api(page, '/api/v1/public/wall');
+        await open({ url: '/' });
+        await page.evaluate(trace);
+        for (let i = 0; i < 60; i += 1) {
+          const done = await page.evaluate((count) => {
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            return (
+              document.querySelectorAll('[data-testid^="media-tile-"]').length === count &&
+              Boolean(document.querySelector('[data-testid="colophon-line"]'))
+            );
+          }, items.length);
+          if (done) {
+            break;
+          }
+          await page.waitForTimeout(120);
+        }
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        return items.length;
+      },
+    });
 
     await setViewport(page, { width: 390, height: 844, mobile: true });
     await open({ url: '/', view: 'index' });

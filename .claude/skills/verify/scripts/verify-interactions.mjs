@@ -111,7 +111,7 @@ try {
   } else if (cfg.suite === 'overlays') {
     await runOverlaysSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'feeds') {
-    await runFeedsSuite({ page, cfg, checks });
+    await runFeedsSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'empty') {
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
   } else if (cfg.suite === 'guards') {
@@ -124,7 +124,7 @@ try {
     await runPublicWallSuite({ page, cfg, checks, screenshots });
     await runPrivateAdminSuite({ page, cfg, checks, screenshots });
     await runOverlaysSuite({ page, cfg, checks, screenshots });
-    await runFeedsSuite({ page, cfg, checks });
+    await runFeedsSuite({ page, cfg, checks, screenshots });
     await runGuardsSuite({ page, cfg, checks, screenshots });
     await runStorageSuite({ page, cfg, checks, screenshots });
     await runEmptyStatesSuite({ page, cfg, checks, screenshots });
