@@ -155,6 +155,7 @@ export function PublicCollectionPage() {
         searchQuery={query}
         searchTag={tag}
         wallCount={wallCount}
+        owner={owner}
         seen={total > 0 ? Math.min(1, items.length / total) : 0}
         found={searched ? `${total} 张` : null}
         suggestedTags={suggestedTags}

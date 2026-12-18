@@ -1,4 +1,4 @@
-import type { PublicCollectionDTO } from '@shizuku/shared';
+import type { PublicCollectionDTO, PublicOwnerDTO } from '@shizuku/shared';
 import { Lock } from 'kubai-icons-react/line';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
@@ -18,6 +18,8 @@ export interface PublicTopBarProps {
   readonly collections: readonly PublicCollectionDTO[];
   /** Every picture on the public wall; null until the server has said. */
   readonly wallCount: number | null;
+  /** Who keeps the wall, from the same answer as the collections; null until it is in. */
+  readonly owner: PublicOwnerDTO | null;
   /** How much of this page's feed is loaded, 0 to 1: the water under the bar rises to it as the wall is seen. */
   readonly seen: number;
   readonly activeSlug: string | null;
@@ -74,7 +76,7 @@ function CollectionNames({
         <Here on={activeSlug === null} />
         <span>
           全部
-          {wallCount !== null && <small className="sz-count">{wallCount}</small>}
+          {wallCount !== null && <small className="sz-figures">{wallCount}</small>}
         </span>
       </Link>
       {collections.map((col) => (
@@ -87,7 +89,7 @@ function CollectionNames({
           <Here on={activeSlug === col.slug} />
           <span>
             {col.name}
-            <small className="sz-count">{col.publicMediaCount}</small>
+            <small className="sz-figures">{col.publicMediaCount}</small>
           </span>
         </Link>
       ))}
@@ -95,10 +97,40 @@ function CollectionNames({
   );
 }
 
-/** Collection names are both the navigation and the only headline on the wall. */
+/**
+ * Who keeps the wall, once the server has said: their face in its own colours, their name, and how many pictures the
+ * wall holds in oldstyle figures. Whatever is unknown is left out; with nothing to say, nothing is drawn.
+ */
+function Byline({ owner, count }: { readonly owner: PublicOwnerDTO; readonly count: number }) {
+  if (owner.avatarUrl === null && owner.name === null && count === 0) {
+    return null;
+  }
+  return (
+    <p className="sz-top-by" data-testid="public-me">
+      {owner.avatarUrl !== null && (
+        <span className="sz-top-face">
+          <img src={owner.avatarUrl} alt="" draggable={false} />
+        </span>
+      )}
+      {owner.name !== null && <b className="sz-top-name">{owner.name}</b>}
+      {count > 0 && (
+        <span className="sz-top-total" data-testid="public-me-total">
+          <span className="sz-figures">{count}</span>
+          <small>张</small>
+        </span>
+      )}
+    </p>
+  );
+}
+
+/**
+ * The public wall's one bar, in three parts: who keeps it on the left, the collections in the middle (centred on the
+ * bar while there is room, scrolling sideways when there is not), the tools on the right.
+ */
 export function PublicTopBar({
   collections,
   wallCount,
+  owner,
   seen,
   activeSlug,
   searchQuery,
@@ -115,40 +147,51 @@ export function PublicTopBar({
   const searching = searchQuery.length > 0 || searchTag.length > 0;
 
   return (
-    <header data-testid="public-topbar" data-searching={searching && !bare} className="sz-top">
-      <Link to="/" className="sz-brand" aria-label="Shizuku 首页">
-        <BrandMark />
-      </Link>
+    <header
+      data-testid="public-topbar"
+      data-searching={searching && !bare}
+      data-collections={collections.length > 0}
+      className="sz-top"
+    >
+      <div className="sz-top-left">
+        <Link to="/" className="sz-brand" aria-label="Shizuku 首页">
+          <BrandMark />
+        </Link>
+        {owner !== null && wallCount !== null && <Byline owner={owner} count={wallCount} />}
+      </div>
 
-      {collections.length > 0 && (
-        <CollectionNames collections={collections} activeSlug={activeSlug} wallCount={wallCount} />
-      )}
+      <div className="sz-top-mid">
+        {collections.length > 0 && (
+          <CollectionNames collections={collections} activeSlug={activeSlug} wallCount={wallCount} />
+        )}
+      </div>
 
-      {!bare && (
-        <PublicSearch
-          searchQuery={searchQuery}
-          searchTag={searchTag}
-          found={found}
-          suggestedTags={suggestedTags}
-          within={here?.name}
-          onSearch={onSearch}
-        />
-      )}
-
-      <div className="sz-acts">
-        {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} />}
-        <ThemeToggle />
-        <Tip label="进入私库">
-          <Link
-            to="/library"
-            data-testid="enter-library-link"
-            onClick={enterLibrary}
-            aria-label="进入私库"
-            className="sz-icon-btn"
-          >
-            <Icon icon={Lock} />
-          </Link>
-        </Tip>
+      <div className="sz-top-right">
+        {!bare && (
+          <PublicSearch
+            searchQuery={searchQuery}
+            searchTag={searchTag}
+            found={found}
+            suggestedTags={suggestedTags}
+            within={here?.name}
+            onSearch={onSearch}
+          />
+        )}
+        <div className="sz-acts">
+          {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} />}
+          <ThemeToggle />
+          <Tip label="进入私库">
+            <Link
+              to="/library"
+              data-testid="enter-library-link"
+              onClick={enterLibrary}
+              aria-label="进入私库"
+              className="sz-icon-btn"
+            >
+              <Icon icon={Lock} />
+            </Link>
+          </Tip>
+        </div>
       </div>
       <WaterLine seen={seen} />
     </header>

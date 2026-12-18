@@ -33,8 +33,6 @@ export interface PublicGalleryContentProps {
   readonly onRetryBanner?: () => void;
   readonly onTileActionError: (message: string) => void;
   readonly hasFilters: boolean;
-  /** What the whole wall opens with when no collection introduces it and nothing filters it (the keeper's masthead). */
-  readonly masthead?: ReactNode;
   /** Who keeps the wall, for its last page; null when nobody has signed it. */
   readonly keeper?: string | null;
   readonly ariaLabel: string;
@@ -55,7 +53,6 @@ export function PublicGalleryContent({
   onRetryBanner,
   onTileActionError,
   hasFilters,
-  masthead = null,
   keeper = null,
   ariaLabel,
   testId,
@@ -126,12 +123,8 @@ export function PublicGalleryContent({
     </>
   );
   const shared = { ariaLabel, testId, onOpenLightbox: openLightbox };
-  const opening = hasFilters ? null : masthead;
-  const lead = introduced ? (
-    <CollectionLead collection={introduced} onActionError={onTileActionError} />
-  ) : (
-    opening
-  );
+  // A collection opens with its own name; the whole wall opens straight onto its pictures
+  const lead = introduced ? <CollectionLead collection={introduced} onActionError={onTileActionError} /> : null;
 
   if (viewMode !== 'wall') {
     return (
@@ -180,10 +173,7 @@ export function PublicGalleryContent({
           {wall}
         </CollectionOpening>
       ) : (
-        <>
-          {opening}
-          {wall(hung)}
-        </>
+        wall(hung)
       )}
       {tail}
     </main>

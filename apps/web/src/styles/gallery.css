@@ -1,14 +1,114 @@
-/* ---- Top bar: frosted glass; collection names are the headline ---- */
+/* ---- Top bar: frosted glass, one bar in three parts. Who keeps the wall on the left, the collections in the middle,
+   the tools on the right. Each end is as wide as it needs; what is left is split evenly, so the middle sits on the
+   bar's centre line until one end grows past half the room, and then it gives way instead of running into it. ---- */
 .sz-top {
   position: sticky;
   top: 0;
   z-index: 30;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   flex: none;
-  gap: 4px;
-  height: 68px;
+  column-gap: 16px;
+  height: var(--top-bar);
   padding: 0 calc(var(--edge) - 4px) 0 var(--edge);
+}
+
+.sz-top-left {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  min-width: 0;
+}
+
+.sz-top-mid {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.sz-top-right {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+}
+
+/* Who keeps the wall: a hairline after the wordmark, the face in its own colours, the name, how many pictures */
+.sz-top-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.sz-top-by::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 4px 0 10px;
+  background: var(--color-line-strong);
+}
+
+/* The same face as the settings sheet: round, its own colours, a ring faint enough to keep a pale face off the bar */
+.sz-top-face {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-mist);
+}
+
+.sz-top-face > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-top-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.12);
+}
+
+.sz-top-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+}
+
+.sz-top-total {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  color: var(--color-text-secondary);
+}
+
+.sz-top-name + .sz-top-total::before {
+  content: "·" / "";
+  margin-right: 5px;
+  color: var(--color-text-tertiary);
+}
+
+.sz-top-total > .sz-figures {
+  font-size: 18px;
+  letter-spacing: 0.01em;
+}
+
+.sz-top-total > small {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
 }
 
 /* Once the wall scrolls under it, the glass reaches 36px further down and thins out there, so pictures pass under the
@@ -47,20 +147,14 @@
 
 .sz-brand {
   flex: none;
-  margin-right: 16px;
   border-radius: 6px;
-}
-
-/* Without collections nothing else is on the left, and the rest keeps to the right */
-.sz-brand:not(:has(+ .sz-names)) {
-  margin-right: auto;
 }
 
 .sz-names {
   --fade-start: 0px;
   --fade-end: 0px;
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   gap: 4px;
   min-width: 0;
   overflow-x: auto;
@@ -109,12 +203,11 @@
   outline-offset: -2px;
 }
 
-/* How many, said quietly after the name in the data voice */
+/* How many, said quietly after the name in oldstyle figures */
 .sz-names small {
   margin-left: 6px;
   color: var(--color-text-tertiary);
-  font-size: 13px;
-  font-weight: 400;
+  font-size: 15px;
 }
 
 .sz-names a:hover {
@@ -408,7 +501,7 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 .sz-hall {
-  --wall: calc(100svh - 68px - 120px);
+  --wall: calc(100svh - var(--top-bar) - 120px);
   position: relative;
   display: flex;
   flex: 1;
@@ -500,13 +593,41 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 @media (max-width: 699px) {
+  /* A phone has no middle to spare: one row, the left end, the collections scrolling after it, the tools */
   .sz-top {
-    height: 60px;
+    display: flex;
+    gap: 4px;
     padding: 0 0 0 var(--edge);
   }
 
-  .sz-brand {
-    margin-right: 14px;
+  .sz-top-left {
+    flex: none;
+  }
+
+  .sz-top-mid {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    margin-left: 6px;
+  }
+
+  .sz-top-right {
+    flex: none;
+  }
+
+  /* The count is left to the wall's last page; with collections the name steps back too, the face stays */
+  .sz-top-total,
+  .sz-top[data-collections="true"] .sz-top-name,
+  .sz-top[data-collections="true"] .sz-wordmark i {
+    display: none;
+  }
+
+  .sz-top-by::before {
+    margin: 0 2px 0 8px;
+  }
+
+  .sz-top-face {
+    width: 22px;
+    height: 22px;
   }
 
   /* Names stop on a whole pill, and whatever runs past the edge fades out before a character is cut */
@@ -528,7 +649,6 @@ html:has(.sz-page[data-view="hall"]) {
     scroll-snap-align: start;
   }
 
-  .sz-top > .sz-icon-btn,
   .sz-acts > .sz-icon-btn {
     width: 44px;
     height: 44px;
@@ -556,11 +676,15 @@ html:has(.sz-page[data-view="hall"]) {
 
   /* Whatever the open field lies over fades out, so no corner of it shows past the field's round ends,
      and fades back in while the field folds into the icon */
-  .sz-top > :not(.sz-search-slot) {
+  .sz-top-left,
+  .sz-top-mid,
+  .sz-acts,
+  .sz-top > .sz-waterline {
     transition: opacity var(--motion-quick) var(--motion-curve);
   }
 
-  .sz-top:has(.sz-search-slot[data-open="true"]) > :not(.sz-search-slot) {
+  .sz-top:has(.sz-search-slot[data-open="true"]) :is(.sz-top-left, .sz-top-mid, .sz-acts),
+  .sz-top:has(.sz-search-slot[data-open="true"]) > .sz-waterline {
     visibility: hidden;
     opacity: 0;
     transition:
@@ -569,7 +693,7 @@ html:has(.sz-page[data-view="hall"]) {
   }
 
   .sz-search-panel {
-    top: 60px;
+    top: var(--top-bar);
     right: 8px;
     left: 8px;
     width: auto;
@@ -615,7 +739,7 @@ html:has(.sz-page[data-view="hall"]) {
     --horizon: 40px;
   }
 
-  /* Works hang from the top by their own rule (margin below); the name, the masthead and the last page sit in the
+  /* Works hang from the top by their own rule (margin below); a collection's name and the last page sit in the
      middle of the wall, clear of the bar and of the labels' room above the horizon */
   .sz-hall {
     align-items: center;
@@ -625,7 +749,7 @@ html:has(.sz-page[data-view="hall"]) {
 
   /* As large as the screen allows, with a sliver of the next work to the right */
   .sz-work {
-    --wall: calc(100svh - 60px - 120px);
+    --wall: calc(100svh - var(--top-bar) - 120px);
     --width: min(100vw - 48px, var(--wall) * var(--ratio));
     width: var(--width);
     height: auto;

@@ -83,7 +83,7 @@ export function OwnerPanel() {
     <section className="sz-panel" aria-labelledby="owner-title" data-testid="owner-panel">
       <header className="sz-panel-head">
         <h2 id="owner-title">公开页署名</h2>
-        <p>没有公开合集时写在公开页顶栏</p>
+        <p>写在公开页顶栏的左端</p>
       </header>
 
       <div className="sz-panel-body">
