@@ -1,4 +1,4 @@
-import { runColophonDropChecks } from './verify-colophon-drop.mjs';
+import { runColophonDropChecks, runHallBackToTopCheck, runManyFramesChecks } from './verify-colophon-drop.mjs';
 import { collectDiagnostics, hasZeroErrors, recordCheck, setViewport } from './verify-public-wall.mjs';
 
 /** The seed has fewer pictures than one page holds, so pages are made this small. */
@@ -50,10 +50,12 @@ async function api(page, url, body) {
 }
 
 /**
- * A public wall ends on its last page only once every picture is in: 汇成一墙, then the run of drops and the days they
- * span; and there, at the very bottom of the wall, the water under the bar is full.
+ * A public wall ends on its last page only once every picture is in: a strip of film holding the wall (every picture
+ * while it fits, never past the page's edge), the days it took on a ruler between the first day and the last, then
+ * Fin. and the run of drops with how many; and there, at the very bottom of the wall, the water under the bar is full.
  */
-async function checkLastPage(page, checks, feed, count, endedEarly) {
+async function checkLastPage(page, checks, feed, items, endedEarly) {
+  const count = items.length;
   await page.waitForSelector('[data-testid="wall-colophon"]', { state: 'visible', timeout: 5_000 });
   await page.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
@@ -61,24 +63,43 @@ async function checkLastPage(page, checks, feed, count, endedEarly) {
     hall?.scrollTo(hall.scrollWidth, 0);
   });
   await page.waitForTimeout(400);
-  const end = await page.evaluate(() => {
+  const end = await page.evaluate((times) => {
     const colophon = document.querySelector('[data-testid="wall-colophon"]');
     const r = colophon.getBoundingClientRect();
+    const strip = document.querySelector('[data-testid="colophon-strip"]').getBoundingClientRect();
+    const frames = [...document.querySelectorAll('[data-testid="colophon-strip"] > span')].map((el) => el.getBoundingClientRect());
+    const day = (time) => {
+      const d = new Date(time);
+      return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const [first, last] = [day(Math.min(...times)), day(Math.max(...times))];
     return {
       title: colophon.querySelector('.sz-colophon-title').textContent,
-      run: colophon.querySelector('.sz-no [aria-hidden]').textContent,
-      days: colophon.querySelector('.sz-colophon-note > span.sz-no').textContent,
+      run: colophon.querySelector('[data-testid="colophon-run"] [aria-hidden]').textContent,
+      note: colophon.querySelector('.sz-colophon-note').textContent,
+      days: [...colophon.querySelectorAll('[data-testid="colophon-ruler"] > .sz-no')].map((el) => el.textContent),
+      want: first === last ? [first] : [first, last],
+      frames: frames.length,
+      framesInside: frames.every((f) => f.left >= strip.left - 0.5 && f.right <= strip.right + 0.5 && f.width >= 13.5),
+      stripInside: strip.left >= r.left - 0.5 && strip.right <= r.right + 0.5,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       inView: r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0,
       level: Number(document.querySelector('[data-testid="water-line"]').dataset.level),
     };
-  });
+  }, items.map((item) => item.createdAt));
   recordCheck(
     checks,
     `feed-${feed.name}-ends-on-its-last-page`,
     !endedEarly &&
-      end.title === '汇成一墙' &&
+      end.title === 'Fin.' &&
       end.run === `№ 001 — ${String(count).padStart(3, '0')}` &&
-      /^\d{4}\.\d{2}\.\d{2}( — \d{4}\.\d{2}\.\d{2})?$/.test(end.days) &&
+      end.note.includes(`共 ${count} 张`) &&
+      !/汇成一墙|守墙人|攒/.test(end.note) &&
+      JSON.stringify(end.days) === JSON.stringify(end.want) &&
+      end.frames === count &&
+      end.framesInside &&
+      end.stripInside &&
+      end.overflow <= 0 &&
       end.inView &&
       end.level === 1,
     { count, endedEarly, ...end },
@@ -153,37 +174,41 @@ export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
         { expected: items.length, shown, ...diag },
       );
       if (feed.ends) {
-        await checkLastPage(page, checks, feed, items.length, endedEarly);
+        await checkLastPage(page, checks, feed, items, endedEarly);
       }
     }
 
-    await runColophonDropChecks({
-      page,
-      cfg,
-      checks,
-      screenshots,
-      // Opens the wall, starts the given trace, and walks the wall down page by page until 汇成一墙 is in sight
-      loadWall: async (trace) => {
-        const { items } = await api(page, '/api/v1/public/wall');
-        await open({ url: '/' });
-        await page.evaluate(trace);
-        for (let i = 0; i < 60; i += 1) {
-          const done = await page.evaluate((count) => {
-            window.scrollTo(0, document.documentElement.scrollHeight);
-            return (
-              document.querySelectorAll('[data-testid^="media-tile-"]').length === count &&
-              Boolean(document.querySelector('[data-testid="colophon-line"]'))
-            );
-          }, items.length);
-          if (done) {
-            break;
-          }
-          await page.waitForTimeout(120);
+    // Opens the wall in the given view, starts the given trace, and walks it to its end until the last page is in sight
+    const loadWall = async (trace, view = 'wall') => {
+      await open({ url: '/', view });
+      // Asked through the page, so a wall the page is told is longer is counted as the page sees it
+      const count = await page.evaluate(async () => (await (await fetch('/api/v1/public/wall')).json()).items.length);
+      await page.evaluate(trace);
+      for (let i = 0; i < 60; i += 1) {
+        const done = await page.evaluate((n) => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const hall = document.querySelector('.sz-hall');
+          hall?.scrollTo(hall.scrollWidth, 0);
+          return (
+            document.querySelectorAll('[data-testid^="media-tile-"]').length === n &&
+            Boolean(document.querySelector('[data-testid="colophon-line"]'))
+          );
+        }, count);
+        if (done) {
+          break;
         }
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        return items.length;
-      },
-    });
+        await page.waitForTimeout(120);
+      }
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        const hall = document.querySelector('.sz-hall');
+        hall?.scrollTo(hall.scrollWidth, 0);
+      });
+      return count;
+    };
+    await runColophonDropChecks({ page, cfg, checks, screenshots, loadWall });
+    await runManyFramesChecks({ page, cfg, checks, screenshots, loadWall });
+    await runHallBackToTopCheck({ page, checks, loadWall });
 
     await setViewport(page, { width: 390, height: 844, mobile: true });
     await open({ url: '/', view: 'index' });
