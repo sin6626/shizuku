@@ -2,6 +2,8 @@ import path from 'node:path';
 
 import { capturePng, recordCheck, setViewport } from './verify-public-wall.mjs';
 
+/** The runner's system appearance (verify-interactions.mjs): every suite but the dark one sees a light system. */
+const LIGHT = { name: 'prefers-color-scheme', value: 'light' };
 const DESKTOP = { width: 1440, height: 900, mobile: false };
 
 /** Records every view transition the page starts, the page-turn animations it runs, and when pictures develop. */
@@ -104,7 +106,8 @@ export async function checkPageTurns({ page, cfg, checks, screenshots, dir }) {
     );
 
     // Reduced motion: still one transition, but only the 150ms cross-fade, no circle
-    await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    // Each call replaces every emulated feature: keep the light system the runner set, or this computer's own leaks in
+    await page.cdp('Emulation.setEmulatedMedia', { features: [LIGHT, { name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.goto(`${cfg.webUrl}/`);
     await page.waitForSelector('[data-testid="enter-library-link"]', { state: 'visible', timeout: 10_000 });
     await page.click('[data-testid="enter-library-link"]', { label: 'go into the library without motion' });
@@ -123,7 +126,7 @@ export async function checkPageTurns({ page, cfg, checks, screenshots, dir }) {
       still,
     );
   } finally {
-    await page.cdp('Emulation.setEmulatedMedia', { features: [] });
+    await page.cdp('Emulation.setEmulatedMedia', { features: [LIGHT] });
     await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
 }
