@@ -85,8 +85,9 @@
     transform var(--motion-quick) var(--motion-curve);
 }
 
+/* The arrow is drawn, not said: the link is named by its words alone */
 .sz-login-way::after {
-  content: "→";
+  content: "→" / "";
   margin-left: auto;
   color: var(--color-text-tertiary);
   font-family: var(--font-data);

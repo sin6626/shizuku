@@ -318,7 +318,7 @@
 }
 
 .sz-colophon-note > * + *::before {
-  content: "·";
+  content: "·" / "";
   margin: 0 8px;
   font-family: var(--font-text);
   font-style: normal;
