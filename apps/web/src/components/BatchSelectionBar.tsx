@@ -8,6 +8,7 @@ import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
 import { ConfirmDialog } from './ConfirmDialog';
+import { dropNumber, formatDropNo } from './DropNo';
 import { Icon } from './Icon';
 import { Popover } from './ui/popover';
 import { TagInput, withDraft } from './ui/tag-input';
@@ -29,6 +30,8 @@ export interface BatchSelectionBarProps {
   readonly isTrashView?: boolean;
   /** Total items currently loaded in the view, enabling select-all / deselect-all in the bar. */
   readonly totalCount?: number;
+  /** How many the list holds, loaded or not: the chosen ones are named by their drop numbers on it. */
+  readonly total: number;
   readonly onToggleSelectAll?: () => void;
   /** Optimistically removes trashed items and returns a rollback/undo restorer. */
   readonly onOptimisticTrash?: (ids: readonly string[]) => {
@@ -58,6 +61,7 @@ export function BatchSelectionBar({
   currentCollectionId,
   isTrashView = false,
   totalCount,
+  total,
   onToggleSelectAll,
   onOptimisticTrash,
   onClearSelection,
@@ -80,6 +84,15 @@ export function BatchSelectionBar({
   const visible = count > 0;
   const allSelected = totalCount !== undefined && totalCount > 0 && count >= totalCount;
   const lastPicked = previewItems.find((item) => item.id === selectedIds[selectedIds.length - 1]);
+  const chosen = new Set(selectedIds);
+  // Read like a strip of film in the order they hang: the first three numbers, then how many more
+  const numbers = previewItems.flatMap((item, index) =>
+    chosen.has(item.id) ? [dropNumber(Math.max(total, previewItems.length), index)] : [],
+  );
+  const strip =
+    numbers.length > 0
+      ? `${formatDropNo(...numbers.slice(0, 3))}${count > 3 ? ` +${count - 3}` : ''}`
+      : `${count} 张`;
 
   useEffect(() => {
     if (!visible) {
@@ -407,18 +420,18 @@ export function BatchSelectionBar({
             className="sz-batch"
           >
             <span className="sz-batch-count">
-              已选
-              <b data-testid="batch-selected-count" className="tabular-nums">
+              <span aria-hidden="true">已选</span>
+              <b data-testid="batch-selected-count" aria-hidden="true" className="sz-no">
                 <motion.span
-                  key={count}
+                  key={strip}
                   initial={reducedMotion ? false : { y: -6, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={springOrFade(SPRINGS.pop, reducedMotion)}
                 >
-                  {count}
-                </motion.span>{' '}
-                张
+                  {strip}
+                </motion.span>
               </b>
+              <span className="sr-only">已选 {count} 张</span>
             </span>
 
             {onToggleSelectAll && totalCount !== undefined && totalCount > 0 && (

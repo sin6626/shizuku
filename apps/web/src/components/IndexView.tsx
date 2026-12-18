@@ -6,6 +6,7 @@ import { computeRows, type PlacedTile } from '../lib/gallery-layout';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
+import { DropNo, dropNumber, formatDropDate } from './DropNo';
 import { MediaPrint } from './MediaPrint';
 import { useContentWidth } from './PositionedGrid';
 import type { GalleryViewProps } from './WallRows';
@@ -64,8 +65,8 @@ const SheetPrint = memo(function SheetPrint({
 });
 
 export interface IndexViewProps extends Omit<GalleryViewProps, 'onActionError'> {
-  /** Every picture on this wall; numbers the drops. Unknown on pages that show only part of the wall. */
-  readonly total?: number;
+  /** Every picture in the list on show, loaded or not; numbers the drops. */
+  readonly total: number;
   readonly lead?: ReactNode;
   readonly tail?: ReactNode;
 }
@@ -78,6 +79,7 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
   const [activeId, setActiveId] = useState(items[0]?.id ?? '');
   const { hiddenMediaId } = useLightboxVisibility();
   const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
+  const drop = dropNumber(Math.max(total, items.length), activeIndex);
   const active = items[activeIndex];
 
   const viewerOpenRef = useRef(false);
@@ -185,8 +187,8 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
             days.map((day) => (
               <section key={day.label}>
                 <h2>
-                  {day.label}
-                  <span className="tabular-nums">{day.items.length} 张</span>
+                  <span className="sz-no">{formatDropDate(day.items[0]!.createdAt)}</span>
+                  <span className="sz-count">{day.items.length} 张</span>
                 </h2>
                 <div className="sz-contact" style={{ height: day.layout.height }}>
                   {day.layout.tiles.map((tile) => (
@@ -223,12 +225,12 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
             </div>
             <figcaption data-testid="index-caption">
               {active.title && <b>{active.title}</b>}
-              {total !== undefined && <span className="tabular-nums">第 {total - activeIndex} 滴</span>}
-              <span className="tabular-nums">
+              <DropNo n={drop} said={`第 ${drop} 滴`} />
+              <span className="sz-count">
                 {active.width} × {active.height}
                 {format && ` · ${format}`}
               </span>
-              <span>{dayLabel(active.createdAt)}</span>
+              <span className="sz-no">{formatDropDate(active.createdAt)}</span>
             </figcaption>
           </figure>
         )}

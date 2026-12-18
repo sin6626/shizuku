@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { dropNumber, formatDropDate, formatDropNo } from '../components/DropNo';
 import { getTileMotionConfig } from '../components/PositionedGrid';
 import {
   FEED_PAGE_SIZE,
@@ -224,5 +225,16 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
       layout: false,
       transition: { duration: 0.15, ease: 'linear' },
     });
+  });
+});
+
+describe('Drop numbers', () => {
+  it('counts from the oldest picture of the list on show, three digits at least', () => {
+    // 25 pictures, newest first: the first hung is the 25th drop, the last is the first
+    expect(formatDropNo(dropNumber(25, 0))).toBe('№ 025');
+    expect(formatDropNo(dropNumber(25, 24))).toBe('№ 001');
+    expect(formatDropNo(dropNumber(1200, 0))).toBe('№ 1200');
+    expect(formatDropNo(25, 23, 21)).toBe('№ 025 · 023 · 021');
+    expect(formatDropDate(new Date(2026, 11, 7, 23, 59).getTime())).toBe('2026.12.07');
   });
 });

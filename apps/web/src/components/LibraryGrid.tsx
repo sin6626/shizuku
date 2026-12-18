@@ -102,7 +102,7 @@ export function LibraryGrid({
         >
           {heading.label}
           {/* The last day may continue on the next page, so its count is not known yet */}
-          {!(hasMore && heading === lastHeading) && <i className="tabular-nums">{heading.count}</i>}
+          {!(hasMore && heading === lastHeading) && <i className="sz-count">{heading.count}</i>}
         </h2>
       ))}
       {width > 0 && (

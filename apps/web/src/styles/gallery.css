@@ -163,12 +163,9 @@
   }
 }
 
-.sz-me-who > i {
-  font-size: 13px;
-  font-weight: 500;
-  font-style: normal;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-accent-ink);
+.sz-me-who > .sz-no {
+  font-size: 14px;
+  color: var(--color-text-tertiary);
 }
 
 .sz-names {
@@ -224,14 +221,12 @@
   outline-offset: -2px;
 }
 
-.sz-names sup {
-  top: -0.45em;
-  margin-left: 4px;
-  color: var(--color-sky-500);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
+/* How many, said quietly after the name in the data voice */
+.sz-names small {
+  margin-left: 6px;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .sz-names a:hover {
@@ -607,6 +602,10 @@
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
+}
+
+.sz-opening-meta .sz-count {
+  font-size: 14px;
 }
 
 .sz-opening-meta button:hover {

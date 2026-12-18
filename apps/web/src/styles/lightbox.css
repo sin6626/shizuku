@@ -143,16 +143,14 @@
   white-space: nowrap;
 }
 
-.sz-sign > i {
+.sz-sign > .sz-no {
   flex: none;
   padding: 0 6px;
   color: var(--color-text-secondary);
-  font-size: 13px;
-  font-style: normal;
-  font-weight: 400;
+  font-size: 14px;
 }
 
-.sz-sign > span + i {
+.sz-sign > span + .sz-no {
   padding-left: 0;
 }
 

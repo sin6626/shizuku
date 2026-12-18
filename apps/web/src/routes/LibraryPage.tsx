@@ -536,6 +536,7 @@ export function LibraryPage() {
       <BatchSelectionBar
         selectedIds={selectedIds}
         previewItems={items}
+        total={snapshot?.total ?? items.length}
         collections={collections}
         isTrashView={renderedIsTrash}
         totalCount={items.length}

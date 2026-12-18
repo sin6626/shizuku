@@ -248,7 +248,8 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       awake.sign.shown &&
       awake.focus === 'media-lightbox' &&
       !awake.ring &&
-      awake.count.endsWith(`/ ${totalPublicCount}`) &&
+      // The first picture hung is the newest: its drop number is the whole wall's count, from the server's total
+      awake.count === `№ ${String(totalPublicCount).padStart(3, '0')}第 ${totalPublicCount} 滴，共 ${totalPublicCount} 滴` &&
       labelled.details.left >= labelled.shown.right - 1 &&
       restored.shown.left === awake.shown.left,
     { walkUpProblems, resting, awake, labelled, restored },

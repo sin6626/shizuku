@@ -125,11 +125,11 @@ export function PublicGalleryContent({
           {viewMode === 'hall' ? (
             <HallView {...shared} items={items} lead={lead} tail={tail} />
           ) : (
-            // Drops are numbered across the whole wall, so only the unfiltered wall knows them.
+            // Like works in a catalogue, drops are numbered within the list on show, the same way the viewer counts them
             <IndexView
               {...shared}
               items={items}
-              total={collection || hasFilters ? undefined : total}
+              total={total}
               lead={lead}
               tail={tail}
             />

@@ -30,6 +30,7 @@ import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useCopyImage } from '../lib/use-copy-image';
 import { useViewport } from '../lib/use-viewport';
 import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
+import { DropNo, dropNumber, formatDropNo } from './DropNo';
 import { Icon } from './Icon';
 import { LightboxInspector } from './LightboxInspector';
 import { notify } from './ui/toaster';
@@ -234,8 +235,9 @@ export function MediaLightbox({
     const plate = plates.find((p) => p.side === side);
     return plate ? [{ ...plate, side }] : [];
   });
-  const count =
-    items.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} / ${Math.max(total, items.length)}` : '';
+  const wall = Math.max(total, items.length);
+  const drop = items.length > 1 && activeIndex >= 0 ? dropNumber(wall, activeIndex) : null;
+  const count = drop === null ? '' : formatDropNo(drop);
   const sign = placeSign(frame, viewport, count, hover);
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
   const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
@@ -775,11 +777,7 @@ export function MediaLightbox({
         style={{ ...dragged, left: sign.left, maxWidth: sign.maxWidth ?? undefined }}
       >
         {media.title && sign.maxWidth !== null && !infoOpen && <span>{media.title}</span>}
-        {count && (
-          <i data-testid="lightbox-count" className="tabular-nums">
-            {count}
-          </i>
-        )}
+        {drop !== null && <DropNo n={drop} said={`第 ${drop} 滴，共 ${wall} 滴`} testId="lightbox-count" />}
         <button
           type="button"
           onClick={toggleInfo}

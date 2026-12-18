@@ -298,12 +298,16 @@ export async function runAdminLifecycleChecks({
     return {
       bg: bar ? getComputedStyle(bar).backgroundColor : '',
       countText,
+      said: bar?.querySelector('.sz-batch-count .sr-only')?.textContent ?? '',
     };
   });
+  // The chosen two are named by their drop numbers, like frames on a strip of film; a screen reader hears how many
   recordCheck(
     checks,
     't12-batch-bar-solid-white-and-count',
-    batchBarInspect.bg === 'rgb(255, 255, 255)' && batchBarInspect.countText.includes('2 张'),
+    batchBarInspect.bg === 'rgb(255, 255, 255)' &&
+      /^№ \d{3} · \d{3}$/.test(batchBarInspect.countText) &&
+      batchBarInspect.said === '已选 2 张',
     batchBarInspect,
   );
   screenshots.push(

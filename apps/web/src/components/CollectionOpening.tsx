@@ -31,7 +31,7 @@ function OpeningText({
       <h1 style={{ fontSize }}>{collection.name}</h1>
       {collection.description && <p>{collection.description}</p>}
       <div className="sz-opening-meta">
-        <span className="tabular-nums">{collection.publicMediaCount} 张</span>
+        <span className="sz-count">{collection.publicMediaCount} 张</span>
         <button type="button" onClick={() => void copy(`/c/${encodeURIComponent(collection.slug)}`)}>
           {state === 'copied' ? '链接已复制' : '复制链接'}
         </button>

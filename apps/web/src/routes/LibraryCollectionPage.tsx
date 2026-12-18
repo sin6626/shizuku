@@ -522,7 +522,7 @@ export function LibraryCollectionPage() {
           <div>
             <h1>{current.name}</h1>
             <p className="sz-collection-meta">
-              <span className="tabular-nums">{current.mediaCount} 张</span>
+              <span className="sz-count">{current.mediaCount} 张</span>
               {current.description && <span>{current.description}</span>}
             </p>
           </div>
@@ -657,6 +657,7 @@ export function LibraryCollectionPage() {
       <BatchSelectionBar
         selectedIds={selectedIds}
         previewItems={items}
+        total={snapshot?.total ?? items.length}
         collections={collections}
         currentCollectionId={current?.id}
         totalCount={items.length}

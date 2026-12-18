@@ -29,11 +29,11 @@
   font-size: 13px;
 }
 
+/* The chosen ones by number, like the frames marked on a strip of film */
 .sz-batch-count b {
   display: inline-block;
   color: var(--color-text);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
 }
 
 .sz-batch-sep {

@@ -7,6 +7,7 @@ import type { ParsedPublicSearch } from '../lib/search';
 import { useTurnLink } from '../lib/use-turn-link';
 import type { ViewMode } from '../lib/view-mode';
 import { BrandMark } from './BrandMark';
+import { DropNo } from './DropNo';
 import { Icon } from './Icon';
 import { PublicSearch } from './PublicSearch';
 import { Saying } from './Saying';
@@ -77,8 +78,10 @@ function CollectionNames({
         aria-current={activeSlug === null ? 'page' : undefined}
       >
         <Here on={activeSlug === null} />
-        <span>全部</span>
-        {wallCount !== null && <sup>{wallCount}</sup>}
+        <span>
+          全部
+          {wallCount !== null && <small className="sz-count">{wallCount}</small>}
+        </span>
       </Link>
       {collections.map((col) => (
         <Link
@@ -88,8 +91,10 @@ function CollectionNames({
           aria-current={activeSlug === col.slug ? 'page' : undefined}
         >
           <Here on={activeSlug === col.slug} />
-          <span>{col.name}</span>
-          <sup>{col.publicMediaCount}</sup>
+          <span>
+            {col.name}
+            <small className="sz-count">{col.publicMediaCount}</small>
+          </span>
         </Link>
       ))}
     </nav>
@@ -134,7 +139,7 @@ function Me({ count, owner }: { readonly count: number; readonly owner: PublicOw
       <span className="sz-me-who">
         {owner.name !== null && <b>{owner.name}</b>}
         <Saying />
-        <i>已攒 {count} 滴</i>
+        <DropNo n={count} said={`已攒 ${count} 滴`} />
       </span>
     </div>
   );

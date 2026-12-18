@@ -2,6 +2,7 @@ import type { PublicMediaDTO } from '@shizuku/shared';
 import type { ReactNode } from 'react';
 
 import { sanitizeExternalUrl } from '../lib/lightbox-math';
+import { formatDropDate } from './DropNo';
 import { ErrorState } from './ErrorState';
 
 export interface LightboxInspectorProps {
@@ -10,12 +11,6 @@ export interface LightboxInspectorProps {
   readonly onRetryMeta?: () => void;
   /** The owner's own words, editable in place; they include the title. */
   readonly adminSlot?: ReactNode;
-}
-
-function formatDay(epochMs: number): string {
-  const date = new Date(epochMs);
-  const year = date.getFullYear() === new Date().getFullYear() ? '' : `${date.getFullYear()} 年 `;
-  return `${year}${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
 export function LightboxInspector({
@@ -34,7 +29,11 @@ export function LightboxInspector({
       )}
       {adminSlot}
       <p data-testid="lightbox-tech-meta">
-        {formatDay(media.createdAt)}，{media.width} × {media.height}
+        <span className="sz-no">{formatDropDate(media.createdAt)}</span>
+        {' · '}
+        <span className="sz-count">
+          {media.width} × {media.height}
+        </span>
         {sourceUrl && (
           <>
             <br />

@@ -250,7 +250,9 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
   await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
   await page.waitForTimeout(500);
   const cover = await page.evaluate(() => ({
-    count: document.querySelector('[data-testid="lightbox-count"]').textContent,
+    // The cover hangs first, so it carries the collection's last drop number: № N of N
+    count: document.querySelector('[data-testid="lightbox-count"] .sr-only').textContent,
+    seen: document.querySelector('[data-testid="lightbox-count"] [aria-hidden]').textContent,
     sides: [...document.querySelectorAll('[data-plate]')].map((el) => Number(el.dataset.side)),
     prevButton: document.querySelector('[data-testid="lightbox-prev-btn"]') !== null,
   }));
@@ -259,7 +261,8 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
   recordCheck(
     checks,
     'guard-viewer-follows-the-order-of-the-wall',
-    cover.count.startsWith('1 / ') &&
+    /^第 (\d+) 滴，共 \1 滴$/.test(cover.count) &&
+      /^№ \d{3}$/.test(cover.seen) &&
       cover.sides.every((side) => side >= 0) &&
       cover.sides.includes(1) &&
       !cover.prevButton,
@@ -733,10 +736,11 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
         met: me.dataset.met,
         colour: Number(getComputedStyle(me.querySelector('.sz-color')).opacity),
         // What a screen reader hears: the name, the whole saying, the count
-        text: [me.querySelector('.sz-me-who > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-who > i').textContent].join(' '),
+        text: [me.querySelector('.sz-me-who > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-who > .sz-no > .sr-only').textContent].join(' '),
+        seen: me.querySelector('.sz-me-who > .sz-no > [aria-hidden]').textContent,
         lines: [shown(0), shown(1)],
-        countLeft: me.querySelector('.sz-me-who > i').getBoundingClientRect().left,
-        count: me.querySelector('.sz-me-who > i').textContent.match(/\d+/)?.[0],
+        countLeft: me.querySelector('.sz-me-who > .sz-no').getBoundingClientRect().left,
+        count: me.querySelector('.sz-me-who > .sz-no > .sr-only').textContent.match(/\d+/)?.[0],
         // The seed's face, served from the built-in public bucket and actually drawn
         face: me.querySelector('.sz-me-face > .sz-color').src,
         faceLoaded: [...me.querySelectorAll('.sz-me-face > img')].every((img) => img.complete && img.naturalWidth === 128),
@@ -776,6 +780,7 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
       checks,
       'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session-while-the-saying-turns',
       rest.met === 'false' && rest.colour === 0 && rest.text === `${cfg.seed.ownerName} 一滴一点攒下来的图，最后汇成一墙 已攒 ${rest.count} 滴` &&
+        rest.seen === `№ ${rest.count.padStart(3, '0')}` &&
         rest.lines[0] === 1 && rest.lines[1] === 0 && turned.lines[0] === 0 && turned.lines[1] === 1 &&
         Math.abs(turned.countLeft - rest.countLeft) < 0.5 &&
         rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded &&
