@@ -154,15 +154,21 @@ function readSettings() {
       const cs = look(page.querySelector('.sz-storage-current'));
       return cs ? { frame: cs.boxShadow, fill: cs.backgroundColor } : null;
     })(),
+    // The owner's face is shown here in its own colours, always: one picture, loaded, no grey, no screen, fully opaque
     face: (() => {
       const face = page.querySelector('[data-testid="owner-face"]');
-      return face?.querySelector('img')
-        ? face.classList.contains('sz-cyan') && Boolean(face.querySelector('img.sz-mono'))
-          ? 'cyanotype'
-          : 'raw'
-        : face?.textContent.trim() === '雫'
-          ? 'seal'
-          : 'empty';
+      const pictures = face ? [...face.querySelectorAll('img')] : [];
+      if (pictures.length === 0) {
+        return face?.textContent.trim() === '雫' ? 'seal' : 'empty';
+      }
+      const colour =
+        pictures.length === 1 &&
+        !face.classList.contains('sz-cyan') &&
+        pictures.every((img) => {
+          const cs = look(img);
+          return img.naturalWidth > 0 && cs.filter === 'none' && cs.mixBlendMode === 'normal' && Number(cs.opacity) === 1;
+        });
+      return colour ? 'colour' : 'cyanotype';
     })(),
     preview: page.querySelector('[data-testid="owner-preview"] b')?.textContent ?? '',
     previewVoice: window.__voice(page.querySelector('[data-testid="owner-preview"] b')),
@@ -323,7 +329,8 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
           sheet.tags === 0 &&
           sheet.inUse?.frame === 'none' &&
           sheet.inUse?.fill === 'rgba(0, 0, 0, 0)' &&
-          (sheet.face === 'cyanotype' || sheet.face === 'seal') &&
+          // The seed signs in with a face, so the colour face is the only answer
+          sheet.face === 'colour' &&
           sheet.lines.length === 2 &&
           wordLinesSitUnderTheirWords(sheet.lines) &&
           sheet.preview.length > 0 &&
