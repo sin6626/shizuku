@@ -510,7 +510,7 @@
   gap: 8px;
 }
 
-/* The face is the wall's cyanotype: no background of its own, the blue under the screen is the colour */
+/* The face in its own colours, round, with a hairline ring so a pale face does not dissolve into the page */
 .sz-byline-face {
   position: relative;
   flex: none;
@@ -518,6 +518,7 @@
   height: 32px;
   overflow: hidden;
   border-radius: 50%;
+  background: var(--color-mist);
 }
 
 .sz-byline-face > img {
@@ -528,13 +529,13 @@
   object-fit: cover;
 }
 
-.sz-byline-face > .sz-color {
-  opacity: 0;
-  transition: opacity 220ms var(--motion-curve);
-}
-
-.sz-byline-face:hover > .sz-color {
-  opacity: 1;
+.sz-byline-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.1);
+  pointer-events: none;
 }
 
 /* No face yet: the wall's own 雫, white on the same blue, never an empty circle */
