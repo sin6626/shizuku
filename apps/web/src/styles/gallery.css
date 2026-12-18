@@ -615,9 +615,11 @@ html:has(.sz-page[data-view="hall"]) {
     --horizon: 40px;
   }
 
+  /* Works hang from the top by their own rule (margin below); the name, the masthead and the last page sit in the
+     middle of the wall, clear of the bar and of the labels' room above the horizon */
   .sz-hall {
-    align-items: flex-start;
-    padding: 0 16px;
+    align-items: center;
+    padding: 0 16px 120px;
     scroll-snap-type: x proximity;
   }
 
@@ -628,6 +630,7 @@ html:has(.sz-page[data-view="hall"]) {
     width: var(--width);
     height: auto;
     aspect-ratio: var(--ratio);
+    align-self: flex-start;
     margin: calc((var(--wall) - var(--width) / var(--ratio)) * 0.3) 16px 0 0;
     scroll-snap-align: center;
   }
