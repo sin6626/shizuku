@@ -79,6 +79,9 @@
   --font-text: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei",
     "Noto Sans SC", system-ui, sans-serif;
   --font-data: "Xanh Mono", "Shizuku Data Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace;
+  /* How many pictures the public wall holds, said in the top bar and beside each collection: oldstyle figures, which rise
+     and fall like text instead of standing in a row of capitals */
+  --font-figures: "Shizuku Figures", var(--font-text);
 
   --radius-print: 3px;
   --radius-photo: 6px;
@@ -113,6 +116,8 @@
   --gap-wall: 4px;
   /* Where the public pages begin and end: logo, names and pictures share one left edge */
   --edge: 12px;
+  /* The public wall's one top bar */
+  --top-bar: 64px;
   --motion-curve: cubic-bezier(0.32, 0.72, 0, 1);
   --motion-quick: 160ms;
   --motion-move: 360ms;
@@ -129,7 +134,26 @@
 @media (max-width: 699px) {
   :root {
     --edge: 8px;
+    --top-bar: 60px;
   }
+}
+
+/* The figures are EB Garamond's digits and a few marks, cut from the original font so they keep OpenType onum
+   (scripts/subset-figures.mjs; SIL Open Font License 1.1, assets/figures-eb-garamond.OFL.txt). The face is 7 KB and
+   held back until it lands, so the count never shows in another face first. */
+@font-face {
+  font-family: "Shizuku Figures";
+  font-display: block;
+  src: url("./assets/figures-eb-garamond.woff2") format("woff2");
+  unicode-range: U+0020, U+002F, U+0030-0039, U+00B7, U+2009, U+2013, U+2014, U+2116;
+}
+
+.sz-figures {
+  font-family: var(--font-figures);
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  font-feature-settings: "onum" 1, "pnum" 1;
+  font-weight: 400;
+  font-style: normal;
 }
 
 /* Latin in the display voice is Instrument Serif's italic, registered as the upright face of its own family so the
