@@ -207,6 +207,21 @@ export async function runAdminLifecycleChecks({
     () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
   );
   const ownerDiag = await collectDiagnostics(page);
+  // The title and the note are one column, each as wide as the panel: a stray rule for another .sz-owner (the
+  // settings byline) once laid them side by side as two narrow strips
+  const stack = await page.evaluate(() => {
+    const box = (id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+    const words = box('lightbox-owner-words');
+    const title = box('admin-title-input');
+    const note = box('admin-note-input');
+    return { words: Math.round(words.width), title: Math.round(title.width), note: Math.round(note.width), titleBottom: Math.round(title.bottom), noteTop: Math.round(note.top) };
+  });
+  recordCheck(
+    checks,
+    't12-lightbox-owner-words-stack-in-one-column',
+    stack.noteTop >= stack.titleBottom && stack.title >= stack.words * 0.9 && stack.note >= stack.words * 0.9,
+    stack,
+  );
   screenshots.push(
     await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-owner.png')),
   );

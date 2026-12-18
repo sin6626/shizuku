@@ -96,15 +96,15 @@ export function OwnerPanel() {
                 {saveError}
               </p>
             )}
-            <form onSubmit={handleSubmit} className="sz-owner" data-testid="owner-form">
+            <form onSubmit={handleSubmit} className="sz-byline" data-testid="owner-form">
               {owner?.avatarUrl && owner.provider !== null ? (
                 <Tip label={`头像来自上一次用 ${PROVIDER_LABELS[owner.provider]} 登录的账号`}>
-                  <span className="sz-owner-face" data-testid="owner-face">
+                  <span className="sz-byline-face" data-testid="owner-face">
                     <img src={owner.avatarUrl} alt="头像" draggable={false} />
                   </span>
                 </Tip>
               ) : (
-                <span className="sz-owner-face" data-testid="owner-face" />
+                <span className="sz-byline-face" data-testid="owner-face" />
               )}
               <input
                 type="text"
@@ -139,7 +139,7 @@ export function OwnerPanel() {
               )}
             </form>
             {owner !== null && owner.avatarUrl === null && (
-              <p className="sz-owner-note">还没有头像。用 GitHub 或 Google 登录后，会换成那个账号的头像。</p>
+              <p className="sz-byline-note">还没有头像。用 GitHub 或 Google 登录后，会换成那个账号的头像。</p>
             )}
           </>
         )}
