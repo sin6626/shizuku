@@ -1,7 +1,6 @@
-import type { PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
+import type { PublicOwnerDTO } from '@shizuku/shared';
 import { useState } from 'react';
 
-import { ColophonLine } from './ColophonLine';
 import { DropNo, formatDropDate } from './DropNo';
 import { Saying } from './Saying';
 
@@ -62,31 +61,5 @@ export function Masthead({
         {newest !== null && <span className="sz-no">{formatDropDate(newest)}</span>}
       </p>
     </header>
-  );
-}
-
-/**
- * The last page of a wall, once every picture is in: the saying's second half, said at last, and a colophon line with
- * who kept it, the run of drops and the days they span.
- */
-export function Colophon({
-  items,
-  keeper,
-}: {
-  readonly items: readonly PublicMediaDTO[];
-  readonly keeper: string | null;
-}) {
-  const days = items.map((item) => item.createdAt);
-  const [first, last] = [formatDropDate(Math.min(...days)), formatDropDate(Math.max(...days))];
-  return (
-    <footer className="sz-colophon" data-testid="wall-colophon">
-      <ColophonLine />
-      <p className="sz-colophon-title">汇成一墙</p>
-      <p className="sz-colophon-note">
-        {keeper !== null && <span>{keeper} 攒</span>}
-        <DropNo n={items.length} from={1} said={`共 ${items.length} 滴`} />
-        <span className="sz-no">{first === last ? first : `${first} — ${last}`}</span>
-      </p>
-    </footer>
   );
 }

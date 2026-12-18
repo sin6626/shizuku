@@ -152,99 +152,224 @@
   font-size: clamp(28px, 2.8vw, 40px);
 }
 
-/* ---- The last page: once every picture is in, the saying's second half is said, with the colophon under it ---- */
-.sz-colophon {
-  display: grid;
-  justify-items: center;
-  gap: 18px;
-  padding: 120px 0 96px;
-  text-align: center;
-}
-
-/* The short hairline over the title; the drawing around it gives a falling drop and its ripple room to move */
-.sz-colophon-line {
+/* ---- A hairline that takes drops (DropLine): the drawing reaches above it and past its ends so a bead has room ---- */
+.sz-drop-line {
   position: relative;
-  width: 48px;
+  display: block;
   height: 1px;
-  margin-bottom: 22px;
 }
 
-.sz-colophon-line svg {
+.sz-drop-line > svg {
   position: absolute;
   top: -40px;
-  left: 50%;
-  width: 200px;
   height: 56px;
-  margin-left: -100px;
   overflow: visible;
   pointer-events: none;
 }
 
-.sz-colophon-rest,
-.sz-colophon-tint,
-.sz-colophon-ring {
+.sz-drop-rest,
+.sz-drop-tint,
+.sz-drop-ring {
   fill: none;
   stroke-width: 1;
 }
 
-.sz-colophon-rest {
+.sz-drop-rest {
   stroke: var(--color-line-strong);
 }
 
-.sz-colophon-tint {
+.sz-drop-tint {
   stroke: var(--color-accent-ink);
 }
 
-.sz-colophon-ring {
+.sz-drop-ring {
   stroke: var(--color-accent-ink);
   stroke-width: 0.75;
 }
 
-.sz-colophon-bead {
+.sz-drop-bead {
   fill: var(--color-accent-ink);
+}
+
+/* ---- The last page, once every picture is in: the wall on one strip of film, its days on a ruler, and Fin. ---- */
+.sz-colophon {
+  position: relative;
+  margin-top: 96px;
+  padding: 28px 0 40px;
+}
+
+/* The hairline across the top, with a strip of air either side of it to press; a drop's blue stops at the page's edge */
+.sz-colophon-edge {
+  position: absolute;
+  top: -14px;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 29px;
+  overflow-x: clip;
+}
+
+.sz-colophon-edge > .sz-drop-line {
+  flex: 1;
+}
+
+/* Even frames, like a strip of film: every drop gets the same width, and the strip never runs past its edge */
+.sz-colophon-strip {
+  display: flex;
+  gap: 3px;
+  height: 56px;
+  overflow: hidden;
+}
+
+.sz-colophon-strip > span {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sz-colophon-strip img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-colophon-strip .sz-color {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .sz-colophon-strip > span:hover .sz-color {
+    opacity: 1;
+  }
+}
+
+.sz-colophon-ruler {
+  position: relative;
+  height: 30px;
+  margin-top: 10px;
+  box-shadow: inset 0 1px 0 var(--color-line-strong);
+  color: var(--color-text-tertiary);
+  font: 12px/1 var(--font-data);
+}
+
+.sz-colophon-ruler > i {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 7px;
+  background: var(--color-text-tertiary);
+}
+
+.sz-colophon-ruler > i[data-month] {
+  height: 12px;
+  background: var(--color-text-secondary);
+}
+
+.sz-colophon-ruler > i > span {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  font-style: normal;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.sz-colophon-ruler > .sz-no {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  white-space: nowrap;
+}
+
+.sz-colophon-ruler > .sz-no + .sz-no {
+  right: 0;
+  left: auto;
+}
+
+.sz-colophon-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  margin-top: 22px;
 }
 
 .sz-colophon-title {
   color: var(--color-text);
   font-family: var(--font-display);
-  font-size: clamp(36px, 5vw, 64px);
-  line-height: 1.3;
-  letter-spacing: 0.12em;
+  font-size: 34px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
 .sz-colophon-note {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: baseline;
-  gap: 4px 16px;
+  gap: 4px 0;
   color: var(--color-text-tertiary);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 20px;
 }
 
-.sz-colophon-note > span:not(.sz-no) {
+.sz-colophon-note > * + *::before {
+  content: "·";
+  margin: 0 8px;
+  font-family: var(--font-text);
+  font-style: normal;
+}
+
+.sz-colophon-keeper {
   color: var(--color-text-secondary);
   font-family: var(--font-display);
   font-size: 15px;
   letter-spacing: 0.04em;
 }
 
+.sz-colophon-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0 -10px 0 auto;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  transition:
+    background-color var(--motion-quick) var(--motion-curve),
+    color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-colophon-up > span {
+  font-family: var(--font-data);
+}
+
+.sz-colophon-up:hover {
+  background: var(--color-fill);
+  color: var(--color-accent-ink);
+}
+
+.sz-colophon-up:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 2px;
+}
+
+/* In the hall the last page hangs on the wall like one more work, between the bar and the horizon */
 .sz-hall .sz-colophon {
   flex: none;
   width: min(480px, 80vw);
-  margin-right: 12vw;
-  padding: 0;
+  margin: 0 12vw 0 0;
+  padding: 28px 0 0;
 }
 
 .sz-index .sz-colophon {
-  justify-items: start;
-  padding: 72px 0 0;
-  text-align: left;
-}
-
-.sz-index .sz-colophon-title {
-  font-size: 36px;
+  margin-top: 72px;
 }
 
 /* ---- 墙 · 廊 · 目: the ways of hanging said in a word each, with a short line of water under the one on show ---- */
@@ -340,6 +465,24 @@
   }
 
   .sz-colophon {
-    padding: 88px 0 72px;
+    margin-top: 64px;
+    padding: 22px 0 32px;
+  }
+
+  .sz-colophon-strip {
+    gap: 2px;
+    height: 30px;
+  }
+
+  .sz-colophon-ruler > i > span {
+    display: none;
+  }
+
+  .sz-colophon-title {
+    font-size: 28px;
+  }
+
+  .sz-colophon-up {
+    margin-left: -10px;
   }
 }

@@ -7,7 +7,7 @@ import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import type { MorePages } from '../lib/use-more-pages';
 import type { ViewMode } from '../lib/view-mode';
 import { CollectionLead, CollectionOpening } from './CollectionOpening';
-import { Colophon } from './Masthead';
+import { Colophon } from './Colophon';
 import { ErrorState } from './ErrorState';
 import { LoadMore } from './LoadMore';
 import { WallRows } from './WallRows';
