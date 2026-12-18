@@ -37,6 +37,33 @@ const VOICES_IN_PAGE = `
   };
 `;
 
+/**
+ * Every word switch on the page (全部 · 私密 · 已公开, the token's scope, the appearance): where the 2px line under the
+ * chosen word is, against the word itself. It must lie under the text and inside the segment, never across the word or
+ * over it, wherever the page around the switch has moved.
+ */
+export function readWordLines() {
+  return [...document.querySelectorAll('.sz-seg-words')]
+    .filter((group) => group.getBoundingClientRect().width > 0)
+    .map((group) => {
+      const on = group.querySelector('.sz-seg-item[aria-pressed="true"]');
+      const word = on?.querySelector('.sz-seg-label')?.getBoundingClientRect();
+      const item = on?.getBoundingClientRect();
+      const line = group.querySelector('.sz-seg-thumb')?.getBoundingClientRect();
+      return {
+        word: on?.textContent.trim() ?? '',
+        below: line && word ? Math.round((line.top - word.bottom) * 10) / 10 : null,
+        within: Boolean(
+          line && item && line.left >= item.left - 0.5 && line.right <= item.right + 0.5 && line.bottom <= item.bottom + 0.5,
+        ),
+        height: line ? Math.round(line.height) : 0,
+      };
+    });
+}
+
+export const wordLinesSitUnderTheirWords = (lines) =>
+  lines.length > 0 && lines.every((l) => l.below !== null && l.below >= 0 && l.below <= 10 && l.within && l.height === 2);
+
 function readSidebar() {
   const side = document.querySelector('[data-testid="library-sidebar"]:not([hidden])');
   const scope = document.querySelector('.sz-drawer') ?? side;
@@ -207,7 +234,7 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
       await page.evaluate((theme) => localStorage.setItem('shizuku-theme', theme), run.theme);
 
       await open('/library', '[data-testid="library-masonry"]');
-      const top = await page.evaluate(readTopBar);
+      const top = { ...(await page.evaluate(readTopBar)), lines: await page.evaluate(readWordLines) };
       let side;
       if (run.mobile) {
         const place = await page.evaluate(() => {
@@ -255,7 +282,7 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
         `${tag}-library-top-bar-keeps-one-solid-blue`,
         top.searchFill === 'rgba(0, 0, 0, 0)' &&
           top.searchLine !== 'none' &&
-          (run.mobile || (top.wordsTrack === 'rgba(0, 0, 0, 0)' && top.thumbHeight === 2)) &&
+          (run.mobile || (top.wordsTrack === 'rgba(0, 0, 0, 0)' && top.thumbHeight === 2 && wordLinesSitUnderTheirWords(top.lines))) &&
           top.solidBlue.length === 1 &&
           top.solidBlue[0] === 'library-upload-btn',
         top,
@@ -281,7 +308,7 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
       );
 
       await open('/library/settings', '[data-testid="storage-active-card"]');
-      const sheet = await page.evaluate(readSettings);
+      const sheet = { ...(await page.evaluate(readSettings)), lines: await page.evaluate(readWordLines) };
       const settingsPlace = run.mobile ? await page.evaluate(() => document.querySelector('[data-testid="library-drawer-trigger"]').textContent.trim()) : null;
       screenshots.push(await capturePng(page, path.join(evidenceDir, `${tag}-darkroom-settings.png`)));
       recordCheck(
@@ -297,6 +324,8 @@ export async function runDarkroomChecks({ page, cfg, checks, screenshots, helper
           sheet.inUse?.frame === 'none' &&
           sheet.inUse?.fill === 'rgba(0, 0, 0, 0)' &&
           (sheet.face === 'cyanotype' || sheet.face === 'seal') &&
+          sheet.lines.length === 2 &&
+          wordLinesSitUnderTheirWords(sheet.lines) &&
           sheet.preview.length > 0 &&
           sheet.previewVoice === 'display' &&
           (!run.mobile || settingsPlace === '设置'),

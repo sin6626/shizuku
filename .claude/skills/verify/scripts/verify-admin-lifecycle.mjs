@@ -1,6 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 
+import { readWordLines, wordLinesSitUnderTheirWords } from './verify-library-darkroom.mjs';
 import { capturePng, setViewport } from './verify-public-wall.mjs';
 
 function httpRequestRaw(urlString, options = {}) {
@@ -657,6 +658,8 @@ export async function runAdminLifecycleChecks({
     timeout: 5_000,
   });
 
+  // The banner pushes the token's scope and the appearance down: their lines under the chosen words go with them at once
+  const linesAtOnce = await page.evaluate(readWordLines);
   const createdTokenState = await page.evaluate(() => {
     const plain =
       document.querySelector('[data-testid="created-token-plain"]')?.textContent?.trim() ?? '';
@@ -699,6 +702,17 @@ export async function runAdminLifecycleChecks({
       covered: createdTokenState.covered,
       ...settingsDesktopDiag,
     },
+  );
+  await page.waitForTimeout(700);
+  const linesSettled = await page.evaluate(readWordLines);
+  recordCheck(
+    checks,
+    't12-settings-word-lines-stay-under-their-words-when-the-token-banner-opens',
+    linesAtOnce.length === 2 &&
+      linesSettled.length === 2 &&
+      wordLinesSitUnderTheirWords(linesAtOnce) &&
+      wordLinesSitUnderTheirWords(linesSettled),
+    { linesAtOnce, linesSettled },
   );
   screenshots.push(
     await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-settings.png')),
