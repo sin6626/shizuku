@@ -172,6 +172,17 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
         },
       );
 
+      // What a screen reader says for each way in: its words alone, never the arrow drawn after them
+      const accessibleName = async (selector) => {
+        const { root } = await page.cdp('DOM.getDocument', { depth: 0 });
+        const { nodeId } = await page.cdp('DOM.querySelector', { nodeId: root.nodeId, selector });
+        const { nodes } = await page.cdp('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+        return nodes[0]?.name?.value ?? null;
+      };
+      const said = [
+        await accessibleName('[data-testid="login-github"]'),
+        await accessibleName('[data-testid="login-google"]'),
+      ];
       const ways = await page.evaluate(() => ({
         github: document.querySelector('[data-testid="login-github"]')?.getAttribute('href'),
         google: document.querySelector('[data-testid="login-google"]')?.getAttribute('href'),
@@ -189,8 +200,10 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
           ways.alert.includes('这个账号不能进入') &&
           ways.query === '' &&
           !ways.passwordShown &&
-          ways.altHeight >= 44,
-        ways,
+          ways.altHeight >= 44 &&
+          said[0] === '使用 GitHub 登录' &&
+          said[1] === '使用 Google 登录',
+        { ...ways, said },
       );
 
       // The page was finished in Geist once; it now speaks in the site's three voices, and no Geist face is even loaded
