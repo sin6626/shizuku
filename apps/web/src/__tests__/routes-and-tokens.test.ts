@@ -97,6 +97,30 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     }
   });
 
+  it('opens the public wall on one bar: no masthead, no retired copy, the count in oldstyle figures', () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? entry.name === '__tests__'
+            ? []
+            : files(path.join(dir, entry.name))
+          : /\.(tsx?|css)$/.test(entry.name)
+            ? [path.join(dir, entry.name)]
+            : [],
+      );
+    const sources = files(path.join(WEB_ROOT, 'src')).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+    // The second header under the bar and its saying are gone for good, and so is the copy that came with them
+    expect(sources.filter(({ text }) => /汇成一墙|守墙人|攒|sz-masthead|sz-saying|Masthead/.test(text)).map(({ file }) => path.basename(file))).toEqual([]);
+    // The figures are a cut of EB Garamond that keeps onum, shipped with its licence, and used with oldstyle numerals on
+    const css = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
+    expect(css).toMatch(/font-family: "Shizuku Figures";[^}]*url\("\.\/assets\/figures-eb-garamond\.woff2"\)/);
+    expect(css).toMatch(/\.sz-figures \{[^}]*oldstyle-nums[^}]*"onum" 1/);
+    expect(readFileSync(path.join(WEB_ROOT, 'src/assets/figures-eb-garamond.OFL.txt'), 'utf8')).toContain('SIL Open Font License, Version 1.1');
+    // The bar's height is said once: every place that steps around the bar reads the same variable
+    const sheets = sources.filter(({ file }) => file.endsWith('.css'));
+    expect(sheets.filter(({ text }) => /\b68px\b/.test(text)).map(({ file }) => path.basename(file))).toEqual([]);
+  });
+
   it('configures Continuity motion durations (desktop 2/3, 25ms stagger, 150ms reduced fade)', () => {
     expect(MOTION_CURVE).toEqual([0.32, 0.72, 0, 1]);
     expect(MOTION_CURVE_CSS).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
