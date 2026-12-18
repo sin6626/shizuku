@@ -486,7 +486,10 @@ export function LibraryPage() {
             <header className="sz-trash-head" data-testid="library-trash-head">
               <h1>回收站</h1>
               <p>删掉的图在这里留 {TRASH_RETENTION_DAYS} 天，到期自动清走。</p>
-              <span className="sz-count">{padCount(snapshot.total)} 张</span>
+              <span className="sz-count">
+                <span aria-hidden="true">{padCount(snapshot.total)}</span>
+                <span className="sr-only">{snapshot.total}</span> 张
+              </span>
             </header>
           )}
           <LibraryGrid

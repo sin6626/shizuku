@@ -8,7 +8,7 @@ import type { LightboxRouteState, RectBox } from './lightbox-math';
  */
 const DAY_MS = 86_400_000;
 
-/** Whole days a picture has left in the trash, never below none; with three or fewer left it is said in red. */
+/** Whole days a picture has left in the trash, never below zero; three or fewer are said in red. */
 export function trashDaysLeft(deletedAt: number, now: number): { readonly days: number; readonly urgent: boolean } {
   const days = Math.max(0, Math.ceil(TRASH_RETENTION_DAYS - (now - deletedAt) / DAY_MS));
   return { days, urgent: days <= 3 };
