@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { ApiClientError, apiClient, formatApiErrorMessage } from './api';
+import { markArrival } from './arrival-sweep';
 import { markAdminUnauthenticated } from './auth-store';
 import { FEED_PAGE_SIZE } from './gallery-layout';
 import {
@@ -205,6 +206,10 @@ export function useLibraryFeed(params: LibraryFeedParams): LibraryFeedResult {
         };
 
         setLibrarySnapshot(nextSnapshot);
+        // The first pictures of a view that showed nothing yet develop in order, top-left to bottom-right
+        if (snapshotRef.current === null) {
+          markArrival();
+        }
         if (!areSnapshotsEquivalent(snapshotRef.current, nextSnapshot)) {
           setSnapshot(nextSnapshot);
         }

@@ -56,7 +56,7 @@ export function MediaPrint({
   const targetSrc = item.thumbUrl;
   const colorRef = useRef<HTMLImageElement>(null);
   const printRef = useRef<HTMLDivElement>(null);
-  // Public walls only: when this picture's turn comes in the arrival sweep (0 = now)
+  // When this picture's turn comes in the arrival sweep (0 = now)
   const slot = useRef(0);
   const holdTimer = useRef(0);
 
@@ -95,7 +95,7 @@ export function MediaPrint({
     [item.thumbhash, keepMono, stage],
   );
 
-  /** Public walls: develop now, or when this picture's turn in the arrival sweep comes, whichever is later. */
+  /** Develop now, or when this picture's turn in the arrival sweep comes, whichever is later. */
   const developWhenDue = () => {
     const develop = () => setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
     const wait = slot.current - performance.now();
@@ -108,7 +108,7 @@ export function MediaPrint({
   };
 
   useLayoutEffect(() => {
-    if (!isLibrary && printRef.current) {
+    if (printRef.current) {
       slot.current = developSlot(printRef.current);
     }
     return () => window.clearTimeout(holdTimer.current);
@@ -242,10 +242,8 @@ export function MediaPrint({
         onLoad={() => {
           if (isLibrary) {
             markMediaUrlDecoded(effectiveSrc, item.id);
-            setStage((prev) => (prev === 'waiting' ? 'developing' : prev));
-          } else {
-            developWhenDue();
           }
+          developWhenDue();
         }}
         onTransitionEnd={(event) => event.propertyName === 'opacity' && setStage('done')}
         data-developed={stage !== 'waiting'}
