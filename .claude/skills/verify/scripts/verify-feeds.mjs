@@ -8,20 +8,22 @@ const FEEDS = [
   { name: 'wall', url: '/', all: '/api/v1/public/wall', numbered: true },
   { name: 'hall', url: '/', view: 'hall', all: '/api/v1/public/wall' },
   { name: 'index', url: '/', view: 'index', all: '/api/v1/public/wall' },
-  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}', numbered: true },
+  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}' },
   { name: 'library', url: '/library', all: '/api/v1/media', numbered: true },
-  { name: 'library-collection', url: '/library/collections/{slug}', all: '/api/v1/media?collection={slug}', numbered: true },
+  { name: 'library-collection', url: '/library/collections/{slug}', all: '/api/v1/media?collection={slug}' },
 ];
 
 /**
- * With only the first page loaded, the first picture's drop number in the viewer is the whole list's count from the
- * server, not the number loaded so far (the library once handed the viewer no total and showed № 003 of 19).
+ * With only the first pages loaded, the first picture's drop number in the viewer is the whole list's count from the
+ * server, not the number loaded so far (the library once handed the viewer no total and showed № 003 of 19). Only the
+ * lists too long for their first screen are asked: a collection's first screen already loads all of it.
  */
 async function checkFirstDropNumber(page, checks, feed, total) {
+  // Counted before opening: the viewer itself asks for more pages as it nears the end of what has loaded
+  const loaded = await page.evaluate(() => document.querySelectorAll('[data-testid^="media-tile-"]').length);
   await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').click());
   await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
   const said = await page.evaluate(() => ({
-    loaded: document.querySelectorAll('[data-testid^="media-tile-"]').length,
     count: document.querySelector('[data-testid="lightbox-count"] .sr-only').textContent,
     seen: document.querySelector('[data-testid="lightbox-count"] [aria-hidden]').textContent,
   }));
@@ -30,10 +32,10 @@ async function checkFirstDropNumber(page, checks, feed, total) {
   recordCheck(
     checks,
     `feed-${feed.name}-viewer-numbers-from-the-server-total`,
-    said.loaded < total &&
+    loaded < total &&
       said.count === `第 ${total} 滴，共 ${total} 滴` &&
       said.seen === `№ ${String(total).padStart(3, '0')}`,
-    { total, ...said },
+    { total, loaded, ...said },
   );
 }
 
