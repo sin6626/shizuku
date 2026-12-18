@@ -12,6 +12,7 @@
   min-width: 0;
 }
 
+/* The sidebar is the library's table of contents: the same paper as the wall, names on the left, counts on the right */
 .sz-side {
   position: sticky;
   top: 0;
@@ -21,8 +22,8 @@
   height: 100dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 12px 12px;
-  background: var(--color-sky-25);
+  padding: 0 16px 14px;
+  background: var(--color-bg);
   box-shadow: inset -1px 0 0 var(--color-line);
 }
 
@@ -31,22 +32,24 @@
   flex: none;
   align-items: center;
   height: var(--top);
-  padding-left: 8px;
+  padding-left: 2px;
 }
 
 .sz-side-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
   border-radius: 6px;
-  color: var(--color-sky-900);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
 }
 
-.sz-side-brand img {
-  border-radius: 6px;
+.sz-side-brand:hover .sz-wordmark i {
+  color: var(--color-accent-ink);
+}
+
+.sz-side-sub {
+  margin: 0 0 14px 2px;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .sz-side nav {
@@ -59,15 +62,11 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   height: 32px;
-  padding: 0 8px 0 4px;
-  border-radius: var(--radius-control);
+  padding: 0 2px;
   color: var(--color-text-secondary);
-  font-weight: 450;
-  transition:
-    background-color 120ms var(--motion-curve),
-    color 120ms var(--motion-curve);
+  transition: color 120ms var(--motion-curve);
 }
 
 .sz-side nav a > :not(.sz-side-here) {
@@ -76,27 +75,19 @@
 
 @media (hover: hover) {
   .sz-side nav a:hover {
-    background: var(--wb-hover);
     color: var(--color-text);
   }
 }
 
-/* The current place: a flat tint that glides, no lift */
+/* The current place: a short line of blue at the column's edge that glides, no tint, no lift */
 .sz-side-here {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--wb-press);
-}
-
-.sz-side nav a > img {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0 2px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--color-line);
-  object-fit: cover;
+  top: 6px;
+  bottom: 6px;
+  left: -16px;
+  width: 2px;
+  border-radius: 0 1px 1px 0;
+  background: var(--color-accent-ink);
 }
 
 .sz-side nav a > span {
@@ -113,25 +104,21 @@
   gap: 6px;
   margin-left: auto;
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
+  letter-spacing: 0.02em;
 }
 
 .sz-side-meta .sz-drop {
   color: var(--color-sky-600);
 }
 
-.sz-side .sz-side-icon {
-  color: var(--color-text-tertiary);
-  transition: color 120ms var(--motion-curve);
-}
-
 .sz-side nav a[aria-current] {
-  color: var(--color-sky-900);
-  font-weight: 550;
+  color: var(--color-text);
+  font-weight: 500;
 }
 
-.sz-side nav a[aria-current] .sz-side-icon {
+.sz-side nav a[aria-current] .sz-count {
   color: var(--color-accent-ink);
 }
 
@@ -141,11 +128,14 @@
   align-items: center;
   justify-content: space-between;
   height: 28px;
-  margin: 20px 0 2px 8px;
+  margin: 20px 0 4px 2px;
   color: var(--color-text-tertiary);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+}
+
+.sz-side-title .sz-count {
+  margin-left: 8px;
+  font-size: 12px;
 }
 
 .sz-side-title .sz-icon-btn {
@@ -153,10 +143,45 @@
   height: 28px;
 }
 
+/* A cover is blue and white like every picture in here; the place you are in, or one pointed at, develops */
+.sz-side-cover {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.sz-side-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-side-cover > .sz-color {
+  opacity: 0;
+  transition: opacity 220ms var(--motion-curve);
+}
+
+.sz-side nav a:is([aria-current], :hover) .sz-side-cover > .sz-color {
+  opacity: 1;
+}
+
+/* A collection's name is a name, so it speaks in the display voice here as on the wall; the places stay in the text voice */
+.sz-side-cols .sz-side-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0.04em;
+}
+
 .sz-side .sz-side-foot {
   margin-top: auto;
   padding-top: 8px;
-  box-shadow: 0 -1px 0 var(--color-line);
 }
 
 /* 设置 and the 外观 switch share a row: the link takes the room, the switch sits at its end */
@@ -181,8 +206,19 @@
 }
 
 .sz-side-foot .sz-side-out {
-  margin-left: auto;
+  flex: none;
   color: var(--color-text-tertiary);
+}
+
+/* The column signs off like the wall does: the run of everything kept in here */
+.sz-side-colophon {
+  flex: none;
+  margin: 10px 0 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /* The same sidebar inside the phone sheet: finger-sized rows, no column of its own */
@@ -195,6 +231,10 @@
   box-shadow: none;
 }
 
+.sz-drawer .sz-side-here {
+  left: -4px;
+}
+
 .sz-drawer .sz-side-head {
   height: 48px;
 }
@@ -202,6 +242,10 @@
 .sz-drawer nav a {
   height: 44px;
   font-size: 15px;
+}
+
+.sz-drawer .sz-side-cols .sz-side-name {
+  font-size: 17px;
 }
 
 .sz-drawer .sz-side-title .sz-icon-btn {
@@ -227,10 +271,30 @@
   box-shadow: 0 1px 0 var(--color-line);
 }
 
+.sz-place {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  height: var(--wb-control);
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  transition: background-color 120ms var(--motion-curve);
+}
+
+.sz-place:hover {
+  background: var(--wb-hover);
+}
+
+.sz-place > .inline-flex {
+  color: var(--color-text-tertiary);
+}
+
 .sz-top-title {
-  color: var(--color-sky-900);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
 }
 
 /* Nothing to search, size or add (settings): on a desk the page carries its own title,
@@ -286,8 +350,8 @@
   height: var(--wb-control);
   padding: 0 4px 0 6px;
   border-radius: var(--radius-control);
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px transparent;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text-tertiary);
   transition:
     background-color 120ms var(--motion-curve),
@@ -295,7 +359,7 @@
 }
 
 .sz-search:hover {
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.36);
 }
 
 .sz-search:focus-within {
@@ -304,6 +368,16 @@
   box-shadow:
     inset 0 0 0 1px var(--color-sky-600),
     0 0 0 3px rgba(60, 136, 229, 0.16);
+}
+
+/* The shortcut is written, not keyed: no cap around it inside the hairline */
+.sz-search .sz-kbd {
+  padding: 0 4px;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .sz-search input {
@@ -374,39 +448,36 @@
 }
 
 .sz-density input::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--color-accent) var(--fill), var(--color-sky-200) var(--fill));
+  height: 1px;
+  background: linear-gradient(90deg, var(--color-text-tertiary) var(--fill), var(--color-line-strong) var(--fill));
 }
 
 .sz-density input::-webkit-slider-thumb {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   margin-top: -4.5px;
   border-radius: 50%;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-bg);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
   appearance: none;
 }
 
 .sz-density input::-moz-range-track {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--color-sky-200);
+  height: 1px;
+  background: var(--color-line-strong);
 }
 
 .sz-density input::-moz-range-progress {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--color-accent);
+  height: 1px;
+  background: var(--color-text-tertiary);
 }
 
 .sz-density input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   border: 0;
-  background: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-bg);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1.5px var(--color-text);
 }
 
 .sz-filter-trigger {
@@ -500,19 +571,22 @@
 .sz-day {
   position: absolute;
   left: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
   overflow: hidden;
-  padding-top: 6px;
-  color: var(--color-text);
-  font-size: 14px;
-  font-weight: 600;
+  padding-top: 7px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
-  letter-spacing: -0.005em;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sz-day i {
-  margin-left: 6px;
+  margin-left: auto;
   color: var(--color-text-tertiary);
   font-size: 12px;
 }
@@ -774,15 +848,11 @@
     display: none;
   }
 
-  .sz-library-top .sz-top-title {
-    flex: 1;
-  }
 
   .sz-library-main {
     padding: 8px 4px 120px;
   }
 
-  .sz-day,
   .sz-filters {
     padding-left: 8px;
   }

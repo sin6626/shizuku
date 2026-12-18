@@ -152,6 +152,46 @@
   height: 36px;
 }
 
+/* Words, not a track: a few choices said in the text voice with a dot between, and a short line of water under the
+   one chosen, as 墙 · 廊 · 目 are on the public wall */
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg.sz-words {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-words .sz-seg-item {
+  height: var(--wb-control);
+  padding: 0 10px;
+  font-size: 14px;
+  color: var(--color-text-tertiary);
+  font-weight: 400;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-words .sz-seg-item:hover {
+  color: var(--color-accent-ink);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-words .sz-seg-item[aria-pressed="true"] {
+  color: var(--color-text);
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-words .sz-seg-item + .sz-seg-item::before {
+  content: "·";
+  position: absolute;
+  left: -3px;
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg.sz-words .sz-seg-thumb {
+  inset: auto 10px 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-ink);
+  box-shadow: none;
+}
+
 /* A phone gets whole 44px segments: the thumb fills its segment instead of floating inside a padded track */
 @media (max-width: 767px) {
   :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg {

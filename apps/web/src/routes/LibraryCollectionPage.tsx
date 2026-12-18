@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { BatchSelectionBar, type BatchCompletedOptions } from '../components/BatchSelectionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Drop } from '../components/Drop';
+import { DropNo } from '../components/DropNo';
 import { EditCollectionModal } from '../components/EditCollectionModal';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
@@ -496,9 +497,13 @@ export function LibraryCollectionPage() {
         <div data-testid="collection-manage-bar" className="sz-collection-head">
           <div>
             <h1>{current.name}</h1>
+            {current.description && <p className="sz-collection-note">{current.description}</p>}
             <p className="sz-collection-meta">
-              <span className="sz-count">{current.mediaCount} 张</span>
-              {current.description && <span>{current.description}</span>}
+              {current.mediaCount > 0 ? (
+                <DropNo n={current.mediaCount} from={1} said={`共 ${current.mediaCount} 张`} />
+              ) : (
+                <span className="sz-count">还没有图</span>
+              )}
             </p>
           </div>
           <div className="sz-collection-actions">
@@ -518,12 +523,13 @@ export function LibraryCollectionPage() {
                 <button
                   type="button"
                   onClick={() => void handleCopyPublicLink()}
-                  aria-label="复制公开链接"
                   data-testid="collection-copy-public-link"
                   data-copied={copiedLink || undefined}
-                  className="sz-icon-btn"
+                  data-tone="quiet"
+                  className="sz-btn"
                 >
                   <Icon icon={copiedLink ? Check : Link2} />
+                  <span>{copiedLink ? '已复制' : '复制链接'}</span>
                 </button>
               </Tip>
             )}

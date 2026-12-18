@@ -16,14 +16,19 @@ export function chosenDropNumbers(
   return items.flatMap((item, index) => (chosen.has(item.id) ? [dropNumber(index, total, items.length)] : []));
 }
 
-/** № 025, or a strip of them: № 025 · 023 · 021. Three digits at least, so a short wall and a long one read alike. */
+/** Three digits at least, so a short wall and a long one read alike: 7 is 007. */
+export function padCount(n: number): string {
+  return String(n).padStart(3, '0');
+}
+
+/** № 025, or a strip of them: № 025 · 023 · 021. */
 export function formatDropNo(...numbers: readonly number[]): string {
-  return `№ ${numbers.map((n) => String(n).padStart(3, '0')).join(' · ')}`;
+  return `№ ${numbers.map(padCount).join(' · ')}`;
 }
 
 /** A run of drops, as a catalogue gives one: № 001 — 025; a run of one is just its number. */
 export function formatDropRange(first: number, last: number): string {
-  return first >= last ? formatDropNo(first) : `${formatDropNo(first)} — ${String(last).padStart(3, '0')}`;
+  return first >= last ? formatDropNo(first) : `${formatDropNo(first)} — ${padCount(last)}`;
 }
 
 /** The day a drop was kept, typed like a label on the back of a print: 2026.12.17. */

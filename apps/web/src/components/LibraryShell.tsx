@@ -1,21 +1,5 @@
 import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
-import {
-  ArrowUpRight,
-  Checkbox,
-  Folder,
-  Grid,
-  Images,
-  Inbox,
-  LayoutDashboard,
-  LoaderCircle,
-  Menu,
-  Plus,
-  Search,
-  Settings,
-  Trash,
-  X,
-  type KubaiIconComponent,
-} from 'kubai-icons-react/line';
+import { ArrowUpRight, Checkbox, ChevronDown, LoaderCircle, Plus, Search, X } from 'kubai-icons-react/line';
 import { LayoutGroup } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -24,7 +8,9 @@ import { apiClient } from '../lib/api';
 import { settingsCache } from '../lib/settings-cache';
 import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { useTurnLink } from '../lib/use-turn-link';
+import { BrandMark } from './BrandMark';
 import { Drop } from './Drop';
+import { DropNo, padCount } from './DropNo';
 import { FilePickButton } from './FilePickButton';
 import { Icon } from './Icon';
 import {
@@ -221,7 +207,8 @@ export function LibraryToolbar({
           label="可见范围"
           value={visibility.value}
           onChange={visibility.onChange}
-          className="sz-visibility"
+          flow
+          className="sz-visibility sz-words"
           options={VISIBILITY_OPTIONS.map(([key, label]) => ({
             value: key,
             label,
@@ -240,7 +227,6 @@ export function LibraryToolbar({
           } as React.CSSProperties
         }
       >
-        <Icon icon={Grid} size={15} strokeWidth={1.6} />
         <input
           type="range"
           min={ROW_HEIGHT_RANGE.min}
@@ -288,7 +274,7 @@ export function LibraryToolbar({
               className={phone ? 'sz-icon-btn sz-select-mode-btn' : 'sz-btn sz-select-mode-btn'}
               data-tone={phone ? undefined : 'quiet'}
             >
-              <Icon icon={inSelectionMode ? X : Checkbox} />
+              {phone ? <Icon icon={Checkbox} /> : inSelectionMode && <Icon icon={X} />}
               {!phone && <span>{inSelectionMode ? '完成' : '选择'}</span>}
             </button>
           </Tip>
@@ -340,16 +326,36 @@ const NAV_ITEMS: ReadonlyArray<{
   readonly key: 'all' | 'unorganized' | 'trash';
   readonly label: string;
   readonly to: string;
-  readonly icon: KubaiIconComponent;
 }> = [
-  { key: 'all', label: '全部', to: '/library', icon: Images },
-  { key: 'unorganized', label: '未整理', to: '/library?view=unorganized', icon: Inbox },
-  { key: 'trash', label: '回收站', to: '/library?view=trash', icon: Trash },
+  { key: 'all', label: '全部', to: '/library' },
+  { key: 'unorganized', label: '未整理', to: '/library?view=unorganized' },
+  { key: 'trash', label: '回收站', to: '/library?view=trash' },
 ];
 
-/** The soft white tile under the current place; it glides when the place changes. */
+/** What the phone's top bar calls the place it is in; the word opens the drawer, as 墙 does on the public wall. */
+const PLACE_WORDS: Record<LibraryNav, string> = {
+  all: '全部',
+  unorganized: '未整理',
+  trash: '回收站',
+  collection: '合集',
+  settings: '设置',
+};
+
+/** The short line of blue at the column's edge beside the current place; it glides when the place changes. */
 function Here({ on }: { readonly on: boolean }) {
   return on ? <Glide layoutId="sz-side-here" className="sz-side-here" /> : null;
+}
+
+/** A count in the data voice, padded to three digits like a catalogue's; a screen reader hears the plain number. */
+function Count({ n, testId }: { readonly n: number; readonly testId?: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="sz-count" data-testid={testId}>
+        {padCount(n)}
+      </span>
+      <span className="sr-only">{n} 张</span>
+    </>
+  );
 }
 
 export function LibraryShell({
@@ -373,10 +379,10 @@ export function LibraryShell({
     <LayoutGroup id={`${group}-${inSheet ? 'sheet' : 'side'}`}>
       <div className="sz-side-head">
         <Link to="/library" aria-label="私库首页" className="sz-side-brand">
-          <img src="/icon-light.svg" alt="" width={24} height={24} />
-          Shizuku
+          <BrandMark />
         </Link>
       </div>
+      <p className="sz-side-sub">私库 · 只你看得见</p>
 
       <nav aria-label="图库视图">
         {NAV_ITEMS.map((item) => {
@@ -390,11 +396,10 @@ export function LibraryShell({
               data-testid={`library-nav-${item.key}`}
             >
               <Here on={activeNav === item.key} />
-              <Icon icon={item.icon} className="sz-side-icon" />
               <span>{item.label}</span>
               {count !== undefined && (
-                <i className="sz-side-meta tabular-nums" data-testid={`library-nav-count-${item.key}`}>
-                  {count}
+                <i className="sz-side-meta">
+                  <Count n={count} testId={`library-nav-count-${item.key}`} />
                 </i>
               )}
             </Link>
@@ -403,7 +408,10 @@ export function LibraryShell({
       </nav>
 
       <div className="sz-side-title">
-        合集
+        <span>
+          合集
+          {collections.length > 0 && <i className="sz-count">{String(collections.length).padStart(2, '0')}</i>}
+        </span>
         <Tip label="新建合集" side="right">
           <button
             type="button"
@@ -419,7 +427,7 @@ export function LibraryShell({
           </button>
         </Tip>
       </div>
-      <nav aria-label="私库合集">
+      <nav aria-label="私库合集" className="sz-side-cols">
         {collections.map((col) => {
           const here = activeNav === 'collection' && activeCollectionSlug === col.slug;
           const isPublic = col.visibility === 'public';
@@ -433,20 +441,24 @@ export function LibraryShell({
               title={isPublic ? `${col.name}（公开合集，访客能看到）` : undefined}
             >
               <Here on={here} />
-              {col.coverThumbUrl ? (
-                <img src={col.coverThumbUrl} alt="" />
-              ) : (
-                <Icon icon={Folder} className="sz-side-icon" />
-              )}
-              <span>{col.name}</span>
-              <i className="sz-side-meta tabular-nums">
+              {/* Blue and white like every picture in here; the current one, or one pointed at, develops */}
+              <span className="sz-side-cover sz-cyan" aria-hidden="true">
+                {col.coverThumbUrl && (
+                  <>
+                    <img src={col.coverThumbUrl} alt="" className="sz-mono" />
+                    <img src={col.coverThumbUrl} alt="" className="sz-color" />
+                  </>
+                )}
+              </span>
+              <span className="sz-side-name">{col.name}</span>
+              <i className="sz-side-meta">
                 {isPublic && (
                   <span data-testid={`library-collection-public-${col.slug}`}>
                     <Drop size={8} />
                     <span className="sr-only">公开</span>
                   </span>
                 )}
-                {col.mediaCount}
+                <Count n={col.mediaCount} />
               </i>
             </Link>
           );
@@ -455,9 +467,8 @@ export function LibraryShell({
 
       <nav aria-label="更多" className="sz-side-foot">
         <Link to="/" data-testid="library-nav-public-wall" onClick={backToWall}>
-          <Icon icon={LayoutDashboard} className="sz-side-icon" />
           <span>公开图墙</span>
-          <Icon icon={ArrowUpRight} trigger="none" className="sz-side-out" />
+          <Icon icon={ArrowUpRight} size={14} trigger="none" className="sz-side-out" />
         </Link>
         <div className="sz-side-row">
           <Link
@@ -469,12 +480,16 @@ export function LibraryShell({
             data-testid="library-nav-settings"
           >
             <Here on={activeNav === 'settings'} />
-            <Icon icon={Settings} className="sz-side-icon" />
             <span>设置</span>
           </Link>
           <ThemeMenu />
         </div>
       </nav>
+      {counts && counts.all > 0 && (
+        <p className="sz-side-colophon">
+          <DropNo n={counts.all} from={1} said={`私库里攒了 ${counts.all} 张`} />
+        </p>
+      )}
     </LayoutGroup>
   );
 
@@ -498,13 +513,13 @@ export function LibraryShell({
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label="打开侧栏"
+            aria-label={`${PLACE_WORDS[activeNav]}，打开侧栏`}
             data-testid="library-drawer-trigger"
-            className="sz-icon-btn lg:!hidden"
+            className="sz-place lg:!hidden"
           >
-            <Icon icon={Menu} />
+            <span className="sz-top-title">{PLACE_WORDS[activeNav]}</span>
+            <Icon icon={ChevronDown} size={14} strokeWidth={1.75} trigger="none" />
           </button>
-          {!showToolbar && activeNav === 'settings' && <h1 className="sz-top-title">设置</h1>}
           {toolbar && <LibraryToolbar collections={collections} toolbar={toolbar} />}
           {toolbarHostRef && <div ref={toolbarHostRef} className="contents" />}
           {isFetching && (
