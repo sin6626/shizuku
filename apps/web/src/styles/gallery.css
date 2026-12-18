@@ -78,9 +78,9 @@
   margin-right: auto;
 }
 
+/* The face is a cyanotype like every picture: no background of its own, or the blue under the screen is lost */
 .sz-me-face {
   position: relative;
-  background: var(--color-mist);
   flex: none;
   width: 32px;
   height: 32px;

@@ -785,6 +785,13 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
         // The seed's face, served from the built-in public bucket and actually drawn
         face: me.querySelector('.sz-me-face > .sz-color').src,
         faceLoaded: [...me.querySelectorAll('.sz-me-face > img')].every((img) => img.complete && img.naturalWidth === 128),
+        // At rest the face is a cyanotype like the wall: its grey screens onto the cyanotype blue, nothing paler under it
+        blue: (() => {
+          const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'sz-cyan' }));
+          const cyan = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return getComputedStyle(me.querySelector('.sz-me-face')).backgroundColor === cyan;
+        })(),
         tagline: tagline.getBoundingClientRect().width > 0,
         overflow: document.documentElement.scrollWidth > window.innerWidth,
       };
@@ -795,6 +802,7 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
     await page.evaluate(() => sessionStorage.clear());
     await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
     const rest = await read();
+    screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-who-keeps-the-wall-at-rest.png')));
     // One hold later the other line has risen in the same place and the count has not moved
     await page.waitForTimeout(5_200);
     const turned = await read();
@@ -824,7 +832,7 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
         rest.seen === `№ ${rest.count.padStart(3, '0')}` &&
         rest.lines[0] === 1 && rest.lines[1] === 0 && turned.lines[0] === 0 && turned.lines[1] === 1 &&
         Math.abs(turned.countLeft - rest.countLeft) < 0.5 &&
-        rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded &&
+        rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded && rest.blue && phone.blue &&
         left.met === 'true' && left.colour === 1 &&
         reloaded.met === 'true' && reloaded.colour === 1 &&
         fresh.met === 'false' && fresh.colour === 0 &&
