@@ -193,6 +193,33 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
         ways,
       );
 
+      // The page was finished in Geist once; it now speaks in the site's three voices, and no Geist face is even loaded
+      const voices = await page.evaluate(() => {
+        const face = (selector) => getComputedStyle(document.querySelector(selector)).fontFamily;
+        return {
+          title: face('.sz-login h1'),
+          caption: face('.sz-login-cap b'),
+          words: [face('.sz-login-sub'), face('[data-testid="login-github"]'), face('.sz-login-alt')],
+          numbers: face('.sz-login-cap .sz-no'),
+          geist: [
+            ...[...document.fonts].filter((font) => /geist/i.test(font.family)).map((font) => font.family),
+            ...[...document.querySelectorAll('.sz-login, .sz-login *')]
+              .map((el) => getComputedStyle(el).fontFamily)
+              .filter((family) => /geist/i.test(family)),
+          ],
+        };
+      });
+      recordCheck(
+        checks,
+        `${viewport.name}-login-speaks-in-the-three-voices`,
+        voices.title.startsWith('"Shizuku Display Latin"') &&
+          voices.caption.startsWith('"Shizuku Display Latin"') &&
+          voices.words.every((family) => family.startsWith('-apple-system')) &&
+          voices.numbers.startsWith('"Xanh Mono"') &&
+          voices.geist.length === 0,
+        voices,
+      );
+
       await page.hover('[data-testid="login-github"]', { label: 'hover GitHub sign-in' });
       await page.waitForTimeout(300);
       await shot(`${viewport.name}-login-hover-github.png`);
