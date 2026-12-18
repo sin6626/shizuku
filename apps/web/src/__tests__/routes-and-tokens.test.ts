@@ -62,7 +62,7 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     expect(allCss).not.toContain('prefers-color-scheme: dark');
   });
 
-  it('speaks in three voices: the display voice never reaches a control, and only /login keeps Geist', () => {
+  it('speaks in three voices everywhere, /login included: the display voice never reaches a control, and nothing loads Geist', () => {
     const styleDir = path.join(WEB_ROOT, 'src/styles');
     const sheets = [path.join(WEB_ROOT, 'src/index.css'), ...readdirSync(styleDir).map((name) => path.join(styleDir, name))];
     const rules = sheets.flatMap((file) =>
@@ -84,9 +84,17 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     }
     const tokens = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
     for (const voice of ['--font-display:', '--font-text:', '--font-data:']) expect(tokens).toContain(voice);
-    expect([...new Set(rules.filter((rule) => /Geist|--font-sans/.test(rule.body)).map((rule) => rule.file))]).toEqual([
-      'login.css',
-    ]);
+    // /login was finished in Geist once; it now speaks in the same three voices, and the face is gone from the build
+    expect(sheets.filter((file) => /geist|--font-sans|--font-login/i.test(readFileSync(file, 'utf8')))).toEqual([]);
+    const manifest = JSON.parse(readFileSync(path.join(WEB_ROOT, 'package.json'), 'utf8')) as Record<string, object>;
+    expect(JSON.stringify(manifest).toLowerCase()).not.toContain('geist');
+    // Every face the login page names is one of the three voices; its password dots come first in their own drop face
+    const login = rules.filter((rule) => rule.file === 'login.css' && !rule.selector.startsWith('@font-face'));
+    const faces = login.flatMap((rule) => [...rule.body.matchAll(/font(?:-family)?:([^;]+);/g)].map(([, value]) => value!.trim()));
+    expect(faces.length).toBeGreaterThan(0);
+    for (const face of faces) {
+      expect(face).toMatch(/^(?:[\d\s/a-z]+?\s)?(?:"Shizuku Drop", )?var\(--font-(?:display|text|data)\)$/);
+    }
   });
 
   it('configures Continuity motion durations (desktop 2/3, 25ms stagger, 150ms reduced fade)', () => {
