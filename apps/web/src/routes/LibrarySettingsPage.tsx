@@ -301,7 +301,7 @@ export function LibrarySettingsPage() {
             <Segmented
               label="权限"
               flow
-              className="sz-words"
+              className="sz-seg-words"
               value={writable ? 'write' : 'read'}
               onChange={(next) =>
                 setSelectedScopes(next === 'write' ? ['read', 'write'] : ['read'])
@@ -336,7 +336,7 @@ export function LibrarySettingsPage() {
             value={themePreference}
             onChange={setThemePreference}
             flow
-            className="sz-appearance sz-words"
+            className="sz-appearance sz-seg-words"
             options={THEME_PREFERENCES.map((key) => ({
               value: key,
               testId: `appearance-${key}`,

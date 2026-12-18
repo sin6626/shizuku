@@ -249,6 +249,7 @@
 
 /* ---- 墙 · 廊 · 目: the ways of hanging said in a word each, with a short line of water under the one on show ---- */
 .sz-seg.sz-views {
+  --seg-inset: 12px;
   gap: 0;
   margin: 0 6px 0 8px;
   padding: 0;
@@ -282,7 +283,8 @@
 }
 
 .sz-seg.sz-views .sz-seg-thumb {
-  inset: auto 12px 6px;
+  top: auto;
+  bottom: 6px;
   height: 2px;
   border-radius: 1px;
   background: var(--color-accent-ink);

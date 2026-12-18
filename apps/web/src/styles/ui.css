@@ -294,6 +294,7 @@ textarea.sz-field {
 
 /* Segmented: a mist track, one white thumb */
 .sz-seg {
+  position: relative;
   display: inline-flex;
   flex: none;
   gap: 2px;
@@ -339,10 +340,14 @@ textarea.sz-field {
   outline-offset: 0;
 }
 
+/* The group's one thumb: Segmented sets where it starts and how wide it is within the group's own row, and its
+   height and depth from the chosen segment (--seg-top, --seg-h); a line variant draws it at the foot instead */
 .sz-seg-thumb {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  top: var(--seg-top, 0);
+  left: 0;
+  height: var(--seg-h, 100%);
+  border-radius: 999px;
   background: var(--color-surface);
   box-shadow:
     0 0 0 1px rgb(var(--tint) / 0.08),

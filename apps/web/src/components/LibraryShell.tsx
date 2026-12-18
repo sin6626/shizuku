@@ -208,7 +208,7 @@ export function LibraryToolbar({
           value={visibility.value}
           onChange={visibility.onChange}
           flow
-          className="sz-visibility sz-words"
+          className="sz-visibility sz-seg-words"
           options={VISIBILITY_OPTIONS.map(([key, label]) => ({
             value: key,
             label,
