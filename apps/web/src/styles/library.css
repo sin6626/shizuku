@@ -726,8 +726,11 @@
   left: 6px;
 }
 
-/* Days left in the trash are a label in the data voice, not a glass tag; the last three are said in red */
+/* Days left in the trash are a label in the data voice, not a glass tag; the last three are said in red. It is the only
+   label on a trashed picture, so it takes the far corner from the pick circle: a panorama's short tile holds both */
 .sz-badge[data-days] {
+  right: 6px;
+  left: auto;
   background: rgb(255 255 255 / 0.9);
   box-shadow: inset 0 0 0 0.5px rgb(var(--shade-deep) / 0.18);
   color: var(--color-text);
