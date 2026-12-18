@@ -490,7 +490,7 @@ export function LibraryShell({
       </nav>
       {counts && counts.all > 0 && (
         <p className="sz-side-colophon">
-          <DropNo n={counts.all} from={1} said={`私库里攒了 ${counts.all} 张`} />
+          <DropNo n={counts.all} from={1} said={`私库里共 ${counts.all} 张`} />
         </p>
       )}
     </LayoutGroup>
