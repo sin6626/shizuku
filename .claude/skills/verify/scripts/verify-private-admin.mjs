@@ -5,6 +5,7 @@ import { deflateSync } from 'node:zlib';
 
 import { runAdminLifecycleChecks } from './verify-admin-lifecycle.mjs';
 import { runDarkroomChecks } from './verify-library-darkroom.mjs';
+import { runLibraryWaitChecks } from './verify-library-wait.mjs';
 import { runLoginWaysChecks } from './verify-login.mjs';
 import { capturePng, setViewport } from './verify-public-wall.mjs';
 import {
@@ -953,6 +954,7 @@ export async function runPrivateAdminSuite({ page, cfg, checks, screenshots }) {
   await runMobileCollectionChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
   await runMobileSettingsChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
   await runDarkroomChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
+  await runLibraryWaitChecks({ page, cfg, checks, screenshots, helpers: layoutHelpers });
 
   // 7. T12 Full Admin Lifecycle (lightbox admin edit + R2 sync/revoke, batch ops, collection mgmt, trash, API tokens)
   await runAdminLifecycleChecks({
