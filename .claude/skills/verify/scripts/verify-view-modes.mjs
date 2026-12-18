@@ -222,7 +222,10 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
         const lead = h1.parentElement.getBoundingClientRect();
         const work = document.querySelector('.sz-hall .sz-work').getBoundingClientRect();
         const style = getComputedStyle(h1);
+        const bar = document.querySelector('.sz-top').getBoundingClientRect().bottom;
+        const horizon = window.innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
         return {
+          inRoom: lead.top >= bar + 16 && lead.bottom <= horizon - 16,
           name: h1.textContent,
           size: parseFloat(style.fontSize),
           lines: Math.round(text.height / parseFloat(style.lineHeight)),
@@ -270,7 +273,7 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
     checks,
     `${prefix}-view-hall-lead-stands-clear-of-the-first-work`,
     leads.length > 0 &&
-      leads.every((l) => l.voice && !l.spills && l.textRight <= l.leadRight + 1 && l.textRight < l.workLeft),
+      leads.every((l) => l.voice && !l.spills && l.inRoom && l.textRight <= l.leadRight + 1 && l.textRight < l.workLeft),
     { leads },
   );
   helpers.recordCheck(
@@ -279,6 +282,114 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
     labels.length > 0 &&
       labels.every((l) => /^№ \d{3}$/.test(l.number) && l.gap >= 8 && l.inside && l.aboveHorizon && l.shadows === 1),
     { labels },
+  );
+}
+
+/** Fakes a wall with no public collections, so it opens with its masthead. */
+const NO_COLLECTIONS = `(() => {
+  const real = window.fetch;
+  window.fetch = async (input, init) => {
+    const res = await real(input, init);
+    const url = typeof input === 'string' ? input : input.url;
+    if (!url.includes('/public/collections')) return res;
+    const body = await res.clone().json();
+    return new Response(JSON.stringify({ ...body, items: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+})()`;
+
+/** Where a block stands in the hall's room: at least 16px under the bar and 16px over the hairline horizon. */
+function standing(page, selector) {
+  return page.evaluate((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect();
+    const bar = document.querySelector('.sz-top').getBoundingClientRect().bottom;
+    const horizon = window.innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+    return {
+      top: Math.round(r.top - bar),
+      bottom: Math.round(horizon - r.bottom),
+      inView: r.left >= 0 && r.right <= window.innerWidth,
+      scrollLeft: Math.round(document.querySelector('.sz-hall').scrollLeft),
+    };
+  }, selector);
+}
+
+/**
+ * Without collections the hall opens on the masthead and ends on the last page; both hang in the middle of the wall,
+ * between the bar and the horizon, never against the bar (a phone once put both flush under it).
+ */
+async function checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, prefix) {
+  const { webUrl, evidenceDir } = cfg;
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: NO_COLLECTIONS });
+  try {
+    await page.evaluate(() => localStorage.setItem('shizuku:view', 'hall'));
+    await page.goto(`${webUrl}/`);
+    await page.waitForSelector('.sz-hall .sz-masthead', { state: 'visible', timeout: 10_000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(600);
+    const opening = await standing(page, '.sz-hall .sz-masthead');
+    screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-masthead-at-start.png`)));
+    for (let i = 0; i < 30 && !(await page.evaluate(() => Boolean(document.querySelector('.sz-hall .sz-colophon')))); i += 1) {
+      await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(document.querySelector('.sz-hall').scrollWidth, 0));
+      await page.waitForTimeout(300);
+    }
+    await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(document.querySelector('.sz-hall').scrollWidth, 0));
+    await page.waitForTimeout(700);
+    const ending = await standing(page, '.sz-hall .sz-colophon');
+    screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-last-page.png`)));
+    helpers.recordCheck(
+      checks,
+      `${prefix}-view-hall-opens-and-ends-between-the-bar-and-the-horizon`,
+      opening.scrollLeft === 0 && opening.inView && opening.top >= 16 && opening.bottom >= 16 &&
+        ending.inView && ending.top >= 16 && ending.bottom >= 16,
+      { opening, ending },
+    );
+  } finally {
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
+    await page.goto(`${webUrl}/`);
+    await page.waitForSelector('[data-testid="public-masonry"]', { state: 'visible', timeout: 10_000 });
+  }
+}
+
+/**
+ * The light table's crop marks keep clear of the bar above and of the caption below (6px at least), on a desk and on a
+ * phone, where the plate is short and the caption runs along its foot.
+ */
+async function checkLightTableClear(page, checks, recordCheck, prefix) {
+  const table = await page.evaluate(() => {
+    const print = document.querySelector('[data-testid="index-preview"]');
+    const r = print.getBoundingClientRect();
+    const reach = -parseFloat(getComputedStyle(print, '::after').top);
+    const caption = document.querySelector('[data-testid="index-caption"]').getBoundingClientRect();
+    const bar = document.querySelector('.sz-top').getBoundingClientRect().bottom;
+    return { reach, overBar: Math.round(r.top - reach - bar), overCaption: Math.round(caption.top - (r.bottom + reach)) };
+  });
+  recordCheck(
+    checks,
+    `${prefix}-view-index-crop-marks-clear-the-bar-and-the-caption`,
+    table.reach > 0 && table.overBar >= 6 && table.overCaption >= 6,
+    table,
+  );
+}
+
+/** On a phone the three ways of hanging open in a menu whose rows are a thumb's reach tall. */
+async function checkViewMenu(page, cfg, checks, screenshots, helpers) {
+  await page.click('[data-testid="view-mode-select"]', { label: 'open the hanging menu' });
+  await page.waitForSelector('[data-testid="view-mode-option-hall"]', { state: 'visible', timeout: 3_000 });
+  await page.waitForTimeout(400);
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid^="view-mode-option-"]')].map((row) => ({
+      text: row.textContent.trim(),
+      height: Math.round(row.getBoundingClientRect().height),
+    })),
+  );
+  screenshots.push(await helpers.capturePng(page, path.join(cfg.evidenceDir, 'mobile-390-view-menu-open.png')));
+  await page.press('body', 'Escape');
+  await page.waitForTimeout(400);
+  helpers.recordCheck(
+    checks,
+    'mobile-390-view-menu-rows-are-a-thumb-tall',
+    rows.length === 3 && rows.every((row) => row.height >= 44),
+    { rows },
   );
 }
 
@@ -347,6 +458,9 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     if (key === 'index' && !mobile) {
       await checkIndexSheet(page, checks, recordCheck);
     }
+    if (key === 'index') {
+      await checkLightTableClear(page, checks, recordCheck, prefix);
+    }
 
     // Open the first picture and come back to the same place
     const firstId = await page.evaluate(() =>
@@ -406,6 +520,10 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     await checkSwitchWords(page, checks, recordCheck);
   }
   await checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefix);
+  await checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, prefix);
+  if (mobile) {
+    await checkViewMenu(page, cfg, checks, screenshots, helpers);
+  }
 }
 
 /**
