@@ -87,11 +87,21 @@ async function checkLastPage(page, checks, feed, count, endedEarly) {
 
 /** Feeds load to their end by scrolling alone, and the index goes on from the picture last looked at. */
 export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
+  // Pages after the first wait until the page is let go, so a viewer opened on the first screen sees only part of the
+  // list however fast the wall fills the screen (it used to have 15 of 17 in before anyone looked)
   const script = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
     source: `
+      window.__holdPages = true;
       const realFetch = window.fetch;
-      window.fetch = (url, init) =>
-        realFetch(typeof url === 'string' ? url.replace('limit=40', 'limit=${PAGE}') : url, init);
+      window.fetch = async (url, init) => {
+        if (typeof url === 'string') {
+          url = url.replace('limit=40', 'limit=${PAGE}');
+          while (window.__holdPages && /[?&]cursor=/.test(url)) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        }
+        return realFetch(url, init);
+      };
     `,
   });
   await setViewport(page, { width: 1440, height: 900, mobile: false });
@@ -100,17 +110,20 @@ export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
   const { items: collections } = await api(page, '/api/v1/public/collections');
   const { slug } = collections.find((col) => col.publicMediaCount > PAGE);
 
-  const open = async ({ url, view = 'wall' }) => {
+  const open = async ({ url, view = 'wall' }, { hold = false } = {}) => {
     await page.evaluate((mode) => localStorage.setItem('shizuku:view', mode), view);
     await page.goto(cfg.webUrl + url.replace('{slug}', slug));
     await page.waitForSelector('[data-testid^="media-tile-"]', { state: 'visible', timeout: 10_000 });
+    if (!hold) {
+      await page.evaluate(() => (window.__holdPages = false));
+    }
   };
 
   try {
     for (const feed of FEEDS) {
       const { items, total } = await api(page, feed.all.replace('{slug}', slug));
       await page.events();
-      await open(feed);
+      await open(feed, { hold: Boolean(feed.numbered) });
       // The last page may show at once only if the first screen already took every picture in
       const endedEarly = await page.evaluate(
         (count) =>
@@ -120,6 +133,7 @@ export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
       );
       if (feed.numbered) {
         await checkFirstDropNumber(page, checks, feed, total ?? items.length);
+        await page.evaluate(() => (window.__holdPages = false));
       }
       let shown = 0;
       for (let i = 0; i < 40 && shown < items.length; i += 1) {
@@ -186,6 +200,7 @@ export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
     await page.evaluate((rowId) => document.querySelector(`[data-index-id="${rowId}"]`).click(), id);
     await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'visible', timeout: 5_000 });
     await page.reload();
+    await page.evaluate(() => (window.__holdPages = false));
     await page.waitForFunction(
       (rowId) => document.querySelector(`[data-index-id="${rowId}"]`) !== null,
       id,
