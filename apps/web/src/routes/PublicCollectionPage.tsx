@@ -1,5 +1,5 @@
 import type { PublicCollectionDTO, PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { BareWall, NoMatchNotice } from '../components/Notice';
@@ -141,7 +141,6 @@ export function PublicCollectionPage() {
   }, [collectionsError]);
 
   const suggestedTags = useSuggestedTags(items, hasFilters);
-  const thumbs = useMemo(() => items.slice(0, 5).map((item) => item.thumbUrl), [items]);
   const searched = Boolean(answered?.q || answered?.tag);
 
   if (notFound) {
@@ -156,9 +155,7 @@ export function PublicCollectionPage() {
         searchQuery={query}
         searchTag={tag}
         wallCount={wallCount}
-        owner={owner}
         seen={total > 0 ? Math.min(1, items.length / total) : 0}
-        thumbs={thumbs}
         found={searched ? `${total} 张` : null}
         suggestedTags={suggestedTags}
         bare={answered?.slug === slug && !searched && !hasFilters && items.length === 0}
@@ -167,6 +164,7 @@ export function PublicCollectionPage() {
         onSearch={updateFilters}
       />
       <PublicGalleryContent
+        keeper={owner?.name ?? null}
         viewMode={viewMode}
         items={items}
         total={total}

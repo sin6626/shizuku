@@ -5,10 +5,10 @@ const PAGE = 3;
 
 /** Every place that shows a feed, and where the server lists all of it. `{slug}` is a public collection. */
 const FEEDS = [
-  { name: 'wall', url: '/', all: '/api/v1/public/wall', numbered: true },
-  { name: 'hall', url: '/', view: 'hall', all: '/api/v1/public/wall' },
-  { name: 'index', url: '/', view: 'index', all: '/api/v1/public/wall' },
-  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}' },
+  { name: 'wall', url: '/', all: '/api/v1/public/wall', numbered: true, ends: true },
+  { name: 'hall', url: '/', view: 'hall', all: '/api/v1/public/wall', ends: true },
+  { name: 'index', url: '/', view: 'index', all: '/api/v1/public/wall', ends: true },
+  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}', ends: true },
   { name: 'library', url: '/library', all: '/api/v1/media', numbered: true },
   { name: 'library-collection', url: '/library/collections/{slug}', all: '/api/v1/media?collection={slug}' },
 ];
@@ -48,6 +48,42 @@ async function api(page, url, body) {
   return JSON.parse(res.body);
 }
 
+/**
+ * A public wall ends on its last page only once every picture is in: 汇成一墙, then the run of drops and the days they
+ * span; and there, at the very bottom of the wall, the water under the bar is full.
+ */
+async function checkLastPage(page, checks, feed, count, endedEarly) {
+  await page.waitForSelector('[data-testid="wall-colophon"]', { state: 'visible', timeout: 5_000 });
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const hall = document.querySelector('.sz-hall');
+    hall?.scrollTo(hall.scrollWidth, 0);
+  });
+  await page.waitForTimeout(400);
+  const end = await page.evaluate(() => {
+    const colophon = document.querySelector('[data-testid="wall-colophon"]');
+    const r = colophon.getBoundingClientRect();
+    return {
+      title: colophon.querySelector('.sz-colophon-title').textContent,
+      run: colophon.querySelector('.sz-no [aria-hidden]').textContent,
+      days: colophon.querySelector('.sz-colophon-note > span.sz-no').textContent,
+      inView: r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0,
+      level: Number(document.querySelector('[data-testid="water-line"]').dataset.level),
+    };
+  });
+  recordCheck(
+    checks,
+    `feed-${feed.name}-ends-on-its-last-page`,
+    !endedEarly &&
+      end.title === '汇成一墙' &&
+      end.run === `№ 001 — ${String(count).padStart(3, '0')}` &&
+      /^\d{4}\.\d{2}\.\d{2}( — \d{4}\.\d{2}\.\d{2})?$/.test(end.days) &&
+      end.inView &&
+      end.level === 1,
+    { count, endedEarly, ...end },
+  );
+}
+
 /** Feeds load to their end by scrolling alone, and the index goes on from the picture last looked at. */
 export async function runFeedsSuite({ page, cfg, checks }) {
   const script = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
@@ -74,6 +110,13 @@ export async function runFeedsSuite({ page, cfg, checks }) {
       const { items, total } = await api(page, feed.all.replace('{slug}', slug));
       await page.events();
       await open(feed);
+      // The last page may show at once only if the first screen already took every picture in
+      const endedEarly = await page.evaluate(
+        (count) =>
+          Boolean(document.querySelector('[data-testid="wall-colophon"]')) &&
+          document.querySelectorAll('[data-testid^="media-tile-"]').length < count,
+        items.length,
+      );
       if (feed.numbered) {
         await checkFirstDropNumber(page, checks, feed, total ?? items.length);
       }
@@ -94,6 +137,9 @@ export async function runFeedsSuite({ page, cfg, checks }) {
         items.length > PAGE && shown === items.length && hasZeroErrors(diag),
         { expected: items.length, shown, ...diag },
       );
+      if (feed.ends) {
+        await checkLastPage(page, checks, feed, items.length, endedEarly);
+      }
     }
 
     await setViewport(page, { width: 390, height: 844, mobile: true });

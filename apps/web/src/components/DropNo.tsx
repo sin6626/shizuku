@@ -21,6 +21,11 @@ export function formatDropNo(...numbers: readonly number[]): string {
   return `№ ${numbers.map((n) => String(n).padStart(3, '0')).join(' · ')}`;
 }
 
+/** A run of drops, as a catalogue gives one: № 001 — 025. */
+export function formatDropRange(first: number, last: number): string {
+  return `${formatDropNo(first)} — ${String(last).padStart(3, '0')}`;
+}
+
 /** The day a drop was kept, typed like a label on the back of a print: 2026.12.17. */
 export function formatDropDate(epochMs: number): string {
   const date = new Date(epochMs);
@@ -31,16 +36,19 @@ export function formatDropDate(epochMs: number): string {
 /** The number as it is seen, in the data voice, with plain words for a screen reader. */
 export function DropNo({
   n,
+  from,
   said,
   testId,
 }: {
   readonly n: number;
+  /** Given, the number reads as the run from it to n: № 001 — 025. */
+  readonly from?: number;
   readonly said: string;
   readonly testId?: string;
 }) {
   return (
     <i className="sz-no" data-testid={testId}>
-      <span aria-hidden="true">{formatDropNo(n)}</span>
+      <span aria-hidden="true">{from === undefined ? formatDropNo(n) : formatDropRange(from, n)}</span>
       <span className="sr-only">{said}</span>
     </i>
   );

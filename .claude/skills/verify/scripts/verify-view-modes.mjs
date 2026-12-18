@@ -354,48 +354,51 @@ export async function runViewModeChecks({ page, cfg, checks, screenshots, mobile
     barLefts,
   );
   if (!mobile) {
-    await checkSwitchHover(page, checks, recordCheck);
+    await checkSwitchWords(page, checks, recordCheck);
   }
   await checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefix);
 }
 
-/** Pointed at, a way of hanging that is not on show develops in full and lifts 2px; the one on show stays put. */
-async function checkSwitchHover(page, checks, recordCheck) {
+/**
+ * 墙 · 廊 · 目: each way of hanging is a pressable word with its full name for a screen reader, and a short line of
+ * water lies under the one on show. The keyboard walks the words and presses one, and the line follows.
+ */
+async function checkSwitchWords(page, checks, recordCheck) {
   const look = () =>
-    page.evaluate(() =>
-      Object.fromEntries(
-        [...document.querySelectorAll('[data-testid^="view-mode-"]')].map((item) => {
-          const mini = item.querySelector('.sz-mini');
-          const colour = item.querySelector('.sz-mini-color');
-          return [
-            item.dataset.testid.slice(10),
-            {
-              pressed: item.getAttribute('aria-pressed'),
-              lift: Math.round(new DOMMatrix(getComputedStyle(mini).transform).m42 * 10) / 10,
-              colour: colour ? Number(getComputedStyle(colour).opacity) : null,
-            },
-          ];
-        }),
-      ),
-    );
+    page.evaluate(() => {
+      const items = [...document.querySelectorAll('.sz-views [data-testid^="view-mode-"]')];
+      const thumb = document.querySelector('.sz-views .sz-seg-thumb')?.getBoundingClientRect();
+      const under = items.find((item) => {
+        const r = item.getBoundingClientRect();
+        return thumb && thumb.left >= r.left && thumb.right <= r.right && thumb.top > r.top + r.height / 2;
+      });
+      return {
+        words: items.map((item) => item.textContent.trim()).join(''),
+        names: items.map((item) => item.getAttribute('aria-label')),
+        pressed: items.find((item) => item.getAttribute('aria-pressed') === 'true')?.dataset.testid ?? null,
+        under: under?.dataset.testid ?? null,
+        line: thumb ? Math.round(thumb.height) : 0,
+        view: document.querySelector('[data-testid="public-wall-page"]').dataset.view,
+      };
+    });
   await page.mouse.move(700, 600);
-  await page.waitForTimeout(500);
   const rest = await look();
-  await page.hover('[data-testid="view-mode-hall"]', { label: 'point at the hall' });
-  await page.waitForTimeout(500);
-  const pointed = await look();
-  await page.hover('[data-testid="view-mode-wall"]', { label: 'point at the one on show' });
-  await page.waitForTimeout(500);
-  const onShow = await look();
-  await page.mouse.move(700, 600);
+  await page.focus('[data-testid="view-mode-wall"]');
+  await page.press('[data-testid="view-mode-wall"]', 'ArrowRight');
+  await page.press('[data-testid="view-mode-hall"]', 'Enter');
+  await page.waitForTimeout(700);
+  const walked = await look();
+  await page.click('[data-testid="view-mode-wall"]', { label: 'hang it as a wall again' });
+  await page.waitForTimeout(700);
+  const back = await look();
   recordCheck(
     checks,
-    'desktop-1440-view-switch-develops-and-lifts-what-it-points-at',
-    rest.wall.pressed === 'true' &&
-      rest.hall.colour === 0 && rest.hall.lift === 0 &&
-      pointed.hall.colour === 1 && pointed.hall.lift === -2 &&
-      pointed.index.colour === 0 && pointed.index.lift === 0 &&
-      onShow.wall.colour === 1 && onShow.wall.lift === 0 && onShow.hall.lift === 0,
-    { rest, pointed, onShow },
+    'desktop-1440-view-switch-says-each-way-in-a-word-and-the-line-follows',
+    rest.words === '墙廊目' &&
+      rest.names.join() === '蓝白显色,瓷白展厅,图名索引' &&
+      rest.pressed === 'view-mode-wall' && rest.under === 'view-mode-wall' && rest.line === 2 &&
+      walked.pressed === 'view-mode-hall' && walked.under === 'view-mode-hall' && walked.view === 'hall' &&
+      back.pressed === 'view-mode-wall' && back.under === 'view-mode-wall' && back.view === 'wall',
+    { rest, walked, back },
   );
 }

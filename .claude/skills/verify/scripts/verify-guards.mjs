@@ -76,7 +76,7 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
       el.getBoundingClientRect(),
     );
     return {
-      logoLeft: document.querySelector('.sz-brand > svg').getBoundingClientRect().left,
+      logoLeft: document.querySelector('[data-testid="brand-mark"]').getBoundingClientRect().left,
       wallLeft: Math.min(...tiles.map((r) => r.left)),
       tallestShare: Math.max(...tiles.map((r) => r.height)) / window.innerHeight,
     };
@@ -233,7 +233,7 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     range.selectNodeContents(document.querySelector('[data-testid="collection-heading"] h1'));
     const name = range.getBoundingClientRect();
     const prints = document.querySelector('.sz-opening-prints').getBoundingClientRect();
-    const logo = document.querySelector('.sz-brand > svg').getBoundingClientRect();
+    const logo = document.querySelector('[data-testid="brand-mark"]').getBoundingClientRect();
     const text = document.querySelector('.sz-opening-text').getBoundingClientRect();
     return { gap: prints.left - name.right, nameAndLogo: Math.abs(text.left - logo.left) };
   });
@@ -708,11 +708,10 @@ async function checkNobodyNamedBeforeCollections({ page, cfg, checks }) {
   }
 }
 
-/** The drop in the icon is empty-ish at the top, full only at the very end with everything in, and the hall counts sideways. */
-async function checkDropFillsAsTheWallIsSeen({ page, cfg, checks }) {
-  const level = () =>
-    page.evaluate(() => Number(document.querySelector('[data-testid="brand-mark"] clipPath:last-of-type rect').getAttribute('height')));
-  const FULL = 25.5;
+/** The water under the bar is short at the top, full only at the very end with everything in, and the hall counts sideways. */
+async function checkWaterRisesAsTheWallIsSeen({ page, cfg, checks }) {
+  const level = () => page.evaluate(() => Number(document.querySelector('[data-testid="water-line"]').dataset.level));
+  const FULL = 1;
   await setViewport(page, DESKTOP);
   await open(page, `${cfg.webUrl}/`, '[data-masonry-item]');
   const top = await level();
@@ -726,7 +725,7 @@ async function checkDropFillsAsTheWallIsSeen({ page, cfg, checks }) {
   }
   const bottom = await level();
   // At the start of the hall only a few works are in view: the drop is well under half, switched to or opened cold
-  const HALF = 1 + (FULL - 1) / 2;
+  const HALF = FULL / 2;
   try {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.click('[data-testid="view-mode-hall"]', { label: 'switch to the hall' });
@@ -741,8 +740,8 @@ async function checkDropFillsAsTheWallIsSeen({ page, cfg, checks }) {
     });
     recordCheck(
       checks,
-      'guard-icon-drop-fills-as-the-wall-is-seen',
-      top < FULL - 0.5 && Math.abs(bottom - FULL) < 0.01 && along < 0.5 && switched < HALF && cold < HALF,
+      'guard-water-line-fills-as-the-wall-is-seen',
+      top < FULL - 0.02 && Math.abs(bottom - FULL) < 0.001 && along < 0.5 && switched < HALF && cold < HALF,
       { top, bottom, switched, cold, along, tiles },
     );
   } finally {
@@ -762,7 +761,46 @@ const NO_COLLECTIONS = `(() => {
   };
 })()`;
 
-/** The face is blue and white until a pointer meets it, then stays in colour for this tab's session only. */
+/**
+ * Scrolled, the masthead slides under the bar and is gone; the bar keeps its height and its hairline, and not one of its
+ * controls moves (the lock, the far right of it, is measured before and after).
+ */
+async function foldMasthead(page, prefix, screenshots, dir) {
+  const read = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('.sz-top').getBoundingClientRect();
+      const lock = document.querySelector('[data-testid="enter-library-link"]').getBoundingClientRect();
+      const line = document.querySelector('[data-testid="water-line"]').getBoundingClientRect();
+      return {
+        bar: Math.round(bar.height),
+        barBottom: bar.bottom,
+        lock: [lock.left, lock.top],
+        masthead: document.querySelector('[data-testid="public-me"]').getBoundingClientRect().toJSON(),
+        line: Math.abs(line.bottom - bar.bottom) < 1 && line.height <= 1,
+      };
+    });
+  const top = await read();
+  await page.evaluate(() => window.scrollTo(0, 480));
+  await page.waitForTimeout(600);
+  const folded = await read();
+  screenshots.push(await capturePng(page, path.join(dir, `${prefix}-masthead-folded.png`)));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  return {
+    prefix,
+    below: top.masthead.top >= top.barBottom - 0.5,
+    under: folded.masthead.bottom <= folded.barBottom + 0.5,
+    still: Math.abs(top.lock[0] - folded.lock[0]) < 0.5 && Math.abs(top.lock[1] - folded.lock[1]) < 0.5,
+    bar: top.bar,
+    barAfter: folded.bar,
+    line: top.line && folded.line,
+  };
+}
+
+/**
+ * Without collections the wall opens with its masthead: the keeper, the saying as its title, the run of drops. The face
+ * is blue and white until a pointer meets it, then stays in colour for this tab's session only.
+ */
 async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
   const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: NO_COLLECTIONS });
   const read = () =>
@@ -777,11 +815,11 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
         met: me.dataset.met,
         colour: Number(getComputedStyle(me.querySelector('.sz-color')).opacity),
         // What a screen reader hears: the name, the whole saying, the count
-        text: [me.querySelector('.sz-me-who > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-who > .sz-no > .sr-only').textContent].join(' '),
-        seen: me.querySelector('.sz-me-who > .sz-no > [aria-hidden]').textContent,
+        text: [me.querySelector('.sz-me-by > b')?.textContent, tagline.querySelector('.sr-only').textContent, me.querySelector('.sz-me-data > .sz-no > .sr-only').textContent].join(' '),
+        seen: me.querySelector('.sz-me-data > .sz-no > [aria-hidden]').textContent,
         lines: [shown(0), shown(1)],
-        countLeft: me.querySelector('.sz-me-who > .sz-no').getBoundingClientRect().left,
-        count: me.querySelector('.sz-me-who > .sz-no > .sr-only').textContent.match(/\d+/)?.[0],
+        countLeft: me.querySelector('.sz-me-data > .sz-no').getBoundingClientRect().left,
+        count: me.querySelector('.sz-me-data > .sz-no > .sr-only').textContent.match(/\d+/)?.[0],
         // The seed's face, served from the built-in public bucket and actually drawn
         face: me.querySelector('.sz-me-face > .sz-color').src,
         faceLoaded: [...me.querySelectorAll('.sz-me-face > img')].every((img) => img.complete && img.naturalWidth === 128),
@@ -792,7 +830,8 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
           probe.remove();
           return getComputedStyle(me.querySelector('.sz-me-face')).backgroundColor === cyan;
         })(),
-        tagline: tagline.getBoundingClientRect().width > 0,
+        // The saying is the title on a phone too, whole within the screen
+        tagline: tagline.getBoundingClientRect().width > 0 && tagline.getBoundingClientRect().right <= window.innerWidth,
         overflow: document.documentElement.scrollWidth > window.innerWidth,
       };
     });
@@ -825,18 +864,28 @@ async function checkWhoKeepsTheWall({ page, cfg, checks, screenshots, dir }) {
     await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
     const phone = await read();
     screenshots.push(await capturePng(page, path.join(dir, 'mobile-390-who-keeps-the-wall.png')));
+    const folds = [await foldMasthead(page, 'mobile-390', screenshots, dir)];
+    await setViewport(page, DESKTOP);
+    await open(page, `${cfg.webUrl}/`, '[data-testid="public-me"]');
+    folds.push(await foldMasthead(page, 'desktop-1440', screenshots, dir));
+    recordCheck(
+      checks,
+      'guard-masthead-folds-under-a-bar-that-does-not-move',
+      folds.every((f) => f.below && f.under && f.still && f.bar === f.barAfter && f.line),
+      { folds },
+    );
     recordCheck(
       checks,
       'guard-face-develops-once-a-pointer-meets-it-and-keeps-for-the-session-while-the-saying-turns',
       rest.met === 'false' && rest.colour === 0 && rest.text === `${cfg.seed.ownerName} 一滴一点攒下来的图，最后汇成一墙 已攒 ${rest.count} 滴` &&
-        rest.seen === `№ ${rest.count.padStart(3, '0')}` &&
+        rest.seen === `№ 001 — ${rest.count.padStart(3, '0')}` &&
         rest.lines[0] === 1 && rest.lines[1] === 0 && turned.lines[0] === 0 && turned.lines[1] === 1 &&
         Math.abs(turned.countLeft - rest.countLeft) < 0.5 &&
         rest.face.startsWith(`${cfg.apiUrl}/_mock-s3/public/site/owner-`) && rest.faceLoaded && rest.blue && phone.blue &&
         left.met === 'true' && left.colour === 1 &&
         reloaded.met === 'true' && reloaded.colour === 1 &&
         fresh.met === 'false' && fresh.colour === 0 &&
-        !phone.tagline && !phone.overflow && !rest.overflow,
+        phone.tagline && !phone.overflow && !rest.overflow,
       { rest, turned, left, reloaded, fresh, phone },
     );
   } finally {
@@ -858,7 +907,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await checkPublicPages(context);
   await checkWhoKeepsTheWall(context);
   await checkNobodyNamedBeforeCollections(context);
-  await checkDropFillsAsTheWallIsSeen(context);
+  await checkWaterRisesAsTheWallIsSeen(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkPageTurns(context);

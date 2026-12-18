@@ -1,9 +1,10 @@
 import type { PublicCollectionDTO, PublicMediaDTO, PublicOwnerDTO } from '@shizuku/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { BareWall, NoMatchNotice } from '../components/Notice';
 import { PublicGalleryContent } from '../components/PublicGalleryContent';
+import { Masthead } from '../components/Masthead';
 import { PublicTopBar } from '../components/PublicTopBar';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { FEED_PAGE_SIZE } from '../lib/gallery-layout';
@@ -126,7 +127,6 @@ export function PublicWallPage() {
   }, [collectionsError]);
 
   const suggestedTags = useSuggestedTags(items, hasFilters);
-  const thumbs = useMemo(() => items.slice(0, 5).map((item) => item.thumbUrl), [items]);
   const searched = Boolean(answered?.q || answered?.tag);
 
   return (
@@ -137,9 +137,7 @@ export function PublicWallPage() {
         searchQuery={query}
         searchTag={tag}
         wallCount={wallCount}
-        owner={owner}
         seen={total > 0 ? Math.min(1, items.length / total) : 0}
-        thumbs={thumbs}
         found={searched ? `${total} 张` : null}
         suggestedTags={suggestedTags}
         bare={answered !== null && !searched && !hasFilters && items.length === 0}
@@ -173,6 +171,13 @@ export function PublicWallPage() {
         onDismissBanner={actionError ? () => setActionError(null) : undefined}
         onTileActionError={setActionError}
         hasFilters={hasFilters}
+        masthead={
+          // Collections and the count come in one answer: until it is in, nobody is named; with collections, their names are the headline
+          collections.length === 0 && wallCount !== null && owner !== null && (
+            <Masthead count={wallCount} owner={owner} newest={items[0]?.createdAt ?? null} />
+          )
+        }
+        keeper={owner?.name ?? null}
         ariaLabel="公开图墙"
         testId="public-masonry"
       />

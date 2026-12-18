@@ -1,16 +1,14 @@
-import type { PublicCollectionDTO, PublicOwnerDTO } from '@shizuku/shared';
+import type { PublicCollectionDTO } from '@shizuku/shared';
 import { Lock } from 'kubai-icons-react/line';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
 import type { ParsedPublicSearch } from '../lib/search';
 import { useTurnLink } from '../lib/use-turn-link';
 import type { ViewMode } from '../lib/view-mode';
-import { BrandMark } from './BrandMark';
-import { DropNo } from './DropNo';
+import { BrandMark, WaterLine } from './BrandMark';
 import { Icon } from './Icon';
 import { PublicSearch } from './PublicSearch';
-import { Saying } from './Saying';
 import { ThemeToggle } from './ThemeMenu';
 import { Glide } from './ui/glide';
 import { Tip } from './ui/tooltip';
@@ -20,12 +18,8 @@ export interface PublicTopBarProps {
   readonly collections: readonly PublicCollectionDTO[];
   /** Every picture on the public wall; null until the server has said. */
   readonly wallCount: number | null;
-  /** Who keeps the wall, from the same answer as the collections; null until it is in. */
-  readonly owner: PublicOwnerDTO | null;
-  /** How much of this page's feed is loaded, 0 to 1: the drop in the icon fills up to it as the wall is seen. */
+  /** How much of this page's feed is loaded, 0 to 1: the water under the bar rises to it as the wall is seen. */
   readonly seen: number;
-  /** The newest pictures here, for the little layouts in the view switch. */
-  readonly thumbs: readonly string[];
   readonly activeSlug: string | null;
   readonly searchQuery: string;
   readonly searchTag: string;
@@ -101,57 +95,11 @@ function CollectionNames({
   );
 }
 
-const MET = 'shizuku:met';
-
-function readMet(): boolean {
-  try {
-    return sessionStorage.getItem(MET) === '1';
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Who keeps this wall, when there are no collections to list: the face and name of the account the
- * owner signs in with (the name can be changed in settings). The face is blue and white like the
- * pictures until a pointer meets it; then it stays in colour for the rest of this tab's session.
- */
-function Me({ count, owner }: { readonly count: number; readonly owner: PublicOwnerDTO }) {
-  const [met, setMet] = useState(readMet);
-  const meet = () => {
-    if (met) return;
-    setMet(true);
-    try {
-      sessionStorage.setItem(MET, '1');
-    } catch (error) {
-      console.warn('[shizuku] the face stays in colour only until this page is left', error);
-    }
-  };
-
-  return (
-    <div className="sz-me" data-testid="public-me" data-met={met} onPointerEnter={meet}>
-      {owner.avatarUrl !== null && (
-        <span className="sz-me-face sz-cyan">
-          <img className="sz-mono" src={owner.avatarUrl} alt="" draggable={false} />
-          <img className="sz-color" src={owner.avatarUrl} alt="" draggable={false} />
-        </span>
-      )}
-      <span className="sz-me-who">
-        {owner.name !== null && <b>{owner.name}</b>}
-        <Saying />
-        <DropNo n={count} said={`已攒 ${count} 滴`} />
-      </span>
-    </div>
-  );
-}
-
 /** Collection names are both the navigation and the only headline on the wall. */
 export function PublicTopBar({
   collections,
   wallCount,
-  owner,
   seen,
-  thumbs,
   activeSlug,
   searchQuery,
   searchTag,
@@ -169,14 +117,11 @@ export function PublicTopBar({
   return (
     <header data-testid="public-topbar" data-searching={searching && !bare} className="sz-top">
       <Link to="/" className="sz-brand" aria-label="Shizuku 首页">
-        <BrandMark seen={seen} />
+        <BrandMark />
       </Link>
 
-      {collections.length > 0 ? (
+      {collections.length > 0 && (
         <CollectionNames collections={collections} activeSlug={activeSlug} wallCount={wallCount} />
-      ) : (
-        // Collections and the count come in one answer: until it is in, nobody is named
-        wallCount !== null && owner !== null && <Me count={wallCount} owner={owner} />
       )}
 
       {!bare && (
@@ -191,7 +136,7 @@ export function PublicTopBar({
       )}
 
       <div className="sz-acts">
-        {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} thumbs={searching ? [] : thumbs} />}
+        {!bare && <ViewSwitch mode={viewMode} onChange={onViewModeChange} />}
         <ThemeToggle />
         <Tip label="进入私库">
           <Link
@@ -205,6 +150,7 @@ export function PublicTopBar({
           </Link>
         </Tip>
       </div>
+      <WaterLine seen={seen} />
     </header>
   );
 }

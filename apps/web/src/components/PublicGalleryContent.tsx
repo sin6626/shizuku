@@ -7,6 +7,7 @@ import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
 import type { MorePages } from '../lib/use-more-pages';
 import type { ViewMode } from '../lib/view-mode';
 import { CollectionLead, CollectionOpening } from './CollectionOpening';
+import { Colophon } from './Masthead';
 import { ErrorState } from './ErrorState';
 import { LoadMore } from './LoadMore';
 import { WallRows } from './WallRows';
@@ -32,6 +33,10 @@ export interface PublicGalleryContentProps {
   readonly onRetryBanner?: () => void;
   readonly onTileActionError: (message: string) => void;
   readonly hasFilters: boolean;
+  /** What the whole wall opens with when no collection introduces it and nothing filters it (the keeper's masthead). */
+  readonly masthead?: ReactNode;
+  /** Who keeps the wall, for its last page; null when nobody has signed it. */
+  readonly keeper?: string | null;
   readonly ariaLabel: string;
   readonly testId: string;
 }
@@ -50,6 +55,8 @@ export function PublicGalleryContent({
   onRetryBanner,
   onTileActionError,
   hasFilters,
+  masthead = null,
+  keeper = null,
   ariaLabel,
   testId,
 }: PublicGalleryContentProps) {
@@ -111,10 +118,19 @@ export function PublicGalleryContent({
     );
   }
 
-  const tail = <LoadMore pages={more} />;
+  // Once every picture is in, the wall ends on its own last page; a search ends where its findings do
+  const tail = (
+    <>
+      <LoadMore pages={more} />
+      {!more.hasMore && !hasFilters && <Colophon items={hung} keeper={keeper} />}
+    </>
+  );
   const shared = { ariaLabel, testId, onOpenLightbox: openLightbox };
-  const lead = introduced && (
+  const opening = hasFilters ? null : masthead;
+  const lead = introduced ? (
     <CollectionLead collection={introduced} onActionError={onTileActionError} />
+  ) : (
+    opening
   );
 
   if (viewMode !== 'wall') {
@@ -164,7 +180,10 @@ export function PublicGalleryContent({
           {wall}
         </CollectionOpening>
       ) : (
-        wall(hung)
+        <>
+          {opening}
+          {wall(hung)}
+        </>
       )}
       {tail}
     </main>
