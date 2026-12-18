@@ -458,6 +458,8 @@ export function BatchSelectionBar({
                   <Icon icon={RotateCcw} />
                   <span>放回图库</span>
                 </button>
+                {/* The one solid red in the library, set apart from the way back */}
+                <span className="sz-batch-sep sz-batch-sep-wide" aria-hidden="true" />
                 <button
                   type="button"
                   disabled={busy}
@@ -466,11 +468,11 @@ export function BatchSelectionBar({
                     setPurgeConfirmOpen(true);
                   }}
                   data-testid="batch-purge-btn"
-                  data-tone="danger"
+                  data-tone="solid-danger"
                   className="sz-btn"
                 >
                   <Icon icon={Trash} />
-                  <span>彻底删除</span>
+                  <span>彻底删除 {count} 张</span>
                 </button>
               </>
             ) : (

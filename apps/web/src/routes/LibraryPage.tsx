@@ -1,10 +1,11 @@
-import { MediaTypeSchema, type AdminMediaDTO } from '@shizuku/shared';
+import { MediaTypeSchema, TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
 import { X } from 'kubai-icons-react/line';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { BatchSelectionBar, type BatchCompletedOptions } from '../components/BatchSelectionBar';
+import { padCount } from '../components/DropNo';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import type { LibraryFilterState, LibraryVisibilityFilter } from '../components/LibraryFilterMenu';
@@ -481,6 +482,13 @@ export function LibraryPage() {
         <ErrorState message={feed.error} onRetry={handleRetryMedia} />
       ) : snapshot && items.length > 0 ? (
         <>
+          {renderedIsTrash && (
+            <header className="sz-trash-head" data-testid="library-trash-head">
+              <h1>回收站</h1>
+              <p>删掉的图在这里留 {TRASH_RETENTION_DAYS} 天，到期自动清走。</p>
+              <span className="sz-count">{padCount(snapshot.total)} 张</span>
+            </header>
+          )}
           <LibraryGrid
             items={items}
             collections={collections}

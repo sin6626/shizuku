@@ -1,8 +1,9 @@
-import { TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
+import type { AdminMediaDTO } from '@shizuku/shared';
 import { Check, Copy, LoaderCircle, Lock } from 'kubai-icons-react/line';
 import { useState, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 
+import { trashDaysLeft } from '../lib/admin-helpers';
 import { copyImageUrlToClipboard } from '../lib/clipboard';
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import type { RectBox } from '../lib/lightbox-math';
@@ -12,7 +13,6 @@ import { Drop } from './Drop';
 import { Icon } from './Icon';
 import { MediaPrint } from './MediaPrint';
 
-const DAY_MS = 86_400_000;
 const NARROW_TILE_PX = 92;
 
 export interface LibraryTileActions {
@@ -53,6 +53,7 @@ export function LibraryTile({
   const isPublic = item.visibility === 'public';
   const seenBy = isPublic ? '已公开' : (carried ?? '只有自己');
   const trashed = item.deletedAt !== null;
+  const left = item.deletedAt !== null ? trashDaysLeft(item.deletedAt, Date.now()) : null;
   const gifPlaying = item.mediaType === 'gif' && active && !selectionMode && !trashed;
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -128,14 +129,9 @@ export function LibraryTile({
           <Icon icon={Check} size={14} strokeWidth={2} />
         </button>
 
-        {trashed ? (
-          <span className="sz-badge tabular-nums" data-testid={`trash-days-${item.id}`}>
-            剩{' '}
-            {Math.max(
-              0,
-              Math.ceil(TRASH_RETENTION_DAYS - (Date.now() - (item.deletedAt ?? 0)) / DAY_MS),
-            )}{' '}
-            天
+        {left !== null ? (
+          <span className="sz-badge" data-days data-urgent={left.urgent || undefined} data-testid={`trash-days-${item.id}`}>
+            剩 {left.days} 天
           </span>
         ) : (
           <>

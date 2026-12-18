@@ -13,6 +13,7 @@ import {
   libraryViewerState,
   parseTagInput,
   shownByCollections,
+  trashDaysLeft,
 } from '../lib/admin-helpers';
 import { apiClient } from '../lib/api';
 
@@ -23,6 +24,16 @@ describe('T12 admin management helpers & API contract', () => {
     expect(computeShiftSelectionRange(ids, 'm4', 'm2')).toEqual(['m2', 'm3', 'm4']);
     expect(computeShiftSelectionRange(ids, null, 'm3')).toEqual(['m3']);
     expect(computeShiftSelectionRange(ids, 'm2', 'missing')).toEqual([]);
+  });
+
+  it('counts the days a picture has left in the trash, and says the last three in red', () => {
+    const day = 86_400_000;
+    const now = Date.UTC(2026, 11, 18);
+    expect(trashDaysLeft(now, now)).toEqual({ days: 30, urgent: false });
+    expect(trashDaysLeft(now - 26.5 * day, now)).toEqual({ days: 4, urgent: false });
+    expect(trashDaysLeft(now - 27 * day, now)).toEqual({ days: 3, urgent: true });
+    expect(trashDaysLeft(now - 29.9 * day, now)).toEqual({ days: 1, urgent: true });
+    expect(trashDaysLeft(now - 31 * day, now)).toEqual({ days: 0, urgent: true });
   });
 
   it('parses and deduplicates tag input with mixed separators and # prefixes', () => {

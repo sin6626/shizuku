@@ -205,44 +205,67 @@
   text-shadow: none;
 }
 
-/* In the library the empty paper is flat: no pool of light, no tinted card, the icon says what is missing */
+/* In the library the empty paper lies on the light table: one blank plate inside the corner marks the index uses, no
+   second sheet, no glyph, no pool of light */
 .sz-library .sz-blank-print {
-  width: clamp(96px, 12svh, 128px);
-  margin-bottom: 32px;
+  width: clamp(150px, 20svh, 200px);
+  aspect-ratio: 3 / 2;
+  margin-bottom: 40px;
 }
 
 .sz-library .sz-blank-print::before {
   content: none;
 }
 
-.sz-library .sz-blank-print i {
-  border-radius: 6px;
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-  color: var(--color-sky-600);
-}
-
 .sz-library .sz-blank-print i:first-child {
-  border: 0;
-  background: var(--color-sky-25);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-  transform: translate(-14%, 4%) rotate(-8deg);
+  display: none;
 }
 
 .sz-library .sz-blank-print i:last-child {
-  border: 6px solid var(--color-surface);
-  background: var(--color-sky-50) padding-box;
-  box-shadow:
-    0 0 0 1px var(--color-line-strong),
-    0 1px 2px rgb(var(--shade) / 0.06);
-  transform: rotate(2deg);
+  --c: var(--color-text-tertiary);
+  --gap: 10px;
+  --len: 12px;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-sky-25);
+  box-shadow: none;
+  color: transparent;
+  transform: none;
+}
+
+[data-theme="dark"] .sz-library .sz-blank-print i:last-child {
+  background: var(--color-sky-25);
+  box-shadow: none;
+}
+
+.sz-library .sz-blank-print i:last-child > * {
+  display: none;
+}
+
+.sz-library .sz-blank-print i:last-child::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--gap));
+  opacity: 0.7;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / var(--len) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) 0 0 / 1px var(--len) no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 0 / var(--len) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 0 / 1px var(--len) no-repeat,
+    linear-gradient(var(--c) 0 0) 0 100% / var(--len) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) 0 100% / 1px var(--len) no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 100% / var(--len) 1px no-repeat,
+    linear-gradient(var(--c) 0 0) 100% 100% / 1px var(--len) no-repeat;
 }
 
 .sz-library .sz-notice h2 {
   color: var(--color-text);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 28px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 36px;
+  letter-spacing: 0.05em;
 }
 
 .sz-library .sz-notice p {

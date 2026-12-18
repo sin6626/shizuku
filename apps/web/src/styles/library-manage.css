@@ -44,6 +44,11 @@
   background: var(--color-line-strong);
 }
 
+.sz-batch-sep.sz-batch-sep-wide {
+  height: 28px;
+  margin: 0 12px 0 16px;
+}
+
 .sz-menu-button {
   width: 100%;
   text-align: left;
@@ -642,6 +647,13 @@
   .sz-batch-select-all,
   .sz-batch [data-testid="batch-clear-btn"] {
     display: none;
+  }
+
+  /* In the trash the way back and the red keep their hairline apart, even at a thumb's width */
+  .sz-batch .sz-batch-sep-wide {
+    display: block;
+    height: 32px;
+    margin: 0 8px;
   }
 
   .sz-batch .sz-btn {
