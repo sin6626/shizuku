@@ -1,27 +1,44 @@
-@import "@fontsource-variable/geist";
-
 @font-face {
   font-family: "Shizuku Drop";
   src: url("../assets/drop.woff") format("woff");
   unicode-range: U+2022, U+25CF;
 }
 
-/* Desktop: sign in on the left, one picture on the right. Phone: the picture fills the screen.
-   The page was finished in Geist and keeps it; the rest of the site speaks in the system face. */
+/* The notebook's flyleaf on the left, the picture on its light table on the right; on a phone the name, the picture,
+   then signing in. The page speaks in the site's three voices: the title in the display voice, the rest in the text
+   voice, the day and the plate's number in the data voice. */
 .sz-login {
-  --font-login: "Geist Variable", "Geist", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-  font-family: var(--font-login);
   display: grid;
   grid-template-columns: minmax(440px, 2fr) 3fr;
   min-height: 100svh;
-  padding: var(--gap-wall);
+  background: var(--color-bg);
+}
+
+.sz-login-side {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 56px 32px;
+}
+
+.sz-login-home {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  height: 44px;
+  margin-left: -2px;
+  border-radius: 6px;
+}
+
+.sz-login-home:hover .sz-wordmark i {
+  color: var(--color-accent-ink);
 }
 
 .sz-login-panel {
   display: grid;
-  place-self: center;
-  gap: 12px;
-  width: 320px;
+  gap: 10px;
+  width: 340px;
+  max-width: 100%;
+  margin: auto 0;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -35,43 +52,56 @@
   transition: opacity 150ms linear;
 }
 
-.sz-login-home {
-  justify-self: start;
-  margin-bottom: 12px;
-  border-radius: var(--radius-menu);
-}
-
-.sz-login-home img {
-  display: block;
-}
-
 .sz-login h1 {
-  margin-bottom: 20px;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 36px;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 400;
+  line-height: 56px;
+  letter-spacing: 0.06em;
 }
 
+.sz-login-sub {
+  margin: 0 0 24px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* A way in is a hairline row: the provider's mark, its words, and an arrow at the far end */
 .sz-login-way {
-  display: grid;
-  grid-template-columns: 20px 1fr 20px;
+  display: flex;
   align-items: center;
+  gap: 12px;
   height: 48px;
-  padding: 0 16px;
+  padding: 0 14px;
   border-radius: var(--radius-control);
-  background: var(--color-fill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
   color: var(--color-text);
-  font-size: 13px;
-  font-weight: 500;
-  text-align: center;
+  font-size: 14px;
   transition:
     background-color var(--motion-quick) var(--motion-curve),
+    box-shadow var(--motion-quick) var(--motion-curve),
     transform var(--motion-quick) var(--motion-curve);
+}
+
+.sz-login-way::after {
+  content: "→";
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-data);
+  transition: color var(--motion-quick) var(--motion-curve);
 }
 
 .sz-login-way:hover,
 .sz-login-way[aria-busy="true"] {
-  background: var(--color-ice);
+  background: var(--color-sky-25);
+  box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.4);
+}
+
+.sz-login-way:hover::after,
+.sz-login-way[aria-busy="true"]::after {
+  color: var(--color-accent-ink);
 }
 
 .sz-login-way:active {
@@ -80,18 +110,18 @@
 
 .sz-login-way svg {
   display: block;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 .sz-login-alt {
   justify-self: start;
-  margin: 8px 0 0 -8px;
+  margin: 6px 0 0 -8px;
   padding: 0 8px;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
   font-size: 13px;
-  font-weight: 500;
   line-height: 44px;
   transition: color var(--motion-quick) var(--motion-curve);
 }
@@ -108,39 +138,48 @@
   color: var(--color-text-secondary);
 }
 
-.sz-login-panel > p {
-  margin: -8px 0 8px;
+.sz-login-panel > p[role] {
+  margin: -14px 0 6px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
+/* The password is written on a line, the way a field is in a notebook; going in is the page's one solid blue */
 .sz-login-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .sz-login-key input {
   flex: 1;
   min-width: 0;
   height: 48px;
-  padding: 0 16px;
-  border-radius: var(--radius-control);
-  background: var(--color-mist);
+  padding: 0 2px;
+  border-bottom: 1px solid var(--color-line-strong);
+  border-radius: 0;
+  background: none;
   caret-color: var(--color-accent-ink);
   color: var(--color-accent-ink);
-  font: 400 22px/24px "Shizuku Drop", var(--font-login);
+  font: 400 22px/24px "Shizuku Drop", var(--font-text);
   letter-spacing: 0.08em;
+  transition:
+    border-color var(--motion-quick) var(--motion-curve),
+    box-shadow var(--motion-quick) var(--motion-curve);
 }
 
 .sz-login-key input::placeholder {
   color: var(--color-text-tertiary);
-  font: 400 15px/24px var(--font-login);
+  font: 400 15px/24px var(--font-text);
   letter-spacing: 0;
 }
 
 .sz-login-key input:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--color-accent-ink);
+  border-bottom-color: var(--color-accent-ink);
+  box-shadow: 0 1px 0 var(--color-accent-ink);
 }
 
 .sz-login-key button {
@@ -166,14 +205,83 @@
 .sz-login-key-note {
   flex-basis: 100%;
   min-height: 20px;
+  font-size: 13px;
   line-height: 20px;
+}
+
+.sz-login-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The light table: the hall's paper, one hairline along its edge, and the print inside four corner marks */
+.sz-login-table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 48px 64px 40px;
+  background: var(--color-hall);
+  box-shadow: inset 1px 0 0 var(--color-line);
+}
+
+.sz-login-plate {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.sz-login-plate > .sz-water {
+  position: absolute;
+  inset: 0;
+}
+
+/* Each corner gets two 14px arms, 12px off the print, so they never touch the picture */
+.sz-login-plate::after {
+  --mark: var(--color-text-tertiary);
+  --arm: 14px;
+  content: "";
+  position: absolute;
+  inset: -12px;
+  opacity: 0.7;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--mark) 0 0) 0 0 / var(--arm) 1px no-repeat,
+    linear-gradient(var(--mark) 0 0) 0 0 / 1px var(--arm) no-repeat,
+    linear-gradient(var(--mark) 0 0) 100% 0 / var(--arm) 1px no-repeat,
+    linear-gradient(var(--mark) 0 0) 100% 0 / 1px var(--arm) no-repeat,
+    linear-gradient(var(--mark) 0 0) 0 100% / var(--arm) 1px no-repeat,
+    linear-gradient(var(--mark) 0 0) 0 100% / 1px var(--arm) no-repeat,
+    linear-gradient(var(--mark) 0 0) 100% 100% / var(--arm) 1px no-repeat,
+    linear-gradient(var(--mark) 0 0) 100% 100% / 1px var(--arm) no-repeat;
+}
+
+.sz-login-cap {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 22px;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sz-login-cap b {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
 }
 
 /* The picture: an empty pale wall, then its blue-and-white shadow, then colour where water lands */
 .sz-water {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-print);
   background: var(--color-mist);
   isolation: isolate;
 }
@@ -286,31 +394,61 @@
   }
 }
 
+/* A phone reads top to bottom: the name, the picture on its table, then signing in; the day at the foot is left out */
 @media (max-width: 699px) {
   .sz-login {
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    padding: 0;
   }
 
-  .sz-water {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    border-radius: 0;
+  .sz-login-side {
+    display: contents;
   }
 
-  /* A white sheet over the picture, the same as other sheets on the phone */
+  .sz-login-home {
+    order: 0;
+    height: 48px;
+    margin: 0 18px;
+  }
+
+  .sz-login-table {
+    flex: 1 1 auto;
+    order: 1;
+    min-height: 280px;
+    padding: 16px 22px 14px;
+    box-shadow:
+      inset 0 1px 0 var(--color-line),
+      inset 0 -1px 0 var(--color-line);
+  }
+
+  .sz-login-cap {
+    margin-top: 14px;
+    font-size: 12px;
+  }
+
   .sz-login-panel {
-    position: relative;
-    z-index: 1;
-    place-self: stretch;
+    order: 2;
+    gap: 8px;
     width: auto;
-    margin: 8px;
-    padding: 28px 24px 20px;
-    border-radius: var(--radius-dialog);
-    background: var(--color-bg);
-    box-shadow: var(--shadow-float);
+    margin: 0;
+    padding: 16px 20px 20px;
+  }
+
+  .sz-login h1 {
+    font-size: 30px;
+    line-height: 40px;
+  }
+
+  .sz-login-sub {
+    margin: 0 0 10px;
+    font-size: 13px;
+  }
+
+  .sz-login-panel > p[role] {
+    margin: -6px 0 4px;
+  }
+
+  .sz-login-foot {
+    display: none;
   }
 }

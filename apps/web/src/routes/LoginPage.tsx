@@ -7,6 +7,8 @@ import { ArrowRight } from 'kubai-icons-react/line';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { BrandMark } from '../components/BrandMark';
+import { formatDropDate } from '../components/DropNo';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { WaterPrint } from '../components/WaterPrint';
@@ -72,6 +74,7 @@ export function LoginPage() {
   const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
   const [sessionCheckTick, setSessionCheckTick] = useState(0);
   const [checking, setChecking] = useState(true);
+  const [today] = useState(() => formatDropDate(Date.now()));
 
   // An OAuth round trip that did not end in the library comes back as /login?error=<reason>
   const oauthError = OAuthLoginErrorSchema.safeParse(searchParams.get('error'));
@@ -176,116 +179,133 @@ export function LoginPage() {
 
   return (
     <main data-testid="login-page" className="sz-login">
-      {/* Shown whole once the server has said how to sign in, so nothing slides in under the title */}
-      <section
-        className="sz-login-panel"
-        aria-labelledby="login-title"
-        data-settled={settled}
-      >
+      {/* The notebook's flyleaf: the name, how to sign in, and the day at its foot */}
+      <div className="sz-login-side">
         <Link to="/" className="sz-login-home" aria-label="回到图墙" title="回到图墙">
-          <img src="/icon-light.svg" alt="" width={48} height={48} />
+          <BrandMark />
         </Link>
-        <h1 id="login-title">登录 Shizuku</h1>
+        {/* Shown whole once the server has said how to sign in, so nothing slides in under the title */}
+        <section
+          className="sz-login-panel"
+          aria-labelledby="login-title"
+          data-settled={settled}
+        >
+          <h1 id="login-title">登录 Shizuku</h1>
+          <p className="sz-login-sub">私密图库，仅限本人登录</p>
 
-        {sessionCheckError && (
-          <ErrorState
-            compact
-            message={sessionCheckError}
-            busy={checking}
-            onRetry={() => setSessionCheckTick((prev) => prev + 1)}
-          />
-        )}
-        {oauthMessage && (
-          <p role={oauthMessage.quiet ? 'status' : 'alert'} data-quiet={oauthMessage.quiet}>
-            {oauthMessage.text}
-          </p>
-        )}
-
-        {providers?.map((provider) => (
-          <a
-            key={provider}
-            href={`/api/v1/auth/oauth/${provider}`}
-            className="sz-login-way"
-            data-testid={`login-${provider}`}
-            aria-busy={leaving === provider}
-            onClick={(event) => {
-              // A new tab or window leaves this page where it is
-              if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                setLeaving(provider);
-              }
-            }}
-          >
-            {PROVIDERS[provider].mark}
-            <span>
-              {leaving === provider
-                ? `正在前往 ${PROVIDERS[provider].name}`
-                : `使用 ${PROVIDERS[provider].name} 登录`}
-            </span>
-          </a>
-        ))}
-
-        {providers !== null && providers.length > 0 && !usePassword && (
-          <button
-            type="button"
-            className="sz-login-alt"
-            onClick={() => {
-              setUsePassword(true);
-              setFocusPassword(true);
-            }}
-          >
-            用口令登录
-          </button>
-        )}
-
-        {showPassword && (
-          <form onSubmit={handleSubmit} className="sz-login-key">
-            <input
-              id="admin-password"
-              type="password"
-              autoComplete="current-password"
-              autoFocus={focusPassword}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setErrorMessage(null);
-              }}
-              placeholder="口令"
-              aria-label="管理口令"
-              aria-invalid={errorMessage !== null}
-              aria-describedby={errorMessage ? 'login-error' : undefined}
-              required
+          {sessionCheckError && (
+            <ErrorState
+              compact
+              message={sessionCheckError}
+              busy={checking}
+              onRetry={() => setSessionCheckTick((prev) => prev + 1)}
             />
-            <button
-              type="submit"
-              disabled={submitting || leaving !== null}
-              data-testid="login-submit-btn"
-              aria-label={submitting ? '核对中' : '进入'}
-              title="进入"
-            >
-              <Icon icon={ArrowRight} />
-            </button>
-            {/* The line is kept free for a message, so one appearing or going never moves the field */}
-            <div className="sz-login-key-note">
-              {errorMessage && (
-                <p id="login-error" role="alert">
-                  {errorMessage}
-                </p>
-              )}
-            </div>
-          </form>
-        )}
-      </section>
+          )}
+          {oauthMessage && (
+            <p role={oauthMessage.quiet ? 'status' : 'alert'} data-quiet={oauthMessage.quiet}>
+              {oauthMessage.text}
+            </p>
+          )}
 
-      <WaterPrint
-        src={picture}
-        drips={FIRST_DROPS + password.length}
-        flooded={leaving !== null}
-        onLoad={() => setPictureShown(true)}
-        onError={() => {
-          console.warn('[shizuku] Login picture failed to load');
-          setPicture(null);
-        }}
-      />
+          {providers?.map((provider) => (
+            <a
+              key={provider}
+              href={`/api/v1/auth/oauth/${provider}`}
+              className="sz-login-way"
+              data-testid={`login-${provider}`}
+              aria-busy={leaving === provider}
+              onClick={(event) => {
+                // A new tab or window leaves this page where it is
+                if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                  setLeaving(provider);
+                }
+              }}
+            >
+              {PROVIDERS[provider].mark}
+              <span>
+                {leaving === provider
+                  ? `正在前往 ${PROVIDERS[provider].name}`
+                  : `使用 ${PROVIDERS[provider].name} 登录`}
+              </span>
+            </a>
+          ))}
+
+          {providers !== null && providers.length > 0 && !usePassword && (
+            <button
+              type="button"
+              className="sz-login-alt"
+              onClick={() => {
+                setUsePassword(true);
+                setFocusPassword(true);
+              }}
+            >
+              用口令登录
+            </button>
+          )}
+
+          {showPassword && (
+            <form onSubmit={handleSubmit} className="sz-login-key">
+              <input
+                id="admin-password"
+                type="password"
+                autoComplete="current-password"
+                autoFocus={focusPassword}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setErrorMessage(null);
+                }}
+                placeholder="口令"
+                aria-label="管理口令"
+                aria-invalid={errorMessage !== null}
+                aria-describedby={errorMessage ? 'login-error' : undefined}
+                required
+              />
+              <button
+                type="submit"
+                disabled={submitting || leaving !== null}
+                data-testid="login-submit-btn"
+                aria-label={submitting ? '核对中' : '进入'}
+                title="进入"
+              >
+                <Icon icon={ArrowRight} />
+              </button>
+              {/* The line is kept free for a message, so one appearing or going never moves the field */}
+              <div className="sz-login-key-note">
+                {errorMessage && (
+                  <p id="login-error" role="alert">
+                    {errorMessage}
+                  </p>
+                )}
+              </div>
+            </form>
+          )}
+        </section>
+        <p className="sz-login-foot">
+          <span>Shizuku · 私库</span>
+          <i className="sz-no">{today}</i>
+        </p>
+      </div>
+
+      {/* The picture lies on the light table inside its corner marks; every key typed drops water on it */}
+      <figure className="sz-login-table" aria-hidden="true">
+        <div className="sz-login-plate">
+          <WaterPrint
+            src={picture}
+            drips={FIRST_DROPS + password.length}
+            flooded={leaving !== null}
+            onLoad={() => setPictureShown(true)}
+            onError={() => {
+              console.warn('[shizuku] Login picture failed to load');
+              setPicture(null);
+            }}
+          />
+        </div>
+        <figcaption className="sz-login-cap">
+          <b>Shin</b>
+          <i className="sz-no">№ 000</i>
+        </figcaption>
+      </figure>
     </main>
   );
 }
