@@ -192,6 +192,7 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
   const was = await page.evaluate(() => localStorage.getItem('shizuku:view'));
   await page.evaluate(() => localStorage.setItem('shizuku:view', 'hall'));
   const leads = [];
+  const labels = [];
   for (const slug of seed.publicCollectionSlugs) {
     await page.goto(`${webUrl}/c/${slug}`);
     await page.waitForSelector('.sz-hall .sz-lead h1', { state: 'visible', timeout: 10_000 });
@@ -219,6 +220,33 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
         };
       }),
     );
+    // Each work in full view wears its label under it, inside its own width and above the hairline horizon (a phone
+    // first walks to the first work, which starts past the right edge behind the name)
+    await page.evaluate(() => document.querySelector('.sz-hall .sz-work').scrollIntoView({ inline: 'center', block: 'nearest' }));
+    await page.waitForTimeout(500);
+    labels.push(
+      ...(await page.evaluate(() => {
+        const horizon = window.innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+        return [...document.querySelectorAll('.sz-hall .sz-work')]
+          .filter((work) => {
+            const r = work.getBoundingClientRect();
+            return r.left >= 0 && r.right <= window.innerWidth;
+          })
+          .map((work) => {
+            const r = work.getBoundingClientRect();
+            const label = work.querySelector('figcaption').getBoundingClientRect();
+            return {
+              number: work.querySelector('figcaption .sz-no [aria-hidden]')?.textContent ?? '',
+              gap: Math.round(label.top - r.bottom),
+              inside: label.left >= r.left - 0.5 && label.right <= r.right + 0.5,
+              aboveHorizon: label.bottom < horizon,
+              shadows: getComputedStyle(work.querySelector('.sz-print')).boxShadow.split('px,').length,
+            };
+          });
+      })),
+    );
+    await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(0, 0));
+    await page.waitForTimeout(400);
   }
   screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-lead-clear-of-the-first-work.png`)));
   await page.evaluate((view) => (view ? localStorage.setItem('shizuku:view', view) : localStorage.removeItem('shizuku:view')), was);
@@ -230,6 +258,13 @@ async function checkHallLeadClear(page, cfg, checks, screenshots, helpers, prefi
     leads.length > 0 &&
       leads.every((l) => l.voice && !l.spills && l.textRight <= l.leadRight + 1 && l.textRight < l.workLeft),
     { leads },
+  );
+  helpers.recordCheck(
+    checks,
+    `${prefix}-view-hall-labels-hang-under-each-work-above-the-horizon`,
+    labels.length > 0 &&
+      labels.every((l) => /^№ \d{3}$/.test(l.number) && l.gap >= 8 && l.inside && l.aboveHorizon && l.shadows === 1),
+    { labels },
   );
 }
 

@@ -379,10 +379,10 @@
 
 /* ---- B · Porcelain hall ---- */
 /* The gutter stays reserved like on every other view, so switching views never shifts the bar sideways; the strip it
-   leaves is painted as the room and its floor */
+   leaves is painted as the room */
 html:has(.sz-page[data-view="hall"]) {
-  --hall-floor-h: 92px;
-  background: var(--color-hall-floor) linear-gradient(to top, var(--color-hall-floor) var(--hall-floor-h), var(--color-hall) var(--hall-floor-h)) no-repeat;
+  --horizon: 96px;
+  background: var(--color-hall);
 }
 
 .sz-page[data-view="hall"] {
@@ -393,14 +393,14 @@ html:has(.sz-page[data-view="hall"]) {
   isolation: isolate;
 }
 
-/* The floor belongs to the room and does not scroll with the works */
+/* No painted floor: one hairline where the wall meets it, under every label, and it does not scroll with the works */
 .sz-page[data-view="hall"]::after {
   content: "";
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0 var(--horizon);
   z-index: -1;
-  height: var(--hall-floor-h);
-  background: var(--color-hall-floor);
+  height: 1px;
+  background: var(--color-line-strong);
 }
 
 .sz-page[data-view="hall"] .sz-top::before {
@@ -408,13 +408,13 @@ html:has(.sz-page[data-view="hall"]) {
 }
 
 .sz-hall {
-  --wall: calc(100svh - 68px - 70px);
+  --wall: calc(100svh - 68px - 120px);
   position: relative;
   display: flex;
   flex: 1;
   align-items: center;
   min-height: 0;
-  padding: 0 12vw 70px;
+  padding: 0 12vw 120px;
   overflow: auto hidden;
 }
 
@@ -439,12 +439,10 @@ html:has(.sz-page[data-view="hall"]) {
   margin-right: 132px;
 }
 
+/* Hung flat on the wall: only the edge a print casts where it touches, no cloud of shadow under it */
 .sz-work .sz-print {
   border-radius: 0;
-  box-shadow:
-    0 1px 1px rgb(var(--shade-deep) / 0.14),
-    0 12px 20px -8px rgb(var(--shade-deep) / 0.18),
-    0 46px 70px -30px rgb(var(--shade-deep) / 0.34);
+  box-shadow: 0 1px 2px rgb(var(--shade-deep) / 0.14);
   transition: transform var(--motion-move) var(--motion-curve);
 }
 
@@ -452,28 +450,38 @@ html:has(.sz-page[data-view="hall"]) {
   transform: translateY(-4px);
 }
 
-/* A work's label: its name in the display voice, its first tag in the plain one */
+/* A work's label, as a gallery hangs one under each piece: number and name, then the day it was kept and its size */
 .sz-work figcaption {
   position: absolute;
-  top: calc(100% + 22px);
+  top: calc(100% + 16px);
   left: 0;
+  display: grid;
+  gap: 2px;
   max-width: 100%;
   overflow: hidden;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 400;
+  color: var(--color-text-tertiary);
+  font-size: 13px;
   line-height: 20px;
-  letter-spacing: 0.04em;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sz-work figcaption span {
-  margin-left: 12px;
-  color: var(--color-text-tertiary);
-  font-family: var(--font-text);
-  font-size: 13px;
-  letter-spacing: 0;
+.sz-work-name,
+.sz-work-meta {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.sz-work-name > b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
 }
 
 .sz-hall .sz-lead {
@@ -601,6 +609,10 @@ html:has(.sz-page[data-view="hall"]) {
 
   .sz-opening-meta {
     margin-top: 14px;
+  }
+
+  html:has(.sz-page[data-view="hall"]) {
+    --horizon: 40px;
   }
 
   .sz-hall {

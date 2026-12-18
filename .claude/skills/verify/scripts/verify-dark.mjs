@@ -75,8 +75,8 @@ const DESK = { width: 1440, height: 900, mobile: false };
 const PHONE = { width: 390, height: 844, mobile: true };
 const KEY = 'shizuku-theme';
 const DARK_CANVAS = 'rgb(15, 19, 24)';
-// The hall paints the page as its own room and floor (--color-hall-floor), so the reserved scrollbar strip matches it
-const DARK_HALL_FLOOR = 'rgb(22, 28, 36)';
+// The hall paints the page as its own room (--color-hall), so the reserved scrollbar strip matches it
+const DARK_HALL_FLOOR = 'rgb(17, 22, 28)';
 const LIGHT = { name: 'prefers-color-scheme', value: 'light' };
 const DARK = { name: 'prefers-color-scheme', value: 'dark' };
 

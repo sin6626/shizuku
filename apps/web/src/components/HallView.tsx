@@ -6,6 +6,7 @@ import { useLightboxVisibility } from '../lib/lightbox-context';
 import { useReducedMotionFlag } from '../lib/motion';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
+import { DropNo, dropNumber, formatDropDate } from './DropNo';
 import { MediaPrint } from './MediaPrint';
 import type { GalleryViewProps } from './WallRows';
 
@@ -19,9 +20,12 @@ function hangingShare(ratio: number): number {
 
 function HallWork({
   item,
+  drop,
   onOpenLightbox,
 }: {
   readonly item: PublicMediaDTO;
+  /** Its drop number on this wall. */
+  readonly drop: number;
   readonly onOpenLightbox: (item: PublicMediaDTO, originRect: RectBox | null) => void;
 }) {
   const ratio = item.width / item.height;
@@ -50,15 +54,26 @@ function HallWork({
           className="sz-hit"
         />
       </MediaPrint>
+      {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}
       <figcaption>
-        {item.title}
-        {item.tags[0] && <span>{item.tags[0]}</span>}
+        <span className="sz-work-name">
+          <DropNo n={drop} said={`第 ${drop} 滴`} />
+          {item.title && <b>{item.title}</b>}
+        </span>
+        <span className="sz-work-meta">
+          <span className="sz-no">{formatDropDate(item.createdAt)}</span>
+          <span className="sz-count">
+            {item.width} × {item.height}
+          </span>
+        </span>
       </figcaption>
     </figure>
   );
 }
 
 export interface HallViewProps extends Omit<GalleryViewProps, 'onActionError'> {
+  /** Every picture in the list on show, loaded or not; numbers the works. */
+  readonly total: number;
   readonly lead?: ReactNode;
   readonly tail?: ReactNode;
 }
@@ -260,11 +275,11 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
 }
 
 /** B · Porcelain hall: works hang on one centre line and the visitor walks sideways. */
-export function HallView({ items, ariaLabel, testId, onOpenLightbox, lead, tail }: HallViewProps) {
+export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead, tail }: HallViewProps) {
   const hallRef = useRef<HTMLElement>(null);
   useHallWalk(hallRef);
 
-  // The hall arrives after the page has measured itself; tell whoever follows the scroll (the drop in the icon) where it stands
+  // The hall arrives after the page has measured itself; tell whoever follows the scroll (the water line) where it stands
   useEffect(() => {
     hallRef.current?.dispatchEvent(new Event('scroll'));
   }, [items]);
@@ -278,8 +293,13 @@ export function HallView({ items, ariaLabel, testId, onOpenLightbox, lead, tail 
       className="sz-hall no-scrollbar"
     >
       {lead}
-      {items.map((item) => (
-        <HallWork key={item.id} item={item} onOpenLightbox={onOpenLightbox} />
+      {items.map((item, index) => (
+        <HallWork
+          key={item.id}
+          item={item}
+          drop={dropNumber(index, total, items.length)}
+          onOpenLightbox={onOpenLightbox}
+        />
       ))}
       {tail}
     </section>

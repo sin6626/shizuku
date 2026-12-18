@@ -139,7 +139,7 @@ export function PublicGalleryContent({
         {banner}
         <Suspense fallback={null}>
           {viewMode === 'hall' ? (
-            <HallView {...shared} items={items} lead={lead} tail={tail} />
+            <HallView {...shared} items={items} total={total} lead={lead} tail={tail} />
           ) : (
             // Like works in a catalogue, drops are numbered within the list on show, the same way the viewer counts them
             <IndexView
