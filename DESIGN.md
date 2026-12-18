@@ -103,7 +103,7 @@
 | `dialog.tsx` | Base UI Dialog + Motion | 蓝色雾面遮罩（`blur(6px)`），面板从下方升起；标题固定、内容区内滚、操作栏贴底（桌面最高 `760px`，手机 `90dvh` 贴底），长表单的「测试连通」「保存」永远看得见；`alert` 时为 `alertdialog`，焦点先落在安全的那个按钮；Esc 在这里先拦下，不会顺带清掉多选 |
 | `popover.tsx` | Base UI Popover + Motion | 批量底栏的「加入合集」「标签」，modal，点别处只关它 |
 | `tooltip.tsx` | Base UI Tooltip | 只给图标按钮起名字，触屏不出现；共享延迟，沿工具栏移动时下一个立即出现 |
-| `segmented.tsx` | Base UI ToggleGroup + Motion | 白色滑块在冰雾轨道里滑动，从标签下面过去，每一段都是真的 `aria-pressed` 按钮；`flow` 时有人选了另一段，滑块像一滴水那样中途压扁、再弹圆（`SPRINGS.drop`，减少动态效果时不变形）；私库里轨道是 `8px` 浅色底，手机上每段整段 `44px` |
+| `segmented.tsx` | Base UI ToggleGroup + Motion | 白色滑块在冰雾轨道里滑动，从标签下面过去，每一段都是真的 `aria-pressed` 按钮；整组只有一枚滑块，它的左边和宽度按选中那一段在组里的位置量出来、只沿这一行横着走，高度和上下位置交给 CSS（文字形态是选中那个字下面离底 `3px` 的 `2px` 水线），所以上方有横幅弹出、有区块晚到撑高页面时，它不会跟着上下飞、压到字或悬在字上；`flow` 时有人选了另一段，滑块像一滴水那样中途压扁、再弹圆（`SPRINGS.drop`，减少动态效果时不变形）；私库里轨道是 `8px` 浅色底，手机上每段整段 `44px` |
 | `switch.tsx` | Base UI Switch | 拇指带回弹，轨道填满清蓝 |
 | `toaster.tsx` | Sonner | 桌面在右上角顶栏下方（没有顶栏的设置页升到角落），手机在顶部居中，永远不压批量栏、弹窗按钮和只显示一次的 Token；可堆叠、可滑走、悬停暂停；`notify()` 支持一个动作（撤销）、配图。弹窗里已经写出结果的事不再另发 Toast |
 | `sheet.tsx` | Vaul | 手机底部抽屉：跟手 `1:1`、越界有阻尼、甩一下或拉过一半就放开 |
