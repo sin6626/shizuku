@@ -236,7 +236,7 @@ export function MediaLightbox({
     return plate ? [{ ...plate, side }] : [];
   });
   const wall = Math.max(total, items.length);
-  const drop = items.length > 1 && activeIndex >= 0 ? dropNumber(wall, activeIndex) : null;
+  const drop = items.length > 1 && activeIndex >= 0 ? dropNumber(activeIndex, total, items.length) : null;
   const count = drop === null ? '' : formatDropNo(drop);
   const sign = placeSign(frame, viewport, count, hover);
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;

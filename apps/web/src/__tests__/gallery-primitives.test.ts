@@ -231,9 +231,11 @@ describe('Gallery layouts, ThumbHash and search primitives', () => {
 describe('Drop numbers', () => {
   it('counts from the oldest picture of the list on show, three digits at least', () => {
     // 25 pictures, newest first: the first hung is the 25th drop, the last is the first
-    expect(formatDropNo(dropNumber(25, 0))).toBe('№ 025');
-    expect(formatDropNo(dropNumber(25, 24))).toBe('№ 001');
-    expect(formatDropNo(dropNumber(1200, 0))).toBe('№ 1200');
+    expect(formatDropNo(dropNumber(0, 25, 25))).toBe('№ 025');
+    expect(formatDropNo(dropNumber(24, 25, 25))).toBe('№ 001');
+    expect(formatDropNo(dropNumber(0, 1200, 48))).toBe('№ 1200');
+    // Before the server has said how many, the loaded pictures are the floor
+    expect(dropNumber(0, 0, 3)).toBe(3);
     expect(formatDropNo(25, 23, 21)).toBe('№ 025 · 023 · 021');
     expect(formatDropDate(new Date(2026, 11, 7, 23, 59).getTime())).toBe('2026.12.07');
   });

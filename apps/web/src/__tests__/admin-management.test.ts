@@ -3,9 +3,14 @@ import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AdminMediaDTO } from '@shizuku/shared';
+import type { Location } from 'react-router';
+
+import { chosenDropNumbers, dropNumber } from '../components/DropNo';
 import {
   computeShiftSelectionRange,
   formatTimestampLabel,
+  libraryViewerState,
   parseTagInput,
   shownByCollections,
 } from '../lib/admin-helpers';
@@ -123,5 +128,52 @@ describe('T12 admin management helpers & API contract', () => {
     expect(appSource).not.toContain("import('./routes/LibraryCollectionPage')");
     expect(appSource).not.toContain("import('./routes/LibrarySettingsPage')");
     expect(appSource).toContain('<Suspense');
+  });
+});
+
+function libraryPicture(id: string): AdminMediaDTO {
+  return {
+    id,
+    sha256: id,
+    mediaType: 'image',
+    mimeType: 'image/png',
+    sizeBytes: 1,
+    width: 4,
+    height: 3,
+    durationMs: null,
+    thumbUrl: `http://127.0.0.1:4190/_mock-s3/private/${id}.webp`,
+    displayUrl: `http://127.0.0.1:4190/_mock-s3/private/${id}.webp`,
+    thumbhash: '',
+    dominantColor: '#0b4f9e',
+    title: null,
+    note: null,
+    sourceUrl: null,
+    sourceApp: 'web',
+    ingestSource: 'upload',
+    ocrText: '',
+    ocrStatus: 'done',
+    agentSummary: '',
+    extMetadata: {},
+    visibility: 'private',
+    publicSynced: false,
+    tags: [],
+    collectionIds: [],
+    createdAt: 0,
+    updatedAt: 0,
+    deletedAt: null,
+  };
+}
+
+describe('Drop numbers in the library', () => {
+  it('numbers a picture the same in the viewer and in the batch bar when the list is longer than one page', () => {
+    // 60 pictures in the library, the first page of 48 loaded
+    const items = Array.from({ length: 48 }, (_, i) => libraryPicture(`m${i}`));
+    const here = { pathname: '/library' } as Location;
+    for (const [opened, expected] of [[items[0]!, 60], [items[47]!, 13]] as const) {
+      const state = libraryViewerState({ items, total: 60, opened, originRect: null, backgroundLocation: here });
+      const inViewer = dropNumber(state.initialIndex!, state.total, state.items!.length);
+      expect(inViewer).toBe(expected);
+      expect(chosenDropNumbers(items, new Set([opened.id]), 60)).toEqual([inViewer]);
+    }
   });
 });

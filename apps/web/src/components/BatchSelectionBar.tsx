@@ -8,7 +8,7 @@ import { PHONE_QUERY, useMedia } from '../lib/use-media';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { SPRINGS, springOrFade, useReducedMotionFlag } from '../lib/motion';
 import { ConfirmDialog } from './ConfirmDialog';
-import { dropNumber, formatDropNo } from './DropNo';
+import { chosenDropNumbers, formatDropNo } from './DropNo';
 import { Icon } from './Icon';
 import { Popover } from './ui/popover';
 import { TagInput, withDraft } from './ui/tag-input';
@@ -84,15 +84,11 @@ export function BatchSelectionBar({
   const visible = count > 0;
   const allSelected = totalCount !== undefined && totalCount > 0 && count >= totalCount;
   const lastPicked = previewItems.find((item) => item.id === selectedIds[selectedIds.length - 1]);
-  const chosen = new Set(selectedIds);
   // Read like a strip of film in the order they hang: the first three numbers, then how many more
-  const numbers = previewItems.flatMap((item, index) =>
-    chosen.has(item.id) ? [dropNumber(Math.max(total, previewItems.length), index)] : [],
-  );
+  const numbers = chosenDropNumbers(previewItems, new Set(selectedIds), total);
+  const shown = numbers.slice(0, 3);
   const strip =
-    numbers.length > 0
-      ? `${formatDropNo(...numbers.slice(0, 3))}${count > 3 ? ` +${count - 3}` : ''}`
-      : `${count} 张`;
+    shown.length > 0 ? `${formatDropNo(...shown)}${count > shown.length ? ` +${count - shown.length}` : ''}` : `${count} 张`;
 
   useEffect(() => {
     if (!visible) {

@@ -5,13 +5,37 @@ const PAGE = 3;
 
 /** Every place that shows a feed, and where the server lists all of it. `{slug}` is a public collection. */
 const FEEDS = [
-  { name: 'wall', url: '/', all: '/api/v1/public/wall' },
+  { name: 'wall', url: '/', all: '/api/v1/public/wall', numbered: true },
   { name: 'hall', url: '/', view: 'hall', all: '/api/v1/public/wall' },
   { name: 'index', url: '/', view: 'index', all: '/api/v1/public/wall' },
-  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}' },
-  { name: 'library', url: '/library', all: '/api/v1/media' },
-  { name: 'library-collection', url: '/library/collections/{slug}', all: '/api/v1/media?collection={slug}' },
+  { name: 'public-collection', url: '/c/{slug}', all: '/api/v1/public/collections/{slug}', numbered: true },
+  { name: 'library', url: '/library', all: '/api/v1/media', numbered: true },
+  { name: 'library-collection', url: '/library/collections/{slug}', all: '/api/v1/media?collection={slug}', numbered: true },
 ];
+
+/**
+ * With only the first page loaded, the first picture's drop number in the viewer is the whole list's count from the
+ * server, not the number loaded so far (the library once handed the viewer no total and showed № 003 of 19).
+ */
+async function checkFirstDropNumber(page, checks, feed, total) {
+  await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').click());
+  await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
+  const said = await page.evaluate(() => ({
+    loaded: document.querySelectorAll('[data-testid^="media-tile-"]').length,
+    count: document.querySelector('[data-testid="lightbox-count"] .sr-only').textContent,
+    seen: document.querySelector('[data-testid="lightbox-count"] [aria-hidden]').textContent,
+  }));
+  await page.press('body', 'Escape');
+  await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'hidden', timeout: 5_000 });
+  recordCheck(
+    checks,
+    `feed-${feed.name}-viewer-numbers-from-the-server-total`,
+    said.loaded < total &&
+      said.count === `第 ${total} 滴，共 ${total} 滴` &&
+      said.seen === `№ ${String(total).padStart(3, '0')}`,
+    { total, ...said },
+  );
+}
 
 async function api(page, url, body) {
   const res = await page.fetch(url, {
@@ -45,9 +69,12 @@ export async function runFeedsSuite({ page, cfg, checks }) {
 
   try {
     for (const feed of FEEDS) {
-      const { items } = await api(page, feed.all.replace('{slug}', slug));
+      const { items, total } = await api(page, feed.all.replace('{slug}', slug));
       await page.events();
       await open(feed);
+      if (feed.numbered) {
+        await checkFirstDropNumber(page, checks, feed, total ?? items.length);
+      }
       let shown = 0;
       for (let i = 0; i < 40 && shown < items.length; i += 1) {
         shown = await page.evaluate(() => {

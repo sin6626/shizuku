@@ -1,8 +1,4 @@
-import {
-  MediaTypeSchema,
-  type AdminMediaDTO,
-  type PublicMediaDTO,
-} from '@shizuku/shared';
+import { MediaTypeSchema, type AdminMediaDTO } from '@shizuku/shared';
 import { Check, Link2, MoreHorizontal, Pencil, Trash, X } from 'kubai-icons-react/line';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,32 +19,12 @@ import { NoMatchNotice } from '../components/Notice';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../components/ui/menu';
 import { Switch } from '../components/ui/switch';
 import { Tip } from '../components/ui/tooltip';
-import { computeShiftSelectionRange } from '../lib/admin-helpers';
+import { computeShiftSelectionRange, libraryViewerState } from '../lib/admin-helpers';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { useLibraryFeed } from '../lib/use-library-feed';
 import { useLibraryWorkspace } from '../lib/library-workspace-context';
-import type { LightboxRouteState, RectBox } from '../lib/lightbox-math';
-
-function projectToLightboxMedia(item: AdminMediaDTO): PublicMediaDTO {
-  return {
-    id: item.id,
-    mediaType: item.mediaType,
-    mimeType: item.mimeType,
-    sizeBytes: item.sizeBytes,
-    width: item.width,
-    height: item.height,
-    durationMs: item.durationMs,
-    thumbUrl: item.thumbUrl,
-    displayUrl: item.displayUrl,
-    thumbhash: item.thumbhash,
-    dominantColor: item.dominantColor,
-    title: item.title,
-    sourceUrl: item.sourceUrl,
-    tags: item.tags,
-    createdAt: item.createdAt,
-  };
-}
+import type { RectBox } from '../lib/lightbox-math';
 
 export function LibraryCollectionPage() {
   const {
@@ -291,18 +267,17 @@ export function LibraryCollectionPage() {
 
   const handleOpenLightbox = useCallback(
     (selectedItem: AdminMediaDTO, originRect: RectBox | null) => {
-      const initialIndex = items.findIndex((entry) => entry.id === selectedItem.id);
-      const state: LightboxRouteState = {
-        backgroundLocation: location,
-        items: items.map(projectToLightboxMedia),
-        initialIndex: initialIndex >= 0 ? initialIndex : 0,
-        originRect: originRect ?? undefined,
-        triggerMediaId: selectedItem.id,
-        isAdminContext: true,
-      };
-      navigate(`/m/${encodeURIComponent(selectedItem.id)}`, { state });
+      navigate(`/m/${encodeURIComponent(selectedItem.id)}`, {
+        state: libraryViewerState({
+          items,
+          total: snapshot?.total ?? items.length,
+          opened: selectedItem,
+          originRect,
+          backgroundLocation: location,
+        }),
+      });
     },
-    [items, location, navigate],
+    [items, location, navigate, snapshot?.total],
   );
 
   const handleToggleSelect = useCallback(

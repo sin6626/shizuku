@@ -1,9 +1,19 @@
 /**
  * Every picture on a wall has a drop number, counted from the oldest one: the list comes newest first, so the one at
- * `index` of `total` is drop `total - index`.
+ * `index` is drop `total - index`. `total` is what the server says the list holds; until it answers, the pictures
+ * already loaded are the floor.
  */
-export function dropNumber(total: number, index: number): number {
-  return total - index;
+export function dropNumber(index: number, total: number, loaded: number): number {
+  return Math.max(total, loaded) - index;
+}
+
+/** The drop numbers of the chosen pictures, in the order they hang. */
+export function chosenDropNumbers(
+  items: readonly { readonly id: string }[],
+  chosen: ReadonlySet<string>,
+  total: number,
+): number[] {
+  return items.flatMap((item, index) => (chosen.has(item.id) ? [dropNumber(index, total, items.length)] : []));
 }
 
 /** № 025, or a strip of them: № 025 · 023 · 021. Three digits at least, so a short wall and a long one read alike. */

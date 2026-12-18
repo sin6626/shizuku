@@ -1,3 +1,8 @@
+import type { AdminMediaDTO, PublicMediaDTO } from '@shizuku/shared';
+import type { Location } from 'react-router';
+
+import type { LightboxRouteState, RectBox } from './lightbox-math';
+
 /**
  * Compute inclusive ID range between an anchor item and the newly shift-clicked target.
  */
@@ -72,4 +77,52 @@ export function shownByCollections(
   }
   const more = carriers.length > 1 ? `等 ${carriers.length} 个` : '';
   return `随公开合集「${carriers[0]!.name}」${more}对外可见`;
+}
+
+function projectToLightboxMedia(item: AdminMediaDTO): PublicMediaDTO {
+  return {
+    id: item.id,
+    mediaType: item.mediaType,
+    mimeType: item.mimeType,
+    sizeBytes: item.sizeBytes,
+    width: item.width,
+    height: item.height,
+    durationMs: item.durationMs,
+    thumbUrl: item.thumbUrl,
+    displayUrl: item.displayUrl,
+    thumbhash: item.thumbhash,
+    dominantColor: item.dominantColor,
+    title: item.title,
+    sourceUrl: item.sourceUrl,
+    tags: item.tags,
+    createdAt: item.createdAt,
+  };
+}
+
+/**
+ * What a library page hands the viewer: the pictures it has loaded, how many its list holds in all (so the viewer
+ * numbers drops the same way the batch bar does), and which one was opened.
+ */
+export function libraryViewerState({
+  items,
+  total,
+  opened,
+  originRect,
+  backgroundLocation,
+}: {
+  readonly items: readonly AdminMediaDTO[];
+  readonly total: number;
+  readonly opened: AdminMediaDTO;
+  readonly originRect: RectBox | null;
+  readonly backgroundLocation: Location;
+}): LightboxRouteState {
+  return {
+    backgroundLocation,
+    items: items.map(projectToLightboxMedia),
+    total,
+    initialIndex: Math.max(0, items.findIndex((entry) => entry.id === opened.id)),
+    originRect: originRect ?? undefined,
+    triggerMediaId: opened.id,
+    isAdminContext: true,
+  };
 }

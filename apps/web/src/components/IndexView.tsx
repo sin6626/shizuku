@@ -79,7 +79,7 @@ export function IndexView({ items, total, ariaLabel, testId, onOpenLightbox, lea
   const [activeId, setActiveId] = useState(items[0]?.id ?? '');
   const { hiddenMediaId } = useLightboxVisibility();
   const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
-  const drop = dropNumber(Math.max(total, items.length), activeIndex);
+  const drop = dropNumber(activeIndex, total, items.length);
   const active = items[activeIndex];
 
   const viewerOpenRef = useRef(false);

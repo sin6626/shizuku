@@ -24,8 +24,8 @@ export interface FlipDelta {
 export interface LightboxRouteState {
   readonly backgroundLocation?: Location;
   readonly items?: readonly PublicMediaDTO[];
-  /** Every picture the page behind holds; `items` may be only the ones it has loaded so far. */
-  readonly total?: number;
+  /** Every picture the page behind holds; `items` may be only the ones it has loaded so far. Drop numbers count from it. */
+  readonly total: number;
   readonly initialIndex?: number;
   readonly originRect?: RectBox;
   readonly triggerMediaId?: string;

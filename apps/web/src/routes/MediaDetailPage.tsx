@@ -262,7 +262,7 @@ export function MediaLightboxModalRoute() {
       const nextState: LightboxRouteState = {
         backgroundLocation: routeState?.backgroundLocation,
         items,
-        total,
+        total: total ?? items.length,
         initialIndex: nextIndex,
         triggerMediaId: target.id,
         isAdminContext,
