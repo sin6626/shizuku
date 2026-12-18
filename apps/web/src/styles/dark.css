@@ -128,10 +128,6 @@
   }
 }
 
-[data-theme="dark"] .sz-storage-current {
-  box-shadow: inset 0 0 0 1px rgba(132, 172, 242, 0.32);
-}
-
 /* Drops falling on the login picture stay pale water */
 [data-theme="dark"] .sz-water-fall .sz-drop {
   color: var(--color-sky-900);

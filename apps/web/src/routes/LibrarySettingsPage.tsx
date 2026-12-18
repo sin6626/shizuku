@@ -183,14 +183,15 @@ export function LibrarySettingsPage() {
 
       <h1>设置</h1>
 
+      {/* A specification sheet: who keeps this wall first, then where the pictures go and who may come in */}
+      <OwnerPanel />
+
       <StoragePanel />
 
       <section className="sz-panel" aria-labelledby="tokens-title">
         <header className="sz-panel-head">
-          <div>
-            <h2 id="tokens-title">API Token</h2>
-            <p>手机收图和整理助手都靠它登录。</p>
-          </div>
+          <h2 id="tokens-title">API Token</h2>
+          <p>手机收图和整理助手都靠它登录。</p>
         </header>
 
         <div className="sz-panel-body">
@@ -299,6 +300,8 @@ export function LibrarySettingsPage() {
             />
             <Segmented
               label="权限"
+              flow
+              className="sz-words"
               value={writable ? 'write' : 'read'}
               onChange={(next) =>
                 setSelectedScopes(next === 'write' ? ['read', 'write'] : ['read'])
@@ -322,38 +325,31 @@ export function LibrarySettingsPage() {
         </div>
       </section>
 
-      {/* Two small settings share a row on a desk, so the whole page still fits on the first screen */}
-      <div className="sz-panel-pair">
-        <section className="sz-panel" aria-labelledby="appearance-title" data-testid="appearance-panel">
-          <header className="sz-panel-head">
-            <h2 id="appearance-title">外观</h2>
-          </header>
-          <div className="sz-panel-body">
-            <Segmented
-              label="外观"
-              value={themePreference}
-              onChange={setThemePreference}
-              className="sz-appearance"
-              options={THEME_PREFERENCES.map((key) => ({
-                value: key,
-                testId: `appearance-${key}`,
-                label: (
-                  <>
-                    <Icon icon={THEME_META[key].icon} />
-                    {THEME_META[key].label}
-                  </>
-                ),
-              }))}
-            />
-          </div>
-        </section>
-
-        <OwnerPanel />
-      </div>
+      <section className="sz-panel" aria-labelledby="appearance-title" data-testid="appearance-panel">
+        <header className="sz-panel-head">
+          <h2 id="appearance-title">外观</h2>
+          <p>只记在这台浏览器</p>
+        </header>
+        <div className="sz-panel-body">
+          <Segmented
+            label="外观"
+            value={themePreference}
+            onChange={setThemePreference}
+            flow
+            className="sz-appearance sz-words"
+            options={THEME_PREFERENCES.map((key) => ({
+              value: key,
+              testId: `appearance-${key}`,
+              label: THEME_META[key].label,
+            }))}
+          />
+        </div>
+      </section>
 
       <section className="sz-panel" aria-labelledby="session-title">
         <header className="sz-panel-head">
           <h2 id="session-title">会话</h2>
+          <p>退出后要重新登录</p>
         </header>
         <div className="sz-panel-body sz-session">
           {logoutError ? <p role="alert">{logoutError}</p> : <p>这台浏览器已登录</p>}

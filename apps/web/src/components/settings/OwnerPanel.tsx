@@ -99,12 +99,16 @@ export function OwnerPanel() {
             <form onSubmit={handleSubmit} className="sz-byline" data-testid="owner-form">
               {owner?.avatarUrl && owner.provider !== null ? (
                 <Tip label={`头像来自上一次用 ${PROVIDER_LABELS[owner.provider]} 登录的账号`}>
-                  <span className="sz-byline-face" data-testid="owner-face">
-                    <img src={owner.avatarUrl} alt="头像" draggable={false} />
+                  {/* The same blue and white as the face on the wall, developing where the pointer meets it */}
+                  <span className="sz-byline-face sz-cyan" data-testid="owner-face">
+                    <img src={owner.avatarUrl} alt="头像" draggable={false} className="sz-mono" />
+                    <img src={owner.avatarUrl} alt="" draggable={false} className="sz-color" />
                   </span>
                 </Tip>
               ) : (
-                <span className="sz-byline-face" data-testid="owner-face" />
+                <span className="sz-byline-face sz-byline-seal" data-testid="owner-face" aria-hidden="true">
+                  雫
+                </span>
               )}
               <input
                 type="text"
@@ -140,6 +144,12 @@ export function OwnerPanel() {
             </form>
             {owner !== null && owner.avatarUrl === null && (
               <p className="sz-byline-note">还没有头像。用 GitHub 或 Google 登录后，会换成那个账号的头像。</p>
+            )}
+            {owner !== null && (
+              <p className="sz-byline-preview" data-testid="owner-preview">
+                公开页上写作
+                <b>{trimmed || owner.loginName}</b>
+              </p>
             )}
           </>
         )}

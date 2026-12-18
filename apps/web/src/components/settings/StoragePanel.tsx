@@ -205,21 +205,8 @@ export function StoragePanel() {
   return (
     <section className="sz-panel sz-storage" aria-labelledby="storage-title" data-testid="storage-panel">
       <header className="sz-panel-head">
-        <div>
-          <h2 id="storage-title">图床</h2>
-          <p>新上传的图存到当前图床，已有的图留在原处。</p>
-        </div>
-        {active !== null && (
-          <button
-            type="button"
-            onClick={() => setDialog({ profile: null })}
-            data-testid="storage-add-btn"
-            className="sz-btn"
-          >
-            <Icon icon={Plus} />
-            新增图床
-          </button>
-        )}
+        <h2 id="storage-title">图床</h2>
+        <p>新上传的图存到当前图床，已有的图留在原处。</p>
       </header>
 
       <div className="sz-panel-body">
@@ -262,6 +249,7 @@ export function StoragePanel() {
                   onClick={() => void runTest(active)}
                   disabled={probe?.testing}
                   data-testid="storage-active-test"
+                  data-tone="quiet"
                   className="sz-btn sz-storage-test-btn"
                 >
                   <Icon icon={Unplug} />
@@ -335,6 +323,16 @@ export function StoragePanel() {
                   />
                 ))}
               </ul>
+              <button
+                type="button"
+                onClick={() => setDialog({ profile: null })}
+                data-testid="storage-add-btn"
+                data-tone="quiet"
+                className="sz-btn sz-storage-add"
+              >
+                <Icon icon={Plus} />
+                新增图床
+              </button>
             </div>
           </>
         )}

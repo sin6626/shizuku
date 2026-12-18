@@ -87,33 +87,43 @@
 .sz-storage-now h3 {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  align-items: baseline;
+  gap: 4px 10px;
   margin-top: 4px;
-  color: var(--color-sky-900);
-  font-size: 17px;
+  color: var(--color-text);
+  font-size: 15px;
   font-weight: 600;
-  line-height: 26px;
-  letter-spacing: -0.01em;
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
-/* Small square tags, never pills */
-.sz-storage-badge,
-.sz-storage-current {
+/* Where a storage comes from is a fact like any other: words in the data voice, no tag around them */
+.sz-storage-badge {
   flex: none;
-  padding: 0 6px;
-  border-radius: 4px;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-data);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 20px;
-  letter-spacing: 0;
 }
 
-.sz-storage-badge {
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-  color: var(--color-text-secondary);
+/* The one in use: a dot of blue and its word */
+.sz-storage-current {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  color: var(--color-accent-ink);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sz-storage-current::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .sz-storage-test-btn {
@@ -154,10 +164,15 @@
   white-space: nowrap;
 }
 
+.sz-storage-facts dd,
+.sz-storage-row-count {
+  font-family: var(--font-data);
+}
+
 .sz-storage-facts code,
 .sz-storage-row-bucket,
 .sz-code-field {
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--font-data);
 }
 
 .sz-storage-facts code {
@@ -312,35 +327,43 @@
   color: var(--color-sky-800);
 }
 
-/* Every storage: one quiet row each; what can be done to it is always in sight */
+/* Every storage: one row of a table each, hairlines between; what can be done to it is always in sight */
 .sz-storage-all {
-  margin: 0 -20px -16px;
-  padding: 12px 12px 8px;
-  box-shadow: 0 -1px 0 var(--color-line);
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
 }
 
 .sz-storage-all > .sz-storage-eyebrow {
-  margin: 0 8px 4px;
+  margin-bottom: 2px;
 }
 
 .sz-storage-list > li {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) 96px minmax(0, 1fr) 56px auto;
   gap: 0 12px;
   align-items: center;
-  min-height: 48px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--radius-control);
-  transition: background-color 120ms var(--motion-curve);
+  min-height: 40px;
 }
 
 .sz-storage-list > li + li {
   box-shadow: 0 -1px 0 var(--color-line);
 }
 
-.sz-storage-list > li:hover,
-.sz-storage-list > li:focus-within {
-  background: var(--color-sky-25);
+/* The row in use carries the same short line of blue as the place you are in */
+.sz-storage-list > li[data-active]::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: -12px;
+  width: 2px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--color-accent-ink);
+}
+
+.sz-storage-add {
+  margin: 4px 0 0 -8px;
 }
 
 .sz-storage-row-name {
@@ -388,13 +411,6 @@
   justify-content: flex-end;
   gap: 4px;
   min-width: 132px;
-}
-
-.sz-storage-current {
-  margin-right: 4px;
-  background: var(--color-sky-50);
-  box-shadow: inset 0 0 0 1px rgba(10, 83, 190, 0.24);
-  color: var(--color-accent-ink);
 }
 
 .sz-storage-row-end .sz-storage-activate {
@@ -511,10 +527,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sz-storage-all {
-    margin: 0 -16px -12px;
-    padding: 8px 8px 4px;
-  }
 
   .sz-storage-list > li {
     grid-template-columns: minmax(0, 1fr) auto auto;
