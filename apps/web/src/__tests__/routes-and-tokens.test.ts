@@ -75,6 +75,13 @@ describe('Web design system tokens, continuity motion primitives, routes, and ap
     for (const rule of display) {
       expect(rule.selector).not.toMatch(/button|input|textarea|select|\.sz-btn|\.sz-menu|\.sz-field|\[role/);
     }
+    // The sidebar's one exception: a collection's name is a name, so it may speak in the display voice; the places
+    // (全部 · 未整理 · 回收站 · 设置) never do
+    const sidebar = display.filter((rule) => rule.selector.includes('.sz-side'));
+    expect(sidebar.length).toBeGreaterThan(0);
+    for (const rule of sidebar) {
+      expect(rule.selector).toMatch(/\.sz-side-cols\b[^,]*\.sz-side-name/);
+    }
     const tokens = readFileSync(path.join(WEB_ROOT, 'src/index.css'), 'utf8');
     for (const voice of ['--font-display:', '--font-text:', '--font-data:']) expect(tokens).toContain(voice);
     expect([...new Set(rules.filter((rule) => /Geist|--font-sans/.test(rule.body)).map((rule) => rule.file))]).toEqual([
