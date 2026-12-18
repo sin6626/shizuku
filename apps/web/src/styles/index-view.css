@@ -99,7 +99,7 @@
 /* The caption hangs from the picture's left edge and may run on to the plate's right margin */
 .sz-plate figcaption {
   position: absolute;
-  top: calc(100% + 24px);
+  top: calc(100% + 26px);
   left: 0;
   max-width: calc(50% + 29vw - 32px);
   display: flex;
@@ -146,8 +146,9 @@
     padding: calc(32svh + 8px) var(--edge) calc(68svh - 136px);
   }
 
+  /* The picture keeps 16px clear above and below it, so its crop marks (8px out) stay off the bar and the caption */
   .sz-plate {
-    --cap: 22px;
+    --cap: 28px;
     box-shadow: inset 0 -1px 0 var(--color-line);
     top: 60px;
     z-index: 10;
@@ -156,11 +157,11 @@
   }
 
   .sz-plate figure > div {
-    width: min(100vw - 24px, (32svh - 24px - var(--cap)) * var(--ratio));
+    width: min(100vw - 32px, (32svh - 32px - var(--cap)) * var(--ratio));
   }
 
   .sz-plate figure > div::after {
-    --gap: 9px;
+    --gap: 8px;
     --len: 6px;
   }
 
