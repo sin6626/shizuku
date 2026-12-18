@@ -790,6 +790,13 @@ textarea.sz-field {
   }
 }
 
+/* On a phone every menu row is a thumb's reach tall; a desk keeps the compact 36px */
+@media (max-width: 699px) {
+  .sz-menu-item {
+    min-height: 44px;
+  }
+}
+
 .sz-seg.sz-seg-fill {
   display: flex;
   width: 100%;
