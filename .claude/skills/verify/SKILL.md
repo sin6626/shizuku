@@ -80,6 +80,7 @@ Mandatory driving rules (applicable once `scripts/` are landed in M2):
 3. **Diagnostic hygiene**: clear error buffers *before* navigation (never after `goto`), collect console errors/warnings, uncaught page errors, and 4xx/5xx network responses on every route and viewport.
 4. **No false passes**: wait for CSS transitions / FLIP animations (`getAnimations()`) to settle before asserting styles or capturing screenshots; verify dynamic OpenGraph tags, private-route `404`s, production SPA shells, and unknown-path `404`s directly against `http://127.0.0.1:${API_PORT}` (`4190`) rather than letting the Vite dev fallback mask HTTP status codes; never silently skip a required feature check with `if (exists)`.
 5. **Browser isolation**: never touch the developer's daily Chrome browser; always tear down the task space inside `finally` (`await task.finish({ keep: [] })`).
+6. **Screenshots from a window nobody sees**: ego keeps a task's window off screen, and such a window draws no frames of its own, so a screenshot taken while a page loads waits for the load to end. `verify-interactions.mjs` opens a tiny `Page.startScreencast` first, which keeps the page drawing; do not take it out, and do not reach for the window with desktop automation. A clip only a few pixels tall still never comes back during a load on a 1x screen: capture a band at least `120px` tall and measure only the rows you mean (`verify-dark.mjs` `reloadWithoutWhite`).
 
 ---
 
