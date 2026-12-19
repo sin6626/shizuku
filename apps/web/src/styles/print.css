@@ -72,6 +72,23 @@
   opacity: 0;
 }
 
+/* On the wall a picture waits small, blurred and unseen until it comes into view, and develops only then (PopIn) */
+.sz-pop {
+  transition:
+    opacity 300ms ease-out,
+    filter 300ms ease-out;
+}
+
+.sz-pop[data-seen="false"] {
+  opacity: 0;
+  filter: blur(10px);
+  transform: scale(0.8);
+}
+
+.sz-pop[data-seen="false"] .sz-color {
+  opacity: 0;
+}
+
 /* Private library mode only: fast 180ms develop for fresh prints, 0ms instant paint when cached,
    and neutral pale backing once ready so repaints never flash deep cyanotype blue. */
 .sz-print[data-mode="library"] {
