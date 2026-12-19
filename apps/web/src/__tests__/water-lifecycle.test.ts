@@ -69,9 +69,12 @@ function fakePage() {
     canvas: canvas as unknown as HTMLCanvasElement,
     fake: canvas,
     dataset,
-    /** One display frame, 40ms after the last (slower than the water's own 30 a second, so it always draws). */
+    /**
+     * One display frame, 40ms after the last and after the real clock (slower than the water's own 30 a second, so it
+     * always draws; the renderer stamps its start on the real clock, which a slow machine moves on while it starts)
+     */
     tick() {
-      now += 40;
+      now = Math.max(now, performance.now()) + 40;
       for (const cb of frames.splice(0)) {
         cb(now);
       }
