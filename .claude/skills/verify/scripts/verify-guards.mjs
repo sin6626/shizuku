@@ -10,6 +10,7 @@ import {
   recordCheck,
   setViewport,
 } from './verify-public-wall.mjs';
+import { checkPopIn } from './verify-pop-in.mjs';
 import { runTopBarChecks } from './verify-top-bar.mjs';
 import { checkBrandHome, checkPageTurns } from './verify-turns.mjs';
 
@@ -739,6 +740,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await checkPublicPages(context);
   await runTopBarChecks(context);
   await checkWaterRisesAsTheWallIsSeen(context);
+  await checkPopIn(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkPageTurns(context);

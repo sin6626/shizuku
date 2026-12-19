@@ -13,6 +13,15 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   const targetInterruptId = seed.publicSearchExpectedId;
   const totalPublicCount = seed.publicMediaIds.length;
 
+  // Every picture in view has finished coming in (WallRows' PopIn springs it to size), so the rects below are at rest
+  const settled = () =>
+    [...document.querySelectorAll('.sz-pop')].every((el) => {
+      const r = el.getBoundingClientRect();
+      const inView = r.bottom > 0 && r.top < window.innerHeight;
+      return !inView || (el.dataset.seen === 'true' && getComputedStyle(el).transform === 'none');
+    });
+  await page.evaluate(() => window.scrollTo(0, 100));
+  await page.waitForFunction(settled, undefined, { timeout: 5_000 });
   // Scroll wall down before opening and record exact clientWidth + source tile rects (for 0px-shift FLIP proof)
   const beforeState = await page.evaluate(
     ({ firstId, secondId, interruptId }) => {
