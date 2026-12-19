@@ -11,7 +11,7 @@ import {
   setViewport,
 } from './verify-public-wall.mjs';
 import { runTopBarChecks } from './verify-top-bar.mjs';
-import { checkPageTurns } from './verify-turns.mjs';
+import { checkBrandHome, checkPageTurns } from './verify-turns.mjs';
 
 /** Things people ran into once. Each check does what they did and looks at what they saw. */
 
@@ -742,6 +742,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkPageTurns(context);
+    await checkBrandHome(context);
     await checkLibrary(context);
     await checkPhoneLibrary(context);
   } finally {
