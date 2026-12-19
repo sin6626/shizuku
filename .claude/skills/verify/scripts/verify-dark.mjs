@@ -76,6 +76,8 @@ const DESK = { width: 1440, height: 900, mobile: false };
 const PHONE = { width: 390, height: 844, mobile: true };
 const KEY = 'shizuku-theme';
 const DARK_CANVAS = 'rgb(15, 19, 24)';
+/** A cold load of the wall paints the water's deepest night blue (#0a1a2e, lib/water/looks.ts) instead of the canvas. */
+const DARK_WALL_WATER = 'rgb(10, 26, 46)';
 // The hall paints the page as its own room (--color-hall), so the reserved scrollbar strip matches it
 const DARK_HALL_FLOOR = 'rgb(17, 22, 28)';
 // The public wall hangs on water, so the page's own edges are its deep colour (lib/water/looks.ts)
@@ -224,7 +226,7 @@ async function scan(ctx, name, { hall = false, water = false } = {}) {
  * A cold reload over a 180ms link with the cache off. Every frame from the click to the settled page
  * is cut from a strip of chrome (never a picture) and must stay as dark as the canvas.
  */
-async function reloadWithoutWhite(ctx, name, url, strip) {
+async function reloadWithoutWhite(ctx, name, url, strip, canvas = DARK_CANVAS) {
   const { page, checks } = ctx;
   // Before any of the page's own code: the canvas colour on every frame the browser paints
   const parsed = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
@@ -270,7 +272,7 @@ async function reloadWithoutWhite(ctx, name, url, strip) {
   }
   await page.waitForTimeout(1000);
   const frames = await page.evaluate(() => window.__FRAMES__ ?? []);
-  const lightFrames = frames.filter((f) => f.theme !== 'dark' || f.canvas !== DARK_CANVAS);
+  const lightFrames = frames.filter((f) => f.theme !== 'dark' || f.canvas !== canvas);
   const brightest = Math.max(...levels.map((l) => l.mean));
   recordCheck(
     checks,
@@ -301,12 +303,18 @@ async function checkSwitches(ctx) {
   await page.click('[data-testid="appearance-system"]', { label: 'follow the system' });
   await page.waitForTimeout(200);
   const following = await themeState(page);
+  // The page is given its time to hear the system change (a busy machine can take longer than a fixed wait)
+  const settles = async (theme) => {
+    await page
+      .waitForFunction((want) => document.documentElement.dataset.theme === want, theme, { timeout: 3_000 })
+      .catch(() => {});
+    await page.waitForTimeout(100);
+    return themeState(page);
+  };
   await page.cdp('Emulation.setEmulatedMedia', { features: [DARK] });
-  await page.waitForTimeout(300);
-  const nightFalls = await themeState(page);
+  const nightFalls = await settles('dark');
   await page.cdp('Emulation.setEmulatedMedia', { features: [LIGHT] });
-  await page.waitForTimeout(300);
-  const dayBreaks = await themeState(page);
+  const dayBreaks = await settles('light');
 
   recordCheck(
     checks,
@@ -370,7 +378,7 @@ async function checkDesk(ctx) {
 
   await reloadWithoutWhite(ctx, 'library', `${cfg.webUrl}/library`, { x: 8, y: 420, width: 210, height: 320 });
   await reloadWithoutWhite(ctx, 'settings', `${cfg.webUrl}/library/settings`, { x: 8, y: 420, width: 210, height: 320 });
-  await reloadWithoutWhite(ctx, 'wall', `${cfg.webUrl}/`, { x: 0, y: 2, width: 1440, height: 8 });
+  await reloadWithoutWhite(ctx, 'wall', `${cfg.webUrl}/`, { x: 0, y: 2, width: 1440, height: 8 }, DARK_WALL_WATER);
 
   await openReady(page, `${cfg.webUrl}/library`, '[data-testid="library-masonry"]');
   await scan(ctx, 'desktop-1440-library');
