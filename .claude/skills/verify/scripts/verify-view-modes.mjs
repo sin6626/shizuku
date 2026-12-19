@@ -347,13 +347,13 @@ async function checkHallOpensAndEnds(page, cfg, checks, screenshots, helpers, pr
       };
     });
     screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-opening-without-collections.png`)));
-    for (let i = 0; i < 30 && !(await page.evaluate(() => Boolean(document.querySelector('.sz-hall .sz-colophon')))); i += 1) {
+    for (let i = 0; i < 30 && !(await page.evaluate(() => Boolean(document.querySelector('.sz-hall .sz-colophon-label')))); i += 1) {
       await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(document.querySelector('.sz-hall').scrollWidth, 0));
       await page.waitForTimeout(300);
     }
     await page.evaluate(() => document.querySelector('.sz-hall').scrollTo(document.querySelector('.sz-hall').scrollWidth, 0));
     await page.waitForTimeout(700);
-    const ending = await standing(page, '.sz-hall .sz-colophon');
+    const ending = await standing(page, '.sz-hall .sz-colophon-label');
     screenshots.push(await helpers.capturePng(page, path.join(evidenceDir, `${prefix}-hall-last-page.png`)));
     helpers.recordCheck(
       checks,

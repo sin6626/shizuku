@@ -50,55 +50,75 @@ async function api(page, url, body) {
 }
 
 /**
- * A public wall ends on its last page only once every picture is in: a strip of film holding the wall (every picture
- * while it fits, never past the page's edge), the days it took on a ruler between the first day and the last, then
- * Fin. and the run of drops with how many; and there, at the very bottom of the wall, the water under the bar is full.
+ * A public list ends on its last page only once every picture is in, and each view says it its own way. All of them:
+ * Fin., the run of drops with how many, no old copy, in view, nothing past the page's edge, and the water under the bar
+ * full. The wall: no strip and no ruler, the days written out (`2026.12.04 — 12.19`). The index: a strip of film holding
+ * the list (every picture while it fits, never past the page's edge) and the days on a ruler. The hall: one more label
+ * hung after the last work, the days written out, and nothing of the strip.
  */
 async function checkLastPage(page, checks, feed, items, endedEarly) {
   const count = items.length;
+  const view = feed.view ?? 'wall';
   await page.waitForSelector('[data-testid="wall-colophon"]', { state: 'visible', timeout: 5_000 });
+  // The last page's faces arrive after it mounts and can grow it by a line's leading; walk to the end once they are in
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(200);
   await page.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     const hall = document.querySelector('.sz-hall');
     hall?.scrollTo(hall.scrollWidth, 0);
   });
   await page.waitForTimeout(400);
+  // The water is drawn on the next frame after a scroll; a window off screen may not have drawn one yet
+  await page.evaluate(() => new Promise((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(done));
+    setTimeout(done, 1_000);
+  }));
   const end = await page.evaluate((times) => {
     const colophon = document.querySelector('[data-testid="wall-colophon"]');
-    const r = colophon.getBoundingClientRect();
-    const strip = document.querySelector('[data-testid="colophon-strip"]').getBoundingClientRect();
+    const label = colophon.querySelector('.sz-colophon-label') ?? colophon;
+    const r = label.getBoundingClientRect();
+    const stripEl = document.querySelector('[data-testid="colophon-strip"]');
+    const strip = stripEl?.getBoundingClientRect();
     const frames = [...document.querySelectorAll('[data-testid="colophon-strip"] > span')].map((el) => el.getBoundingClientRect());
     const day = (time) => {
       const d = new Date(time);
       return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
     };
     const [first, last] = [day(Math.min(...times)), day(Math.max(...times))];
+    const span = first === last ? first : first.slice(0, 5) === last.slice(0, 5) ? `${first} — ${last.slice(5)}` : `${first} — ${last}`;
     return {
+      view: colophon.dataset.view,
       title: colophon.querySelector('.sz-colophon-title').textContent,
       run: colophon.querySelector('[data-testid="colophon-run"] [aria-hidden]').textContent,
-      note: colophon.querySelector('.sz-colophon-note').textContent,
-      days: [...colophon.querySelectorAll('[data-testid="colophon-ruler"] > .sz-no')].map((el) => el.textContent),
+      note: colophon.textContent,
+      ruler: [...colophon.querySelectorAll('[data-testid="colophon-ruler"] > .sz-no')].map((el) => el.textContent),
       want: first === last ? [first] : [first, last],
+      days: colophon.querySelector('[data-testid="colophon-days"]')?.textContent ?? null,
+      span,
       frames: frames.length,
-      framesInside: frames.every((f) => f.left >= strip.left - 0.5 && f.right <= strip.right + 0.5 && f.width >= 13.5),
-      stripInside: strip.left >= r.left - 0.5 && strip.right <= r.right + 0.5,
+      framesInside: Boolean(strip) && frames.every((f) => f.left >= strip.left - 0.5 && f.right <= strip.right + 0.5 && f.width >= 13.5),
+      stripInside: Boolean(strip) && strip.left >= colophon.getBoundingClientRect().left - 0.5 && strip.right <= colophon.getBoundingClientRect().right + 0.5,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      inView: r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0,
+      inView: r.top < window.innerHeight && r.bottom > 0 && r.left >= 0 && r.right <= window.innerWidth,
       level: Number(document.querySelector('[data-testid="water-line"]').dataset.level),
+      reach: Math.round(window.scrollY + window.innerHeight - document.documentElement.scrollHeight),
     };
   }, items.map((item) => item.createdAt));
+  const said =
+    view === 'index'
+      ? JSON.stringify(end.ruler) === JSON.stringify(end.want) && end.frames === count && end.framesInside && end.stripInside && end.days === null
+      : end.frames === 0 && end.ruler.length === 0 && end.days === end.span;
   recordCheck(
     checks,
     `feed-${feed.name}-ends-on-its-last-page`,
     !endedEarly &&
+      end.view === view &&
       end.title === 'Fin.' &&
       end.run === `№ 001 — ${String(count).padStart(3, '0')}` &&
       end.note.includes(`共 ${count} 张`) &&
       !/汇成一墙|守墙人|攒/.test(end.note) &&
-      JSON.stringify(end.days) === JSON.stringify(end.want) &&
-      end.frames === count &&
-      end.framesInside &&
-      end.stripInside &&
+      said &&
       end.overflow <= 0 &&
       end.inView &&
       end.level === 1,
@@ -208,7 +228,7 @@ export async function runFeedsSuite({ page, cfg, checks, screenshots }) {
     };
     await runColophonDropChecks({ page, cfg, checks, screenshots, loadWall });
     await runManyFramesChecks({ page, cfg, checks, screenshots, loadWall });
-    await runHallBackToTopCheck({ page, checks, loadWall });
+    await runHallBackToTopCheck({ page, cfg, checks, screenshots, loadWall });
 
     await setViewport(page, { width: 390, height: 844, mobile: true });
     await open({ url: '/', view: 'index' });

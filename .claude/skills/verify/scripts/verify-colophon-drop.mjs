@@ -242,9 +242,9 @@ const MANY = (copies) => `(() => {
 })();`;
 
 /**
- * A long wall on its last page: the strip takes as many even frames as its width holds (never under 14px), sampled
- * from the whole wall, and never runs past the page's edge, on a desk and on a 390 phone; the ruler runs from the first
- * day to the last and marks the months between.
+ * A long wall on the index's last page (only the index keeps the strip): the strip takes as many even frames as its
+ * width holds (never under 14px), sampled from the whole wall, and never runs past the page's edge, on a desk and on a
+ * 390 phone; the ruler runs from the first day to the last and marks the months between.
  */
 export async function runManyFramesChecks({ page, cfg, checks, screenshots, loadWall }) {
   const runs = [
@@ -257,7 +257,7 @@ export async function runManyFramesChecks({ page, cfg, checks, screenshots, load
       const tag = `${run.mobile ? 'mobile-390' : 'desktop-1440'}-${run.theme}`;
       await setViewport(page, run);
       await page.evaluate((theme) => localStorage.setItem('shizuku-theme', theme), run.theme);
-      const total = await loadWall(() => {});
+      const total = await loadWall(() => {}, 'index');
       await page.waitForTimeout(1_200);
       const strip = await page.evaluate(() => {
         const box = document.querySelector('[data-testid="colophon-strip"]');
@@ -310,15 +310,68 @@ export async function runManyFramesChecks({ page, cfg, checks, screenshots, load
   }
 }
 
-/** In the hall the last page hangs at the far end; ↑ 回到顶部 walks the hall back to where it starts. */
-export async function runHallBackToTopCheck({ page, checks, loadWall }) {
-  await setViewport(page, { width: 1440, height: 900, mobile: false });
+/** Where the hall's horizon line stands and whether the room's own hairline has stepped aside for it. */
+function horizonAtRest() {
+  const host = document.querySelector('[data-testid="colophon-line"]');
+  const r = host.getBoundingClientRect();
+  const horizon = window.innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+  const page = document.querySelector('.sz-page[data-view="hall"]');
+  const ys = [...host.querySelector('.sz-drop-rest').getAttribute('d').matchAll(/[ML]\S+ (\S+)/g)].map((m) => Number(m[1]));
+  return {
+    left: Math.round(r.left),
+    right: Math.round(r.right),
+    pageRight: Math.round(page.getBoundingClientRect().right),
+    acrossThePage: Math.abs(r.left - page.getBoundingClientRect().left) <= 1 && Math.abs(r.right - page.getBoundingClientRect().right) <= 1,
+    onTheHorizon: Math.abs(r.top - horizon) <= 1,
+    plainLineGone: getComputedStyle(page, '::after').content === 'none',
+    level: ys.length >= 2 && ys.every((y) => y === 40.5),
+  };
+}
+
+/**
+ * The hall's last page is one more label after the last work. Pressed, its Fin. drops onto the room's horizon right
+ * under it (the horizon is the line, and only one is drawn), on a desk and on a phone; then ← 回到开头 walks the hall
+ * back to where it starts.
+ */
+export async function runHallBackToTopCheck({ page, cfg, checks, screenshots, loadWall }) {
+  const runs = [
+    { width: 1440, height: 900, mobile: false, theme: 'light' },
+    { width: 390, height: 844, mobile: true, theme: 'dark' },
+  ];
   try {
-    await loadWall(() => {}, 'hall');
-    await page.waitForTimeout(800);
-    const climb = await backToTop(page, false);
-    recordCheck(checks, 'desktop-1440-hall-colophon-back-to-the-start', climb.ok, climb);
+    for (const run of runs) {
+      const tag = `${run.mobile ? 'mobile-390' : 'desktop-1440'}-${run.theme}`;
+      await setViewport(page, run);
+      await page.evaluate((theme) => localStorage.setItem('shizuku-theme', theme), run.theme);
+      await loadWall(traceTheLine, 'hall');
+      await page.waitForTimeout(1_000);
+      const title = await page.evaluate(() => {
+        const r = document.querySelector('.sz-colophon-title').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      const at = await now(page);
+      await page.mouse.click(title.x, title.y, { label: 'press Fin. at the end of the hall' });
+      await page.waitForTimeout(720);
+      screenshots.push(await capturePng(page, path.join(cfg.evidenceDir, `${tag}-hall-colophon-drop.png`)));
+      await waitForTheDrop(page, at);
+      const fell = summarise(await page.evaluate(() => window.__dropTrace), at);
+      const rest = await page.evaluate(horizonAtRest);
+      recordCheck(
+        checks,
+        `${tag}-hall-colophon-fin-drops-onto-the-horizon`,
+        fell.drops === 1 && fellAndSettled(fell, false, title.x) && rest.acrossThePage && rest.onTheHorizon && rest.plainLineGone && rest.level,
+        { title, fell, rest },
+      );
+      if (!run.mobile) {
+        const climb = await backToTop(page, false);
+        recordCheck(checks, 'desktop-1440-hall-colophon-back-to-the-start', climb.ok, climb);
+      }
+    }
   } finally {
-    await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
+    await page.evaluate(() => {
+      localStorage.setItem('shizuku:view', 'wall');
+      localStorage.removeItem('shizuku-theme');
+    });
+    await setViewport(page, { width: 1440, height: 900, mobile: false });
   }
 }
