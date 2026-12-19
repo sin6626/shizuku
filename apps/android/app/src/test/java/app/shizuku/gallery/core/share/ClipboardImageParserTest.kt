@@ -224,6 +224,10 @@ class ClipboardImageParserTest {
         assertEquals(ClipboardParseResult.RejectionReason.UNSAFE_FILE_URI, fileResult.reason)
 
         val selfCases = listOf(
+            "app.shizuku.gallery" to "content://app.shizuku.gallery.fileprovider/shared_forward/pic.jpg",
+            "app.shizuku.gallery.debug" to "content://app.shizuku.gallery.debug.fileprovider/shared_forward/pic.png",
+            "app.shizuku.gallery" to "content://0@app.shizuku.gallery.fileprovider/shared_forward/pic.webp",
+            "app.shizuku.gallery.debug" to "content://0@app.shizuku.gallery.debug.fileprovider/shared_forward/pic.gif",
             "app.shizuku.gallery" to "content://app.shizuku.gallery.fileprovider/forward_share/pic.jpg",
             "app.shizuku.gallery.debug" to "content://app.shizuku.gallery.debug.fileprovider/forward_share/pic.jpg",
             "app.shizuku.gallery" to "content://0@app.shizuku.gallery.fileprovider/forward_share/pic.jpg",
@@ -302,5 +306,60 @@ class ClipboardImageParserTest {
         assertEquals(firstUri, raw.items[0].uri)
         assertEquals("原帖 https://x.com/alice/status/99", raw.items[0].text)
         assertEquals(secondUri, raw.items[1].uri)
+    }
+
+    @Test
+    fun androidClipboardGatewayWriteImageUriSetsExactImageMimeAndSelfCopiedFlagBlockingAutoBanner() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboardManager = context.getSystemService(ClipboardManager::class.java)
+        clipboardManager.clearPrimaryClip()
+
+        val forwardDir = java.io.File(context.cacheDir, ForwardShareManager.FORWARD_DIR_NAME).apply { mkdirs() }
+        val formats = listOf(
+            "shizuku_copy_test.jpg" to "image/jpeg",
+            "shizuku_copy_test.png" to "image/png",
+            "shizuku_copy_test.webp" to "image/webp",
+            "shizuku_copy_test.gif" to "image/gif",
+        )
+        val forwardManager = ForwardShareManager(context)
+        val gateway = AndroidClipboardGateway(context)
+
+        for ((filename, expectedMime) in formats) {
+            val file = java.io.File(forwardDir, filename).apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+            try {
+                val uri = forwardManager.buildContentUri(
+                    context = context,
+                    prepared = PreparedForwardMedia(file = file, mimeType = expectedMime),
+                )
+                val written = gateway.writeImageUri(uri = uri, mimeType = expectedMime)
+                assertNotNull("Expected metadata after writeImageUri for $filename", written)
+                assertTrue("Expected isSelfCopied=true for $filename", written!!.isSelfCopied)
+                assertTrue(
+                    "Expected concrete MIME $expectedMime in ${written.mimeTypes}",
+                    written.mimeTypes.any { it.equals(expectedMime, ignoreCase = true) },
+                )
+
+                val peeked = gateway.peekMetadata()
+                assertNotNull(peeked)
+                assertTrue(peeked!!.isSelfCopied)
+                assertNull(
+                    "Self-copied image $filename must never trigger auto paste banner",
+                    ClipboardImageParser.inspectForAutoBanner(peeked),
+                )
+
+                val raw = gateway.readPrimaryClip()
+                assertNotNull(raw)
+                assertEquals(uri, raw!!.items.single().uri)
+
+                val parsed = ClipboardImageParser.parseClip(
+                    clip = raw,
+                    resolveUriMime = { context.contentResolver.getType(it) },
+                    selfPackageName = context.packageName,
+                ) as ClipboardParseResult.Rejected
+                assertEquals(ClipboardParseResult.RejectionReason.SELF_FILE_PROVIDER, parsed.reason)
+            } finally {
+                file.delete()
+            }
+        }
     }
 }

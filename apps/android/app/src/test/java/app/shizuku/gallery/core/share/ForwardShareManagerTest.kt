@@ -255,6 +255,75 @@ class ForwardShareManagerTest {
         }
     }
 
+    @Test
+    fun prepareForwardFileMatchesRealImageMagicBytesExtensionForExactFileProviderMime() = runTest {
+        val cacheDir = tempFolder.newFolder("shared_forward_magic")
+        val manager = ForwardShareManager(forwardCacheDir = cacheDir)
+        val realWebpHeader = byteArrayOf(
+            'R'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 'F'.code.toByte(),
+            0x20, 0x00, 0x00, 0x00,
+            'W'.code.toByte(), 'E'.code.toByte(), 'B'.code.toByte(), 'P'.code.toByte(),
+            0x56, 0x50, 0x38, 0x20,
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(Buffer().write(realWebpHeader)),
+        )
+
+        // Server claims image/jpeg, but actual downloaded bytes are WebP -> file is renamed to .webp.
+        val prepared = manager.prepareForwardFile(
+            media = sampleMedia(id = "01JMAGICWEBP000000000001", originalUrl = "/_mock-s3/private/raw.bin")
+                .copy(mimeType = "image/jpeg"),
+            apiClient = apiClient,
+        )
+
+        assertEquals("image/webp", prepared.mimeType)
+        assertTrue("Expected .webp extension, got ${prepared.file.name}", prepared.file.name.endsWith(".webp"))
+        assertTrue(prepared.file.exists())
+        assertArrayEquals(realWebpHeader, prepared.file.readBytes())
+        assertEquals(1, cacheDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun cleanupExpiredEnforcesMaxCountAndMaxBytesWhileProtectingExcludedNewestFile() {
+        val cacheDir = tempFolder.newFolder("shared_forward_bounds")
+        val now = 1_750_000_000_000L
+        val ttl = 24L * 60L * 60L * 1000L
+
+        val oldest = File(cacheDir, "a_oldest.jpg").apply {
+            writeBytes(ByteArray(600))
+            setLastModified(now - 30_000L)
+        }
+        val middle = File(cacheDir, "b_middle.png").apply {
+            writeBytes(ByteArray(600))
+            setLastModified(now - 20_000L)
+        }
+        val newer = File(cacheDir, "c_newer.webp").apply {
+            writeBytes(ByteArray(600))
+            setLastModified(now - 10_000L)
+        }
+        val justCopied = File(cacheDir, "d_just_copied.gif").apply {
+            writeBytes(ByteArray(1_500))
+            setLastModified(now - 1_000L)
+        }
+
+        val manager = ForwardShareManager(
+            forwardCacheDir = cacheDir,
+            clockMs = { now },
+            ttlMs = ttl,
+            maxFileCount = 2,
+            maxCacheBytes = 1_000L,
+        )
+
+        val removed = manager.cleanupExpired(nowMs = now, excludeFile = justCopied)
+        assertEquals(3, removed)
+        assertFalse(oldest.exists())
+        assertFalse(middle.exists())
+        assertFalse(newer.exists())
+        assertTrue("Newly copied file must never be evicted even if larger than cap", justCopied.exists())
+    }
+
     private fun sampleMedia(id: String, originalUrl: String?): AdminMediaDto =
         AdminMediaDto(
             id = id,

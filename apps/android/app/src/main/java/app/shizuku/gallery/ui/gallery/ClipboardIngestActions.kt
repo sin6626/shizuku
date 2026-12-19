@@ -12,6 +12,7 @@ import app.shizuku.gallery.core.ocr.OnDeviceOcrEngine
 import app.shizuku.gallery.core.queue.UploadQueueRepository
 import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ClipboardImageParser
+import app.shizuku.gallery.core.share.ClipboardMetadata
 import app.shizuku.gallery.core.share.ClipboardParseResult
 import app.shizuku.gallery.core.share.ClipboardSnapshotSignature
 import app.shizuku.gallery.core.share.ShareIntentParser
@@ -158,6 +159,18 @@ class ClipboardIngestActions internal constructor(
             existing
         }
         stalePeek?.cancel()
+    }
+
+    /**
+     * Suppresses an image snapshot that Shizuku itself just copied to the system clipboard,
+     * providing a second line of defense alongside [ClipboardMetadata.isSelfCopied] in case
+     * a vendor ROM strips `ClipDescription.extras`.
+     */
+    fun markSelfCopiedImage(metadata: ClipboardMetadata?) {
+        hideBanner()
+        if (metadata != null) {
+            markSignatureHandled(ClipboardImageParser.buildSignature(metadata))
+        }
     }
 
     /**

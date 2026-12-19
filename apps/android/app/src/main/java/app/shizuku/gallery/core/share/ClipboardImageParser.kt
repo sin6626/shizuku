@@ -1,9 +1,11 @@
 package app.shizuku.gallery.core.share
 
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.PersistableBundle
 import app.shizuku.gallery.ui.share.LocalIngestSourceItem
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,7 @@ data class ClipboardMetadata(
     val mimeTypes: List<String>,
     val timestamp: Long,
     val label: String?,
+    val isSelfCopied: Boolean = false,
 )
 
 data class ClipboardRawItem(
@@ -54,18 +57,36 @@ interface ClipboardGateway {
      * Reads `primaryClip` once when the user explicitly taps paste.
      */
     fun readPrimaryClip(): ClipboardRawClip?
+
+    /**
+     * Writes an image content URI into the system clipboard via `ClipData.newUri`, marks it as
+     * self-copied in ClipDescription extras so foreground preflight never re-ingests it, and
+     * returns the written metadata via [peekMetadata] (never calling `getPrimaryClip()`).
+     */
+    fun writeImageUri(
+        uri: Uri,
+        mimeType: String,
+        label: String = SELF_COPIED_IMAGE_LABEL,
+    ): ClipboardMetadata? = null
+
+    companion object {
+        const val SELF_COPIED_IMAGE_LABEL = "Shizuku 图片"
+        const val EXTRA_SELF_COPIED_IMAGE = "app.shizuku.gallery.extra.SELF_COPIED_IMAGE"
+    }
 }
 
 object NoOpClipboardGateway : ClipboardGateway {
     override fun peekMetadata(): ClipboardMetadata? = null
     override fun readPrimaryClip(): ClipboardRawClip? = null
+    override fun writeImageUri(uri: Uri, mimeType: String, label: String): ClipboardMetadata? = null
 }
 
 class AndroidClipboardGateway(
     context: Context,
 ) : ClipboardGateway {
+    private val appContext: Context = context.applicationContext
     private val clipboardManager: ClipboardManager? =
-        context.applicationContext.getSystemService(ClipboardManager::class.java)
+        appContext.getSystemService(ClipboardManager::class.java)
 
     override fun peekMetadata(): ClipboardMetadata? {
         val manager = clipboardManager ?: return null
@@ -104,6 +125,45 @@ class AndroidClipboardGateway(
         }
     }
 
+    override fun writeImageUri(
+        uri: Uri,
+        mimeType: String,
+        label: String,
+    ): ClipboardMetadata? {
+        val manager = clipboardManager
+            ?: throw IllegalStateException("系统剪贴板暂不可用")
+        val resolver = appContext.contentResolver
+        val normalizedMime = StagedIngestStorage.specificImageMime(mimeType) ?: "image/jpeg"
+        val baseClip = ClipData.newUri(resolver, label, uri)
+        val hasConcreteImageMime = (0 until baseClip.description.mimeTypeCount).any { idx ->
+            StagedIngestStorage.specificImageMime(baseClip.description.getMimeType(idx)) != null
+        }
+        val clip = if (hasConcreteImageMime) {
+            baseClip
+        } else {
+            val mergedMimes = buildList(baseClip.description.mimeTypeCount + 1) {
+                add(normalizedMime)
+                for (index in 0 until baseClip.description.mimeTypeCount) {
+                    val existing = baseClip.description.getMimeType(index)
+                    if (existing != null && existing !in this) {
+                        add(existing)
+                    }
+                }
+            }
+            ClipData(
+                ClipDescription(label, mergedMimes.toTypedArray()),
+                ClipData.Item(uri),
+            )
+        }
+        val extras = PersistableBundle().apply {
+            clip.description.extras?.let(::putAll)
+            putBoolean(ClipboardGateway.EXTRA_SELF_COPIED_IMAGE, true)
+        }
+        clip.description.extras = extras
+        manager.setPrimaryClip(clip)
+        return peekMetadata() ?: extractMetadata(clip.description).copy(isSelfCopied = true)
+    }
+
     private fun extractMetadata(description: ClipDescription): ClipboardMetadata {
         val mimeTypes = buildList(description.mimeTypeCount) {
             for (index in 0 until description.mimeTypeCount) {
@@ -114,6 +174,7 @@ class AndroidClipboardGateway(
             mimeTypes = mimeTypes,
             timestamp = description.timestamp,
             label = description.label?.toString(),
+            isSelfCopied = description.extras?.getBoolean(ClipboardGateway.EXTRA_SELF_COPIED_IMAGE, false) == true,
         )
     }
 }
@@ -170,7 +231,7 @@ object ClipboardImageParser {
      * Generic declarations (`text/uri-list`, `application/octet-stream`, `*/*`) never trigger the banner.
      */
     fun inspectForAutoBanner(metadata: ClipboardMetadata?): ClipboardBannerCandidate? {
-        if (metadata == null) {
+        if (metadata == null || metadata.isSelfCopied) {
             return null
         }
         val specificImageMimes = extractSpecificImageMimes(metadata.mimeTypes)
