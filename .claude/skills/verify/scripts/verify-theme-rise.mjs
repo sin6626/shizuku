@@ -95,14 +95,19 @@ async function steadyFrames(page) {
 
 /** One pressed switch: the transition that ran for it, and what is left of it afterwards. */
 async function press(page, selector, label) {
-  await steadyFrames(page);
+  const fps = await steadyFrames(page);
+  const load = await page.evaluate(() => ({
+    animations: document.getAnimations().length,
+    elements: document.querySelectorAll('*').length,
+    tiles: document.querySelectorAll('[data-masonry-item]').length,
+  }));
   await page.evaluate(() => {
     window.__rises = [];
   });
   await page.click(selector, { label });
   await riseEnded(page);
   const rises = await page.evaluate(() => window.__rises);
-  return { rises, ...(await THEME(page)) };
+  return { rises, fps: Math.round(fps), load, ...(await THEME(page)) };
 }
 
 const rose = (rises) =>
