@@ -269,13 +269,27 @@ async function checkNoWaterElsewhere(ctx) {
     await openWall(page, cfg, view, { theme: 'light' });
     await page.waitForTimeout(800);
     found[view] = await page.evaluate(() => document.querySelectorAll('.sz-water[data-kind="wall"]').length);
+    // The hall's floor is the hall's alone
+    found[`${view}Floor`] = await page.evaluate(() => document.querySelectorAll('.sz-water[data-kind="floor"]').length);
   }
+  await openWall(page, cfg, 'wall', { theme: 'light' });
+  found.wallFloor = await page.evaluate(() => document.querySelectorAll('.sz-water[data-kind="floor"]').length);
   await page.evaluate(({ key }) => localStorage.setItem(key, 'wall'), { key: VIEW });
   await page.goto(`${cfg.webUrl}/library`);
   await page.waitForSelector('[data-testid="library-layout"]', { state: 'visible', timeout: 10_000 });
   await page.waitForTimeout(600);
   found.library = await page.evaluate(() => document.querySelectorAll('.sz-water').length);
-  recordCheck(checks, 'water-only-behind-the-wall', found.hall === 0 && found.index === 0 && found.library === 0, found);
+  recordCheck(
+    checks,
+    'water-only-behind-the-wall-and-under-the-hall',
+    found.hall === 0 &&
+      found.index === 0 &&
+      found.library === 0 &&
+      found.hallFloor === 1 &&
+      found.indexFloor === 0 &&
+      found.wallFloor === 0,
+    found,
+  );
 }
 
 /** The public collection's wall hangs on the same water, and its name and lead are white on it. */
@@ -283,6 +297,7 @@ async function checkCollection(ctx) {
   const { page, cfg, checks } = ctx;
   await setViewport(page, DESK);
   await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
+  await page.evaluate(({ key }) => localStorage.setItem(key, 'wall'), { key: VIEW });
   await page.goto(`${cfg.webUrl}/c/${encodeURIComponent(cfg.seed.publicCollectionSlugs[0])}`);
   await page.waitForSelector('[data-testid="collection-heading"] h1', { state: 'visible', timeout: 10_000 });
   await page.waitForFunction(
@@ -305,6 +320,88 @@ async function checkCollection(ctx) {
   );
 }
 
+/** In the page: the hall's floor against the horizon, and each work's reflection against it. */
+function lookAtTheFloor() {
+  const horizon = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+  const canvas = document.querySelector('.sz-water[data-kind="floor"] canvas');
+  const box = canvas?.getBoundingClientRect();
+  const works = [...document.querySelectorAll('.sz-work')].filter((work) => {
+    const r = work.getBoundingClientRect();
+    return r.right > 0 && r.left < innerWidth;
+  });
+  return {
+    renderer: canvas?.dataset.renderer ?? null,
+    horizon,
+    horizonY: innerHeight - horizon,
+    floors: document.querySelectorAll('.sz-water[data-kind="floor"]').length,
+    wallWaters: document.querySelectorAll('.sz-water[data-kind="wall"]').length,
+    canvasTop: box?.top,
+    canvasBottom: box?.bottom,
+    canvasWidth: box?.width,
+    layer: canvas ? getComputedStyle(canvas.parentElement).zIndex : null,
+    works: works.length,
+    mirrors: works.map((work) => {
+      const mirrors = work.querySelectorAll('.sz-work-mirror');
+      return {
+        count: mirrors.length,
+        top: mirrors[0]?.getBoundingClientRect().top,
+        shown: mirrors[0] ? getComputedStyle(mirrors[0]).display !== 'none' : false,
+        decoration: mirrors[0]?.getAttribute('aria-hidden') === 'true',
+      };
+    }),
+  };
+}
+
+/**
+ * The hall stands on a thin sheet of water under its horizon: a floor band behind everything, from the horizon to the
+ * foot of the screen, and under each work a reflection whose top edge is the horizon. A phone keeps the band and has
+ * no reflections. With reduced motion the floor is drawn once.
+ */
+async function checkHallFloor(ctx, size, theme, { reduced = false } = {}) {
+  const { page, cfg, checks, screenshots, dir } = ctx;
+  await setViewport(page, size);
+  await openWall(page, cfg, 'hall', { theme, reduced });
+  await page.waitForFunction(
+    () => document.querySelector('.sz-water[data-kind="floor"] canvas')?.dataset.renderer !== undefined,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.waitForTimeout(1_800);
+  const seen = await page.evaluate(lookAtTheFloor);
+  const frames = await framesNow(page);
+  await page.waitForTimeout(1_000);
+  const after = await framesNow(page);
+  const tag = `${size.name}-${theme}${reduced ? '-reduced' : ''}`;
+  const file = await capturePng(page, path.join(dir, `${tag}-water-hall.png`));
+  screenshots.push(file);
+  const shot = decodePng(await readFile(file));
+  const scale = shot.width / size.width;
+  // The band's own water, left of the first reflection: pale in light, a deep slate at night
+  const floor = pixelAt(shot, 6 * scale, (seen.horizonY + seen.horizon / 2) * scale);
+  const tone = luminance(floor);
+  const phone = size === PHONE;
+  recordCheck(
+    checks,
+    `water-${tag}-hall-floor-is-a-band-under-the-horizon${phone ? '' : '-with-a-reflection-under-each-work'}`,
+    ['webgpu', 'webgl2'].includes(seen.renderer) &&
+      seen.floors === 1 &&
+      seen.wallWaters === 0 &&
+      Math.abs(seen.canvasTop - seen.horizonY) <= 1 &&
+      Math.abs(seen.canvasBottom - size.height) <= 1 &&
+      seen.canvasWidth >= size.width - 20 &&
+      seen.horizon === (phone ? 40 : 96) &&
+      // Behind everything, the horizon's hairline included
+      seen.layer === '-2' &&
+      (theme === 'light' ? tone > 0.5 : tone < 0.15) &&
+      seen.works >= 2 &&
+      (phone
+        ? seen.mirrors.every((m) => !m.shown)
+        : seen.mirrors.every((m) => m.count === 1 && m.shown && m.decoration && Math.abs(m.top - seen.horizonY) <= 2)) &&
+      (reduced ? frames >= 1 && frames <= 3 && after === frames : after - frames >= 8 && after - frames <= 34),
+    { ...seen, frames, after, floor, tone, shot: path.basename(file) },
+  );
+}
+
 /** Needs the owner signed in (the library check) and the wall's first screen of pictures. */
 export async function checkWater(ctx) {
   const { page } = ctx;
@@ -317,6 +414,10 @@ export async function checkWater(ctx) {
       }
     }
     await checkStill(ctx);
+    await checkHallFloor(ctx, DESK, 'light');
+    await checkHallFloor(ctx, DESK, 'dark');
+    await checkHallFloor(ctx, PHONE, 'light');
+    await checkHallFloor(ctx, DESK, 'light', { reduced: true });
     await checkCollection(ctx);
     await checkNoWaterElsewhere(ctx);
   } finally {
