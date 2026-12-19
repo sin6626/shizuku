@@ -8,74 +8,18 @@ import { markAdminUnauthenticated } from '../lib/auth-store';
 import { settingsCache } from '../lib/settings-cache';
 import {
   THEME_CANVAS,
+  THEME_COLD_WATER,
   THEME_STORAGE_KEY,
   parseThemePreference,
   resolveTheme,
   setThemePreference,
   startThemeSync,
 } from '../lib/theme';
+import { WATER_LOOKS, toHex } from '../lib/water';
+import { fakeBrowser } from './fake-browser';
 
 const WEB_ROOT = path.resolve(__dirname, '../..');
 const read = (file: string) => readFileSync(path.join(WEB_ROOT, file), 'utf8');
-
-/** Just enough of a browser for the theme: storage, the dark query, <html> and its two metas. */
-function fakeBrowser(options: { saved?: string | null; systemDark: boolean }) {
-  const store = new Map<string, string>();
-  if (options.saved != null) {
-    store.set(THEME_STORAGE_KEY, options.saved);
-  }
-  const media = {
-    matches: options.systemDark,
-    listeners: new Set<() => void>(),
-    addEventListener(_type: string, fn: () => void) {
-      this.listeners.add(fn);
-    },
-    removeEventListener(_type: string, fn: () => void) {
-      this.listeners.delete(fn);
-    },
-  };
-  const target = new EventTarget();
-  const metas = {
-    'theme-color': { content: '#ffffff' },
-    'color-scheme': { content: 'only light' },
-  };
-  const meta = (name: 'theme-color' | 'color-scheme') => ({
-    get content() {
-      return metas[name].content;
-    },
-    set content(value: string) {
-      metas[name].content = value;
-    },
-    setAttribute(_attr: string, value: string) {
-      metas[name].content = value;
-    },
-  });
-  const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string> };
-  const localStorage = {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, value),
-    removeItem: (key: string) => void store.delete(key),
-  };
-  const matchMedia = () => media;
-  const document = {
-    documentElement: root,
-    querySelector: (selector: string) =>
-      selector.includes('theme-color') ? meta('theme-color') : meta('color-scheme'),
-  };
-  vi.stubGlobal('window', {
-    localStorage,
-    matchMedia,
-    addEventListener: target.addEventListener.bind(target),
-    removeEventListener: target.removeEventListener.bind(target),
-    dispatchEvent: target.dispatchEvent.bind(target),
-  });
-  vi.stubGlobal('document', document);
-  vi.stubGlobal('requestAnimationFrame', (cb: () => void) => {
-    cb();
-    return 0;
-  });
-  return { store, media, metas, root, localStorage, matchMedia, document };
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -131,6 +75,13 @@ describe('theme: light, dark or the system', () => {
 describe('theme: the first frame', () => {
   const html = read('index.html');
   const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+  const runInline = (browser: ReturnType<typeof fakeBrowser>) =>
+    new Function('localStorage', 'matchMedia', 'document', 'location', inline)(
+      browser.localStorage,
+      browser.matchMedia,
+      browser.document,
+      location,
+    );
 
   it('decides the theme in <head> exactly as the app does, for every saved choice and system', () => {
     expect(inline).toContain(`'${THEME_STORAGE_KEY}'`);
@@ -143,11 +94,7 @@ describe('theme: the first frame', () => {
     ];
     for (const [saved, systemDark] of cases) {
       const browser = fakeBrowser({ saved, systemDark });
-      new Function('localStorage', 'matchMedia', 'document', inline)(
-        browser.localStorage,
-        browser.matchMedia,
-        browser.document,
-      );
+      runInline(browser);
       const expected = resolveTheme(parseThemePreference(saved), systemDark);
       expect(browser.root.dataset.theme, `${saved} / system dark ${systemDark}`).toBe(expected);
       expect(browser.root.style.colorScheme).toBe(expected);
@@ -161,6 +108,46 @@ describe('theme: the first frame', () => {
     expect(html).toContain(`html[data-theme="dark"] { background: ${THEME_CANVAS.dark};`);
     expect(darkCss).toContain(`--color-bg: ${THEME_CANVAS.dark};`);
     expect(indexCss).toContain(`--color-bg: ${THEME_CANVAS.light};`);
+  });
+});
+
+describe('theme: a cold load of the wall', () => {
+  const html = read('index.html');
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? '';
+  const coldWater = (options: { view?: string | null; path?: string }) => {
+    const browser = fakeBrowser({ systemDark: false, ...options });
+    new Function('localStorage', 'matchMedia', 'document', 'location', inline)(
+      browser.localStorage,
+      browser.matchMedia,
+      browser.document,
+      location,
+    );
+    return browser.root.dataset.coldWater !== undefined;
+  };
+
+  it('marks the page for the water on the wall and on a collection, unless the hall or the index is remembered', () => {
+    expect(coldWater({ path: '/' })).toBe(true);
+    expect(coldWater({ path: '/', view: 'wall' })).toBe(true);
+    expect(coldWater({ path: '/', view: 'garbage' })).toBe(true);
+    expect(coldWater({ path: '/c/blue-study' })).toBe(true);
+    expect(coldWater({ path: '/', view: 'hall' })).toBe(false);
+    expect(coldWater({ path: '/c/blue-study', view: 'index' })).toBe(false);
+    for (const path of ['/library', '/library/settings', '/login', '/m/abc', '/cats']) {
+      expect(coldWater({ path }), path).toBe(false);
+    }
+  });
+
+  it('paints the water renderer\'s own deepest blue, in both themes, before and after the app arrives', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      const deep = toHex(WATER_LOOKS.wall[theme].deep);
+      expect(THEME_COLD_WATER[theme]).toBe(deep);
+      const rule = theme === 'dark' ? 'html[data-cold-water][data-theme="dark"]' : 'html[data-cold-water]';
+      expect(html).toMatch(new RegExp(`${rule.replace(/[[\]"]/g, '\\$&')}:not\\(:has\\(#root > \\*\\)\\) \\{ background: ${deep};`));
+    }
+    const waterCss = read('src/styles/water.css');
+    expect(waterCss).toContain(`--water-cold: ${THEME_COLD_WATER.light};`);
+    expect(waterCss).toContain(`html[data-theme="dark"] {\n  --water-cold: ${THEME_COLD_WATER.dark};`);
+    expect(waterCss).toContain('background: var(--water-deep, var(--water-cold));');
   });
 });
 

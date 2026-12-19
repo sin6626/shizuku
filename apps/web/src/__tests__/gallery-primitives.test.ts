@@ -47,8 +47,10 @@ function expectSoundLayout(layout: GalleryLayout<AspectItem>, width: number) {
 describe('Gallery layouts, ThumbHash and search primitives', () => {
   it.each([
     [390, 844],
-    // An iPad Pro 11" held upright. With the wall's 10px gaps this feed has no split at 820 whose rows all stay within
-    // the stretch (two pictures hang 1.5 times the row height, three 0.68), so the sample moved to a width where it has one
+    // An iPad Pro 11" held upright. This feed has no split at 820 whose rows all stay within the stretch (two pictures
+    // hang 1.5 times the row height, three 0.68), so the sample moved to a width where it has one. That is not the
+    // wall's 10px gaps: the problem was there at 4px too. Over the widths 700 to 2000 (651 of them) 197 overshoot with
+    // 4px gaps and 209 with 10px, so the layout is as it was and only the sample changed.
     [834, 1194],
     [1440, 900],
     [1920, 1080],
