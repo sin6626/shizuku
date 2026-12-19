@@ -263,7 +263,7 @@
 
 ---
 
-## 8. v0.1.5 增量需求：Android 看图器一键复制图片到系统剪贴板
+## 8. v0.1.6 增量需求：Android 看图器一键复制图片到系统剪贴板
 
 本节仅覆盖 `apps/android/`。Web 端、服务端与共享协议包保持不变。
 
@@ -288,4 +288,4 @@
 | **AC-23** | 一键复制原图、精确 MIME 与有界缓存 | 点击「复制图片」后原图落盘于 `cacheDir/shared_forward/`（零 MediaStore 写入）且扩展名匹配真实图片格式，经 `FileProvider` + `ClipData.newUri` 写入 `ClipboardManager` 携带精确 `image/*` MIME；`ForwardShareManager` 按 24h TTL + 数量/容量上限清理旧缓存且不误删刚复制的新文件；下载失败时抛错恢复按钮并给出中文错误提示。 | `ForwardShareManagerTest` + `ViewerExportActionsTest` + `ClipboardImageParserTest` |
 | **AC-24** | 防连点、切页/关闭取消防串图与反馈收敛 | 复制进行中再次点击不触发重复请求；翻页切图或关闭看图器时立即取消旧下载任务且写入剪贴板调用次数为 `0`；API 33+ 成功仅原地切换按钮为「已复制」不弹冗余顶部提示条，API 32 及以下同步展示轻量提示条。 | `ViewerExportActionsTest` |
 | **AC-25** | 防自吞闭环（正式包 / `.debug` / `0@`） | 在看图器复制自家 `FileProvider` 图片写入剪贴板后，回到主图墙触发前台轻检测时 `ClipboardIngestActions.bannerVisible` 保持 `false` 且 `readPrimaryClip()` 调用次数为 `0`；即便 ROM 剥离 `ClipDescription.extras` 仍被快照抑制拦截；手动点击粘贴亦因自家 authority（正式包 / `.debug` / `0@` 前缀）被拒绝不自吞。 | `ClipboardIngestActionsTest` + `ClipboardImageParserTest` + `ViewerExportActionsTest` |
-| **AC-26** | 看图器操作栏亮暗双主题、360dp 窄屏与 CI 升版 | 看图器默认态、复制中、已复制三态通过 `ThemeContractTest` 与 `assertTouchTargetsAtLeast44dp()`，在亮/暗双主题及 `360dp` 窄屏公开图（最满操作栏）下「转发原图」「复制图片」文字零截断零裁切并通过 Roborazzi 截图肉眼审查；版本号升至 `0.1.5`（`versionCode = 6`）且 `pnpm check:loc` 与 GitHub Actions `CI` 双 Job 全绿。 | `MediaViewerScreenshotTest` + `DarkThemeScreenshotTest` + `ViewerPanelTest` + `ThemeContractTest` + CI |
+| **AC-26** | 看图器操作栏亮暗双主题、360dp 窄屏与 CI 升版 | 看图器默认态、复制中、已复制三态通过 `ThemeContractTest` 与 `assertTouchTargetsAtLeast44dp()`，在亮/暗双主题及 `360dp` 窄屏公开图（最满操作栏）下「转发原图」「复制图片」文字零截断零裁切并通过 Roborazzi 截图肉眼审查；版本号升至 `0.1.6`（默认 `versionCode = 9`，严格高于线上 `v0.1.5` 的 `code 8`）且 `pnpm check:loc` 与 GitHub Actions `CI` 双 Job 全绿。 | `MediaViewerScreenshotTest` + `DarkThemeScreenshotTest` + `ViewerPanelTest` + `ThemeContractTest` + CI |
