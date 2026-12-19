@@ -41,6 +41,7 @@ class ForwardShareManagerTest {
 
     @Before
     fun setUp() {
+        clearRobolectricFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
         server = MockWebServer()
         server.start()
@@ -52,6 +53,7 @@ class ForwardShareManagerTest {
 
     @After
     fun tearDown() {
+        clearRobolectricFileProviderCache()
         server.shutdown()
     }
 

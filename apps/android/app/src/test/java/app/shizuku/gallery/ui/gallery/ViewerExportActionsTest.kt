@@ -25,6 +25,7 @@ import app.shizuku.gallery.core.share.ClipboardRawClip
 import app.shizuku.gallery.core.share.ClipboardRawItem
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import app.shizuku.gallery.core.share.clearRobolectricFileProviderCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -130,6 +131,7 @@ class ViewerExportActionsTest {
 
     @Before
     fun setUp() {
+        clearRobolectricFileProviderCache()
         context = ApplicationProvider.getApplicationContext()
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
@@ -162,10 +164,11 @@ class ViewerExportActionsTest {
         dataStoreScope.cancel()
         database.close()
         server.shutdown()
+        clearRobolectricFileProviderCache()
     }
 
     @Test
-    fun copyImageWritesFileProviderUriWithExactMimeConvergesApi33FeedbackAndShowsBannerOnApi32() = runBlocking {
+    fun copyImageWritesFileProviderUriWithExactMimeConvergesApi33FeedbackAndShowsBannerOnApi32(): Unit = runBlocking {
         val media = sampleMedia(id = "01JCOPYOK000000000000001", mimeType = "image/png")
         enqueueOriginalSuccess(media.id, "image/png", pngBytes)
 
@@ -231,10 +234,11 @@ class ViewerExportActionsTest {
         assertFalse(galleryState.value.feedback!!.isError)
         assertEquals("已复制图片到剪贴板", galleryState.value.feedback!!.message)
         forwardManager.clearAll()
+        Unit
     }
 
     @Test
-    fun copyImageGuardsRapidDoubleTapAndCancelsWithoutCrossPictureWriteOnPageChangeOrClose() = runBlocking {
+    fun copyImageGuardsRapidDoubleTapAndCancelsWithoutCrossPictureWriteOnPageChangeOrClose(): Unit = runBlocking {
         val mediaA = sampleMedia(id = "01JCOPYA0000000000000001", mimeType = "image/png")
         val mediaB = sampleMedia(id = "01JCOPYB0000000000000002", mimeType = "image/png")
 
@@ -335,7 +339,7 @@ class ViewerExportActionsTest {
     }
 
     @Test
-    fun copyImageSurfacesChineseErrorOnDownloadOrClipboardFailureAndRecoversButtonState() = runBlocking {
+    fun copyImageSurfacesChineseErrorOnDownloadOrClipboardFailureAndRecoversButtonState(): Unit = runBlocking {
         val media = sampleMedia(id = "01JCOPYERR00000000000001", mimeType = "image/png")
         server.enqueue(
             MockResponse()
@@ -393,7 +397,7 @@ class ViewerExportActionsTest {
     }
 
     @Test
-    fun selfCopiedImageNeverTriggersAutoPasteBannerOrManualReIngestEvenIfExtrasStripped() = runBlocking {
+    fun selfCopiedImageNeverTriggersAutoPasteBannerOrManualReIngestEvenIfExtrasStripped(): Unit = runBlocking {
         val media = sampleMedia(id = "01JSELF00000000000000001", mimeType = "image/png")
 
         // Case 1: Real AndroidClipboardGateway + real FileProvider (with ClipDescription extras intact).

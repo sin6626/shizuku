@@ -309,7 +309,8 @@ class ClipboardImageParserTest {
     }
 
     @Test
-    fun androidClipboardGatewayWriteImageUriSetsExactImageMimeAndSelfCopiedFlagBlockingAutoBanner() = runBlocking {
+    fun androidClipboardGatewayWriteImageUriSetsExactImageMimeAndSelfCopiedFlagBlockingAutoBanner(): Unit = runBlocking {
+        clearRobolectricFileProviderCache()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val clipboardManager = context.getSystemService(ClipboardManager::class.java)
         clipboardManager.clearPrimaryClip()
@@ -324,42 +325,47 @@ class ClipboardImageParserTest {
         val forwardManager = ForwardShareManager(context)
         val gateway = AndroidClipboardGateway(context)
 
-        for ((filename, expectedMime) in formats) {
-            val file = java.io.File(forwardDir, filename).apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
-            try {
-                val uri = forwardManager.buildContentUri(
-                    context = context,
-                    prepared = PreparedForwardMedia(file = file, mimeType = expectedMime),
-                )
-                val written = gateway.writeImageUri(uri = uri, mimeType = expectedMime)
-                assertNotNull("Expected metadata after writeImageUri for $filename", written)
-                assertTrue("Expected isSelfCopied=true for $filename", written!!.isSelfCopied)
-                assertTrue(
-                    "Expected concrete MIME $expectedMime in ${written.mimeTypes}",
-                    written.mimeTypes.any { it.equals(expectedMime, ignoreCase = true) },
-                )
+        try {
+            for ((filename, expectedMime) in formats) {
+                val file = java.io.File(forwardDir, filename).apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+                try {
+                    val uri = forwardManager.buildContentUri(
+                        context = context,
+                        prepared = PreparedForwardMedia(file = file, mimeType = expectedMime),
+                    )
+                    val written = gateway.writeImageUri(uri = uri, mimeType = expectedMime)
+                    assertNotNull("Expected metadata after writeImageUri for $filename", written)
+                    assertTrue("Expected isSelfCopied=true for $filename", written!!.isSelfCopied)
+                    assertTrue(
+                        "Expected concrete MIME $expectedMime in ${written.mimeTypes}",
+                        written.mimeTypes.any { it.equals(expectedMime, ignoreCase = true) },
+                    )
 
-                val peeked = gateway.peekMetadata()
-                assertNotNull(peeked)
-                assertTrue(peeked!!.isSelfCopied)
-                assertNull(
-                    "Self-copied image $filename must never trigger auto paste banner",
-                    ClipboardImageParser.inspectForAutoBanner(peeked),
-                )
+                    val peeked = gateway.peekMetadata()
+                    assertNotNull(peeked)
+                    assertTrue(peeked!!.isSelfCopied)
+                    assertNull(
+                        "Self-copied image $filename must never trigger auto paste banner",
+                        ClipboardImageParser.inspectForAutoBanner(peeked),
+                    )
 
-                val raw = gateway.readPrimaryClip()
-                assertNotNull(raw)
-                assertEquals(uri, raw!!.items.single().uri)
+                    val raw = gateway.readPrimaryClip()
+                    assertNotNull(raw)
+                    assertEquals(uri, raw!!.items.single().uri)
 
-                val parsed = ClipboardImageParser.parseClip(
-                    clip = raw,
-                    resolveUriMime = { context.contentResolver.getType(it) },
-                    selfPackageName = context.packageName,
-                ) as ClipboardParseResult.Rejected
-                assertEquals(ClipboardParseResult.RejectionReason.SELF_FILE_PROVIDER, parsed.reason)
-            } finally {
-                file.delete()
+                    val parsed = ClipboardImageParser.parseClip(
+                        clip = raw,
+                        resolveUriMime = { context.contentResolver.getType(it) },
+                        selfPackageName = context.packageName,
+                    ) as ClipboardParseResult.Rejected
+                    assertEquals(ClipboardParseResult.RejectionReason.SELF_FILE_PROVIDER, parsed.reason)
+                } finally {
+                    file.delete()
+                }
             }
+        } finally {
+            clearRobolectricFileProviderCache()
         }
+        Unit
     }
 }
