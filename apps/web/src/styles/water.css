@@ -33,13 +33,16 @@ html:has(.sz-page[data-view="wall"]) {
 
 /* ---- White on the water ----
    The wall's own text (not the glass top bar's, which keeps its dark ink over the blue it lets through, and not the
-   labels inside pictures) turns white, by taking the text, line and accent-ink tokens as white values. Plain white is
-   kept for what must read at the water's brightest (Fin. and its figures, the lead of a collection); the water's
-   brightest colour is capped so that white has 4.5:1 against it (lib/water/looks.ts). */
-.sz-page[data-view="wall"] :is(.sz-colophon, .sz-opening-text, .sz-notice, .sz-load-more, .sz-error-state) {
+   labels inside pictures) is pure white, by taking the text, line and accent-ink tokens as white values. Every text
+   is the same white: of all the whites, only the pure one has 4.5:1 against the water's brightest colour (90% white
+   has 4.20, 72% has 3.28), so the order of what is said comes from size and voice, never from a fainter ink. The
+   brightest water is capped so that white holds 4.5:1 against it (lib/water/looks.ts). The load-more strip is left
+   out of the token list on purpose: its failure banner is a pale pink box of its own with dark ink, so only the
+   strip's own button is made white, below. */
+.sz-page[data-view="wall"] :is(.sz-colophon, .sz-opening-text, .sz-notice, .sz-error-state) {
   --color-text: #ffffff;
-  --color-text-secondary: rgb(255 255 255 / 0.9);
-  --color-text-tertiary: rgb(255 255 255 / 0.72);
+  --color-text-secondary: #ffffff;
+  --color-text-tertiary: #ffffff;
   --color-accent-ink: #ffffff;
   --color-sky-900: #ffffff;
   --color-line: rgb(255 255 255 / 0.28);
@@ -48,20 +51,22 @@ html:has(.sz-page[data-view="wall"]) {
   color: var(--color-text);
 }
 
-/* The last page is pure white throughout: it hangs under the last row, where the light is brightest */
-.sz-page[data-view="wall"] .sz-colophon {
-  --color-text-secondary: #ffffff;
-  --color-text-tertiary: #ffffff;
+/* The glass top bar keeps its dark ink, but over the water its glass is bluer than over white paper, and the
+   lightest ink (tertiary) falls to 3.2:1 on it. The secondary ink holds 4.7:1 on the deepest water behind the glass,
+   so over the wall the bar's quiet words, dots and counts take it. */
+.sz-page[data-view="wall"] .sz-top {
+  --color-text-tertiary: var(--color-text-secondary);
 }
 
-/* A button on the water is a white outline, so it never lightens the water under its white text */
-.sz-page[data-view="wall"] :is(.sz-notice, .sz-load-more, .sz-error-state) .sz-btn {
+/* A button on the water is a white outline, so it never lightens the water under its white text. The load-more
+   strip's retry is the compact banner's own button, on its own pale ground, and keeps its colours. */
+.sz-page[data-view="wall"] :is(.sz-notice .sz-btn, .sz-error-state .sz-btn, .sz-load-more > .sz-btn) {
   background: transparent;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
   color: #ffffff;
 }
 
-.sz-page[data-view="wall"] :is(.sz-notice, .sz-load-more, .sz-error-state) .sz-btn:hover {
+.sz-page[data-view="wall"] :is(.sz-notice .sz-btn, .sz-error-state .sz-btn, .sz-load-more > .sz-btn):hover {
   background: rgb(8 48 92 / 0.32);
 }
 

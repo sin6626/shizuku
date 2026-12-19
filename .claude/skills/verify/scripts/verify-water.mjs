@@ -122,6 +122,183 @@ function lookAtTheWall() {
   };
 }
 
+
+/**
+ * In the page: every text under `scopes` with the ink it is painted in and the ground it sits on, both read from the
+ * page. A ground that is not opaque shows `under` (the water at its brightest, the worst case for white). Ink and
+ * ground are composited with their alpha and with the opacity of everything above them.
+ */
+function inkOnGround({ scopes, under }) {
+  const parse = (value) => {
+    const n = value.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? [];
+    const k = value.startsWith('color(') ? 255 : 1;
+    return n.length >= 3 ? [n[0] * k, n[1] * k, n[2] * k, n[3] ?? 1] : null;
+  };
+  const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const over = ([r, g, b, a], [br, bg, bb]) => [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
+  const found = [];
+  for (const scope of document.querySelectorAll(scopes.join(','))) {
+    const page = scope.closest('.sz-page');
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode()); ) {
+      const text = node.textContent.trim();
+      const host = node.parentElement;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (!text || box.width < 1 || box.height < 1 || getComputedStyle(host).visibility === 'hidden') {
+        continue;
+      }
+      // A disabled control is out of the rule
+      if (host.closest('button:disabled')) {
+        continue;
+      }
+      const layers = [];
+      let opacity = 1;
+      let unknown = false;
+      for (let n = host; n && n !== page; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        opacity *= Number(cs.opacity);
+        if (cs.backgroundImage !== 'none') {
+          unknown = true;
+        }
+        const bg = parse(cs.backgroundColor);
+        if (bg && bg[3] > 0) {
+          layers.push(bg);
+          if (bg[3] === 1) {
+            break;
+          }
+        }
+      }
+      let ground = under;
+      for (const layer of layers.reverse()) {
+        ground = over(layer, ground);
+      }
+      const ink = parse(getComputedStyle(host).color);
+      const seen = over([ink[0], ink[1], ink[2], ink[3] * opacity], ground);
+      found.push({
+        text: text.slice(0, 24),
+        where: `${host.tagName.toLowerCase()}.${[...host.classList].join('.')}`,
+        ink: ink.map((c, i) => (i < 3 ? Math.round(c) : Number(c.toFixed(2)))),
+        opacity,
+        ground: ground.map(Math.round),
+        unknown,
+        contrast: Number(ratio(seen, ground).toFixed(2)),
+      });
+    }
+  }
+  return found;
+}
+
+/**
+ * Reads the ink of everything in `scopes` against the water's brightest colour (or the ground it sits on): none of it
+ * is fainter than 4.5:1, and there is at least `least` of it to read, so an empty page cannot pass.
+ */
+async function checkInkOnWater(ctx, name, scopes, brightest, least, extra = {}) {
+  const { page, checks } = ctx;
+  const seen = await page.evaluate(inkOnGround, { scopes, under: brightest.map(Math.round) });
+  const worst = Math.min(...seen.map((one) => one.contrast));
+  recordCheck(
+    checks,
+    name,
+    seen.length >= least && seen.every((one) => !one.unknown && one.contrast >= 4.5) && (extra.ok?.(seen) ?? true),
+    { worst, under: brightest.map(Math.round), seen },
+  );
+  return seen;
+}
+
+/** In the page: each text of the top bar (and each dot a pseudo-element writes) with its ink and the box to read behind it. */
+function lookAtBarInk() {
+  const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+  const found = [];
+  const bar = document.querySelector('.sz-top');
+  const walker = document.createTreeWalker(bar, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walker.nextNode()); ) {
+    const host = node.parentElement;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (node.textContent.trim() && r.width >= 1 && r.height >= 1 && getComputedStyle(host).visibility !== 'hidden') {
+      found.push({
+        text: node.textContent.trim().slice(0, 12),
+        kind: host.matches('.sz-names small') ? 'count' : host.matches('.sz-top-total small') ? 'figure-unit' : host.closest('.sz-views') ? 'view' : 'text',
+        ink: getComputedStyle(host).color,
+        box: box(r),
+      });
+    }
+  }
+  for (const host of bar.querySelectorAll('*')) {
+    for (const pseudo of ['::before', '::after']) {
+      const cs = getComputedStyle(host, pseudo);
+      const said = cs.content.split(' / ')[0].replace(/^"|"$/g, '');
+      const r = host.getBoundingClientRect();
+      if (cs.content !== 'none' && cs.content !== 'normal' && said.trim() && r.width > 0) {
+        found.push({
+          text: said,
+          kind: 'dot',
+          ink: cs.color,
+          box: { left: r.left - 8, right: r.left + 8, top: r.top, bottom: r.bottom },
+        });
+      }
+    }
+  }
+  return found;
+}
+
+const HIDE_BAR_INK = `.sz-top, .sz-top *, .sz-top *::before, .sz-top *::after {
+  color: transparent !important; text-shadow: none !important; -webkit-text-fill-color: transparent !important; transition: none !important;
+}`;
+
+/**
+ * The glass of the top bar over the water is bluer than over white paper, so its ink is read where it is: with the ink
+ * hidden the bar is photographed, and each text is measured against the pixels of the glass behind it (the darkest or
+ * the lightest of them, whichever is nearer its colour).
+ */
+async function checkBarInk(ctx, size, theme) {
+  const { page, checks, screenshots, dir } = ctx;
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  const inks = await page.evaluate(lookAtBarInk);
+  await page.evaluate((css) => {
+    const style = document.createElement('style');
+    style.id = 'verify-hide-bar-ink';
+    style.textContent = css;
+    document.head.append(style);
+  }, HIDE_BAR_INK);
+  await page.waitForTimeout(400);
+  const file = await capturePng(page, path.join(dir, `${size.name}-${theme}-water-top-bar-ground.png`));
+  screenshots.push(file);
+  await page.evaluate(() => document.getElementById('verify-hide-bar-ink')?.remove());
+  const shot = decodePng(await readFile(file));
+  const scale = shot.width / size.width;
+  const seen = inks.map((one) => {
+    const [r, g, b, a = 1] = one.ink.match(/-?[\d.]+/g).map(Number);
+    const points = [];
+    for (let i = 0; i < 7; i += 1) {
+      for (let j = 0; j < 3; j += 1) {
+        const x = one.box.left + ((one.box.right - one.box.left) * (i + 0.5)) / 7;
+        const y = one.box.top + ((one.box.bottom - one.box.top) * (j + 1)) / 4;
+        points.push(pixelAt(shot, x * scale, y * scale));
+      }
+    }
+    const ratios = points.map((p) => contrast([r * a + p[0] * (1 - a), g * a + p[1] * (1 - a), b * a + p[2] * (1 - a)], p));
+    const worst = Math.min(...ratios);
+    return { text: one.text, kind: one.kind, ink: one.ink, contrast: Number(worst.toFixed(2)), ground: points[ratios.indexOf(worst)] };
+  });
+  const kinds = new Set(seen.map((one) => one.kind));
+  recordCheck(
+    checks,
+    `water-${size.name}-${theme}-top-bar-ink-reads-4-5-on-the-glass-over-the-water`,
+    seen.length >= 3 &&
+      seen.every((one) => one.contrast >= 4.5) &&
+      kinds.has('count') &&
+      (size === PHONE || ['figure-unit', 'view', 'dot'].every((kind) => kinds.has(kind))),
+    { worst: Math.min(...seen.map((one) => one.contrast)), seen, shot: path.basename(file) },
+  );
+}
+
 async function openWall(page, cfg, view, { reduced = false, theme }) {
   await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM(theme), ...(reduced ? [REDUCED] : [])] });
   await page.goto(`${cfg.webUrl}/`);
@@ -185,6 +362,8 @@ async function checkOneWall(ctx, size, theme, brightest) {
     { ...seen, advanced, inGap, inMargin, shot: path.basename(file) },
   );
 
+  await checkBarInk(ctx, size, theme);
+
   // The last page: Fin. and its figures are white, and white holds 4.5:1 against the brightest water there is
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForSelector('[data-testid="wall-colophon"]', { state: 'visible', timeout: 5_000 });
@@ -218,6 +397,7 @@ async function checkOneWall(ctx, size, theme, brightest) {
       contrast([255, 255, 255], water.brightest) >= 4.5,
     { ...ink, deep: water.deep, brightest: water.brightest.map(Math.round), contrast: contrast([255, 255, 255], water.brightest) },
   );
+  await checkInkOnWater(ctx, `water-${size.name}-${theme}-colophon-text-holds-4-5-on-the-brightest-water`, ['.sz-colophon'], water.brightest, 6);
   if (size === DESK) {
     screenshots.push(await capturePng(page, path.join(dir, `${size.name}-${theme}-water-wall-foot.png`)));
   }
@@ -292,12 +472,15 @@ async function checkNoWaterElsewhere(ctx) {
   );
 }
 
-/** The public collection's wall hangs on the same water, and its name and lead are white on it. */
-async function checkCollection(ctx) {
-  const { page, cfg, checks } = ctx;
+/** The public collection's wall hangs on the same water, and its name, lead and counts are white on it. */
+async function checkCollection(ctx, theme, brightest) {
+  const { page, cfg, checks, screenshots, dir } = ctx;
   await setViewport(page, DESK);
-  await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
-  await page.evaluate(({ key }) => localStorage.setItem(key, 'wall'), { key: VIEW });
+  await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM(theme)] });
+  await page.evaluate(({ key }) => {
+    localStorage.setItem(key, 'wall');
+    localStorage.removeItem('shizuku-theme');
+  }, { key: VIEW });
   await page.goto(`${cfg.webUrl}/c/${encodeURIComponent(cfg.seed.publicCollectionSlugs[0])}`);
   await page.waitForSelector('[data-testid="collection-heading"] h1', { state: 'visible', timeout: 10_000 });
   await page.waitForFunction(
@@ -314,10 +497,109 @@ async function checkCollection(ctx) {
   }));
   recordCheck(
     checks,
-    'water-public-collection-wall-hangs-on-water-with-a-white-name',
+    `water-public-collection-${theme}-wall-hangs-on-water-with-a-white-name`,
     seen.canvases === 1 && ['webgpu', 'webgl2'].includes(seen.renderer) && seen.name === 'rgb(255, 255, 255)' && seen.gap === 10,
     seen,
   );
+  // The name, the lead, and the line of counts and links under it: each pure white, none fainter than 4.5:1
+  const ink = await checkInkOnWater(
+    ctx,
+    `water-public-collection-${theme}-opening-text-holds-4-5-on-the-brightest-water`,
+    ['.sz-opening-text'],
+    brightest[theme].brightest,
+    3,
+    { ok: (all) => all.every((one) => one.ink[3] === 1 && one.opacity === 1) },
+  );
+  screenshots.push(await capturePng(page, path.join(dir, `desktop-1440-${theme}-water-collection-opening.png`)));
+  return ink;
+}
+
+/** An empty search on the wall: the notice's title and its button are white on the water. */
+async function checkNotice(ctx, theme, brightest) {
+  const { page, cfg, screenshots, dir } = ctx;
+  await setViewport(page, DESK);
+  await openWall(page, cfg, 'wall', { theme });
+  await page.goto(`${cfg.webUrl}/?q=qwxz-nowhere`);
+  await page.waitForSelector('.sz-notice h2', { state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(600);
+  await checkInkOnWater(
+    ctx,
+    `water-${theme}-empty-search-notice-holds-4-5-on-the-brightest-water`,
+    ['.sz-notice'],
+    brightest[theme].brightest,
+    2,
+    { ok: (all) => all.some((one) => one.where.startsWith('h2')) && all.some((one) => one.where.startsWith('button')) && all.every((one) => one.ink[3] === 1) },
+  );
+  screenshots.push(await capturePng(page, path.join(dir, `desktop-1440-${theme}-water-notice.png`)));
+}
+
+/** Makes the page's own requests fail the way a dead network does: the next pages, or the first one. */
+const FAIL_REQUESTS = `(() => {
+  const real = window.fetch;
+  window.fetch = async (url, init) => {
+    const mode = sessionStorage.getItem('verify-fail');
+    if (typeof url === 'string' && url.includes('/api/v1/public/')) {
+      if (mode === 'more') {
+        url = url.replace('limit=40', 'limit=3');
+        if (/[?&]cursor=/.test(url)) throw new TypeError('Failed to fetch');
+      } else if (mode === 'first') {
+        throw new TypeError('Failed to fetch');
+      }
+    }
+    return real(url, init);
+  };
+})()`;
+
+/**
+ * When the next page of the wall cannot be fetched the strip says so in its own pale banner with dark ink, and its
+ * retry keeps the colours of that banner (it once went transparent and white on it, 1.1:1). When the first page cannot
+ * be fetched the error state stands on the water, and its retry is a white outline.
+ */
+async function checkLoadFailures(ctx, brightest) {
+  const { page, cfg, screenshots, dir } = ctx;
+  await setViewport(page, DESK);
+  await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: FAIL_REQUESTS });
+  try {
+    await page.evaluate(({ key }) => {
+      localStorage.setItem(key, 'wall');
+      localStorage.removeItem('shizuku-theme');
+    }, { key: VIEW });
+    for (const theme of ['light', 'dark']) {
+      await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM(theme)] });
+      await page.evaluate(() => sessionStorage.setItem('verify-fail', 'more'));
+      await page.goto(`${cfg.webUrl}/`);
+      await page.waitForSelector('.sz-load-more [data-testid="error-banner"]', { state: 'visible', timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await checkInkOnWater(
+        ctx,
+        `water-${theme}-load-more-failure-banner-keeps-its-own-ground-and-its-retry-reads`,
+        ['.sz-load-more'],
+        brightest[theme].brightest,
+        2,
+        // The retry sits on the banner's own ground, not on the water, and reads on it
+        { ok: (all) => all.some((one) => one.text === '重试' && one.ground.join() !== brightest[theme].brightest.map(Math.round).join()) },
+      );
+      screenshots.push(await capturePng(page, path.join(dir, `desktop-1440-${theme}-water-load-more-failure.png`)));
+
+      await page.evaluate(() => sessionStorage.setItem('verify-fail', 'first'));
+      await page.goto(`${cfg.webUrl}/`);
+      await page.waitForSelector('[data-testid="error-state"] [data-testid="retry-button"]', { state: 'visible', timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await checkInkOnWater(
+        ctx,
+        `water-${theme}-first-page-error-state-holds-4-5-on-the-brightest-water`,
+        ['.sz-error-state'],
+        brightest[theme].brightest,
+        2,
+        { ok: (all) => all.some((one) => one.text.includes('重试')) && all.every((one) => one.ink[3] === 1) },
+      );
+      screenshots.push(await capturePng(page, path.join(dir, `desktop-1440-${theme}-water-error-state.png`)));
+    }
+  } finally {
+    await page.evaluate(() => sessionStorage.removeItem('verify-fail'));
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
 }
 
 /** In the page: the hall's floor against the horizon, and each work's reflection against it. */
@@ -418,7 +700,11 @@ export async function checkWater(ctx) {
     await checkHallFloor(ctx, DESK, 'dark');
     await checkHallFloor(ctx, PHONE, 'light');
     await checkHallFloor(ctx, DESK, 'light', { reduced: true });
-    await checkCollection(ctx);
+    await checkCollection(ctx, 'light', brightest);
+    await checkCollection(ctx, 'dark', brightest);
+    await checkNotice(ctx, 'light', brightest);
+    await checkNotice(ctx, 'dark', brightest);
+    await checkLoadFailures(ctx, brightest);
     await checkNoWaterElsewhere(ctx);
   } finally {
     await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
