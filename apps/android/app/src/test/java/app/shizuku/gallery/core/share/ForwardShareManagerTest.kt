@@ -260,7 +260,8 @@ class ForwardShareManagerTest {
     @Test
     fun prepareForwardFileMatchesRealImageMagicBytesExtensionForExactFileProviderMime() = runTest {
         val cacheDir = tempFolder.newFolder("shared_forward_magic")
-        val manager = ForwardShareManager(forwardCacheDir = cacheDir)
+        val virtualNow = 1_760_000_000_000L
+        val manager = ForwardShareManager(forwardCacheDir = cacheDir, clockMs = { virtualNow })
         val realWebpHeader = byteArrayOf(
             'R'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 'F'.code.toByte(),
             0x20, 0x00, 0x00, 0x00,
@@ -283,6 +284,7 @@ class ForwardShareManagerTest {
         assertEquals("image/webp", prepared.mimeType)
         assertTrue("Expected .webp extension, got ${prepared.file.name}", prepared.file.name.endsWith(".webp"))
         assertTrue(prepared.file.exists())
+        assertEquals(virtualNow, prepared.file.lastModified())
         assertArrayEquals(realWebpHeader, prepared.file.readBytes())
         assertEquals(1, cacheDir.listFiles()?.size ?: 0)
     }

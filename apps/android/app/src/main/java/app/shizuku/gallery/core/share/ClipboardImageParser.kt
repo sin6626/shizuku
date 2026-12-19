@@ -81,9 +81,15 @@ object NoOpClipboardGateway : ClipboardGateway {
     override fun writeImageUri(uri: Uri, mimeType: String, label: String): ClipboardMetadata? = null
 }
 
-class AndroidClipboardGateway(
+class AndroidClipboardGateway internal constructor(
     context: Context,
+    private val setPrimaryClipAction: (ClipboardManager, ClipData) -> Unit,
 ) : ClipboardGateway {
+    constructor(context: Context) : this(
+        context = context,
+        setPrimaryClipAction = { manager, clip -> manager.setPrimaryClip(clip) },
+    )
+
     private val appContext: Context = context.applicationContext
     private val clipboardManager: ClipboardManager? =
         appContext.getSystemService(ClipboardManager::class.java)
@@ -160,7 +166,11 @@ class AndroidClipboardGateway(
             putBoolean(ClipboardGateway.EXTRA_SELF_COPIED_IMAGE, true)
         }
         clip.description.extras = extras
-        manager.setPrimaryClip(clip)
+        try {
+            setPrimaryClipAction(manager, clip)
+        } catch (err: SecurityException) {
+            throw IllegalStateException("写入系统剪贴板失败，请保持应用在前台重试", err)
+        }
         return peekMetadata() ?: extractMetadata(clip.description).copy(isSelfCopied = true)
     }
 

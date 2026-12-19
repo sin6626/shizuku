@@ -368,4 +368,25 @@ class ClipboardImageParserTest {
         }
         Unit
     }
+
+    @Test
+    fun androidClipboardGatewayWrapsSecurityExceptionOnWriteImageUriWithChineseMessage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val gateway = AndroidClipboardGateway(
+            context = context,
+            setPrimaryClipAction = { _, _ -> throw SecurityException("Background clipboard write denied") },
+        )
+        val uri = Uri.parse("content://${context.packageName}.fileprovider/shared_forward/sample.png")
+
+        val thrown = try {
+            gateway.writeImageUri(uri = uri, mimeType = "image/png")
+            null
+        } catch (err: IllegalStateException) {
+            err
+        }
+
+        assertNotNull("Expected SecurityException to be wrapped as IllegalStateException", thrown)
+        assertEquals("写入系统剪贴板失败，请保持应用在前台重试", thrown!!.message)
+        assertTrue(thrown.cause is SecurityException)
+    }
 }

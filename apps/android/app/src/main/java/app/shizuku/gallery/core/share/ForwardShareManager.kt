@@ -158,6 +158,7 @@ class ForwardShareManager(
             } else {
                 initialFile
             }
+            runCatching { finalFile.setLastModified(clockMs()) }
             cleanupExpired(excludeFile = finalFile)
             PreparedForwardMedia(file = finalFile, mimeType = effectiveMime)
         }
