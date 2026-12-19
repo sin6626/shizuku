@@ -260,3 +260,32 @@
 
 - **不做项**：不修改 Web 端与服务端；不做后台常驻服务监听剪贴板；不做剪贴板纯文本或推文链接自动抓图；不修改 Room 数据库表结构与迁移版本；不自动打 `v0.1.4` Tag 发布正式 GitHub Release。
 - **禁碰区**：系统分享 Intent 过滤与任务栈配置、`ForwardShareManager` 无污染转发、全屏看图器缩放与下拉手势、`GalleryWall` 2 列配对算法、`GalleryDock` 既有搜索与选图语义节点、深浅主题切换机制与服务端配置鉴权流程。
+
+---
+
+## 8. v0.1.5 增量需求：Android 看图器一键复制图片到系统剪贴板
+
+本节仅覆盖 `apps/android/`。Web 端、服务端与共享协议包保持不变。
+
+### 8.1 目标场景与交互要求
+
+1. **看图器一键复制图片（零 MediaStore 污染）**：
+   - 在全屏看图器收起态操作栏中，与「转发原图」并列提供语义清晰的「复制图片」次要操作按钮（与右侧仅公开图显示的「复制公开链接」图标及「详细」图标层次分明、互不混淆）。
+   - 点击「复制图片」后在 `Dispatchers.IO` 下载无损原图到应用私有缓存 `cacheDir/shared_forward/`（绝不写入系统相册 `MediaStore`），按真实图片魔数与格式匹配扩展名（`.jpg` / `.png` / `.webp` / `.gif` / `.heic` / `.heif`）以保证 `FileProvider.getType(uri)` 返回精确 `image/*` MIME，随后经 `ClipData.newUri(contentResolver, label, contentUri)` 写入 `ClipboardManager`，支持直接粘贴到微信、QQ、X 与各类输入法。
+   - 临时缓存维持 24 小时 TTL + 文件数/总容量上限兜底（默认 `40` 个文件 / `128MB`，启动与准备时异步清理旧文件并始终保护当前新落盘文件），避免切往目标 App 粘贴前被误删。
+2. **防连点、防串图与失败兜底**：
+   - 下载落盘期间按钮显示「复制中…」且禁用点击防连点；用户翻页切换图片、关闭看图器或 ViewModel 销毁时立即取消旧任务并在写入剪贴板前二次核验当前 `mediaId`，绝不把旧图片误写入剪贴板；下载或写入失败时恢复按钮并通过 `UiFeedback(isError = true)` 给出简洁中文错误提示。
+3. **防自吞闭环**：
+   - 写入剪贴板时在 `ClipDescription.extras` 写入自家标记并同步告知 `ClipboardIngestActions` 抑制本次快照；同时沿用 `ShareIntentParser.isSafeExternalContentUri` 拦截自家 `FileProvider` authority（含正式包、`.debug` 与 `0@` 多用户前缀）。在看图器复制图片后返回主图墙或切回前台，100% 不误弹「刚复制的图片」自动浮条，手动粘贴亦明确拦截不自吞。
+4. **Android 13+ 反馈收敛与双主题窄屏合规**：
+   - 复制成功后按钮原地切换为带勾的「已复制」（`1.8s` 后自动恢复「复制图片」）；Android 13（API 33）及以上因系统自带底部剪贴板预览浮窗，不再弹出冗余顶部提示条；Android 12 及以下补充轻量提示条。
+   - 按钮、图标与状态色 100% 走 `ShizukuTheme.colors`、`4dp` 网格与 `>= 48dp` 触控热区，在 `360dp` 窄屏下与「转发原图 / 复制公开链接 / 详细」并排零裁切、零挤爆。
+
+### 8.2 可证伪验收标准（AC-23 .. AC-26）
+
+| 编号 | 维度 | 可证伪验收条件 | 验证方式 |
+| --- | --- | --- | --- |
+| **AC-23** | 一键复制原图、精确 MIME 与有界缓存 | 点击「复制图片」后原图落盘于 `cacheDir/shared_forward/`（零 MediaStore 写入）且扩展名匹配真实图片格式，经 `FileProvider` + `ClipData.newUri` 写入 `ClipboardManager` 携带精确 `image/*` MIME；`ForwardShareManager` 按 24h TTL + 数量/容量上限清理旧缓存且不误删刚复制的新文件；下载失败时抛错恢复按钮并给出中文错误提示。 | `ForwardShareManagerTest` + `ViewerExportActionsTest` + `ClipboardImageParserTest` |
+| **AC-24** | 防连点、切页/关闭取消防串图与反馈收敛 | 复制进行中再次点击不触发重复请求；翻页切图或关闭看图器时立即取消旧下载任务且写入剪贴板调用次数为 `0`；API 33+ 成功仅原地切换按钮为「已复制」不弹冗余顶部提示条，API 32 及以下同步展示轻量提示条。 | `ViewerExportActionsTest` |
+| **AC-25** | 防自吞闭环（正式包 / `.debug` / `0@`） | 在看图器复制自家 `FileProvider` 图片写入剪贴板后，回到主图墙触发前台轻检测时 `ClipboardIngestActions.bannerVisible` 保持 `false` 且 `readPrimaryClip()` 调用次数为 `0`；即便 ROM 剥离 `ClipDescription.extras` 仍被快照抑制拦截；手动点击粘贴亦因自家 authority（正式包 / `.debug` / `0@` 前缀）被拒绝不自吞。 | `ClipboardIngestActionsTest` + `ClipboardImageParserTest` + `ViewerExportActionsTest` |
+| **AC-26** | 看图器操作栏亮暗双主题、360dp 窄屏与 CI 升版 | 看图器默认态、复制中、已复制三态通过 `ThemeContractTest` 与 `assertTouchTargetsAtLeast44dp()`，在亮/暗双主题及 `360dp` 窄屏公开图（最满操作栏）下「转发原图」「复制图片」文字零截断零裁切并通过 Roborazzi 截图肉眼审查；版本号升至 `0.1.5`（`versionCode = 6`）且 `pnpm check:loc` 与 GitHub Actions `CI` 双 Job 全绿。 | `MediaViewerScreenshotTest` + `DarkThemeScreenshotTest` + `ViewerPanelTest` + `ThemeContractTest` + CI |
