@@ -31,13 +31,14 @@ function sum(values: readonly number[]): number {
 /**
  * Public wall rows for a container width. Every row is close to one height, so no picture hangs much larger than
  * the others; rows may stretch a little further than the library's (a phone's further still) to reach the right edge.
+ * The gap is wide enough for the water behind the wall to show between the pictures.
  */
 export function wallRowsFor(width: number, viewportHeight: number): RowOptions {
   if (width < 700) {
-    return { gap: 4, rowHeight: 200, stretch: 0.3, fill: true };
+    return { gap: 6, rowHeight: 200, stretch: 0.3, fill: true };
   }
   const rowHeight = Math.round(Math.min(360, Math.max(240, viewportHeight * 0.38)));
-  return { gap: 4, rowHeight, stretch: 0.2, fill: true };
+  return { gap: 10, rowHeight, stretch: 0.2, fill: true };
 }
 
 export interface RowOptions {

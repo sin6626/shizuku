@@ -56,7 +56,7 @@ export function ErrorState({
     <div
       role="alert"
       data-testid="error-state"
-      className="flex min-h-[48vh] w-full flex-col items-center justify-center gap-5 px-6 text-center"
+      className="sz-error-state flex min-h-[48vh] w-full flex-col items-center justify-center gap-5 px-6 text-center"
     >
       <p className="text-[18px] font-medium">{message}</p>
       {button}

@@ -11,6 +11,7 @@ import { Colophon } from './Colophon';
 import { ErrorState } from './ErrorState';
 import { LoadMore } from './LoadMore';
 import { WallRows } from './WallRows';
+import { WaterCanvas } from './WaterCanvas';
 import { WallTile } from './WallTile';
 
 const HallView = lazy(() => import('./HallView').then((mod) => ({ default: mod.HallView })));
@@ -39,7 +40,17 @@ export interface PublicGalleryContentProps {
   readonly testId: string;
 }
 
-export function PublicGalleryContent({
+/** The pictures of a public page in the chosen way of hanging; the wall hangs on moving water, the others do not. */
+export function PublicGalleryContent(props: PublicGalleryContentProps) {
+  return (
+    <>
+      {props.viewMode === 'wall' && <WaterCanvas kind="wall" />}
+      <PublicGalleryBody {...props} />
+    </>
+  );
+}
+
+function PublicGalleryBody({
   viewMode,
   items,
   total,

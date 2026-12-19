@@ -1,11 +1,11 @@
 import type { PublicCollectionDTO, PublicMediaDTO } from '@shizuku/shared';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { wallRowsFor } from '../lib/gallery-layout';
 import { useCopyLink } from '../lib/use-copy-link';
 import { useContentWidth } from './PositionedGrid';
 
 const PHONE_WIDTH = 700;
-const GAP = 6;
 /** Clear space between the name and the pictures. */
 const AIR = 48;
 /** The display voice's letter-spacing, as gallery.css sets it on collection names. */
@@ -79,6 +79,8 @@ export function CollectionOpening({
 }: CollectionOpeningProps) {
   const [ref, width] = useContentWidth<HTMLElement>();
   const phone = width < PHONE_WIDTH;
+  // The same gap as the rows of the wall below it
+  const { gap } = wallRowsFor(width, window.innerHeight);
   const ratios = items.map((item) => item.width / item.height);
   const height = phone
     ? width / ratios[0]!
@@ -91,9 +93,9 @@ export function CollectionOpening({
   while (
     !phone &&
     used < items.length &&
-    taken + GAP + height * ratios[used]! + AIR + nameWidth <= width
+    taken + gap + height * ratios[used]! + AIR + nameWidth <= width
   ) {
-    taken += GAP + height * ratios[used]!;
+    taken += gap + height * ratios[used]!;
     used += 1;
   }
   const fontSize = phone
@@ -106,7 +108,7 @@ export function CollectionOpening({
         ref={ref}
         data-testid="collection-heading"
         className="sz-opening"
-        style={{ gridTemplateColumns: `minmax(0, 1fr) ${taken}px` }}
+        style={{ gridTemplateColumns: `minmax(0, 1fr) ${taken}px`, '--gap-wall': `${gap}px` } as CSSProperties}
       >
         {width > 0 && (
           <>

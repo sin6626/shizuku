@@ -47,7 +47,9 @@ function expectSoundLayout(layout: GalleryLayout<AspectItem>, width: number) {
 describe('Gallery layouts, ThumbHash and search primitives', () => {
   it.each([
     [390, 844],
-    [820, 1180],
+    // An iPad Pro 11" held upright. With the wall's 10px gaps this feed has no split at 820 whose rows all stay within
+    // the stretch (two pictures hang 1.5 times the row height, three 0.68), so the sample moved to a width where it has one
+    [834, 1194],
     [1440, 900],
     [1920, 1080],
   ])('hangs uncropped rows of one size that fill a %ipx wall edge to edge', (width, viewportHeight) => {

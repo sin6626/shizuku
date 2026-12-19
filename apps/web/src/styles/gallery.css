@@ -413,7 +413,15 @@
 }
 
 .sz-wall {
-  padding: 0 var(--edge) var(--edge);
+  /* Water shows between the pictures and round them, so the wall keeps wider edges than the bars above it (--edge) */
+  --wall-edge: 28px;
+  padding: 0 var(--wall-edge) var(--wall-edge);
+}
+
+@media (max-width: 699px) {
+  .sz-wall {
+    --wall-edge: 12px;
+  }
 }
 
 /* ---- Collection opening ---- */

@@ -1,0 +1,59 @@
+/* ---- Moving water (components/WaterCanvas.tsx, lib/water): behind the public wall, and as the thin floor of the hall ----
+   The canvas is a fixed layer at z-index -1 inside the isolated page, so everything else of the page hangs in front of
+   it. Its colours are not written here: the renderer's own table (lib/water/looks.ts) is the one place, and it passes
+   the wall's deep colour on as --water-deep for the page's edges. */
+.sz-water {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sz-water > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sz-page[data-view="wall"] {
+  isolation: isolate;
+}
+
+/* The overscroll, and the strip a scrollbar leaves, are water too, not a white edge */
+html:has(.sz-page[data-view="wall"]) {
+  background: var(--water-deep, var(--color-bg));
+}
+
+/* ---- White on the water ----
+   The wall's own text (not the glass top bar's, which keeps its dark ink over the blue it lets through, and not the
+   labels inside pictures) turns white, by taking the text, line and accent-ink tokens as white values. Plain white is
+   kept for what must read at the water's brightest (Fin. and its figures, the lead of a collection); the water's
+   brightest colour is capped so that white has 4.5:1 against it (lib/water/looks.ts). */
+.sz-page[data-view="wall"] :is(.sz-colophon, .sz-opening-text, .sz-notice, .sz-load-more, .sz-error-state) {
+  --color-text: #ffffff;
+  --color-text-secondary: rgb(255 255 255 / 0.9);
+  --color-text-tertiary: rgb(255 255 255 / 0.72);
+  --color-accent-ink: #ffffff;
+  --color-sky-900: #ffffff;
+  --color-line: rgb(255 255 255 / 0.28);
+  --color-line-strong: rgb(255 255 255 / 0.5);
+  --color-fill: rgb(8 48 92 / 0.32);
+  color: var(--color-text);
+}
+
+/* The last page is pure white throughout: it hangs under the last row, where the light is brightest */
+.sz-page[data-view="wall"] .sz-colophon {
+  --color-text-secondary: #ffffff;
+  --color-text-tertiary: #ffffff;
+}
+
+/* A button on the water is a white outline, so it never lightens the water under its white text */
+.sz-page[data-view="wall"] :is(.sz-notice, .sz-load-more, .sz-error-state) .sz-btn {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+  color: #ffffff;
+}
+
+.sz-page[data-view="wall"] :is(.sz-notice, .sz-load-more, .sz-error-state) .sz-btn:hover {
+  background: rgb(8 48 92 / 0.32);
+}

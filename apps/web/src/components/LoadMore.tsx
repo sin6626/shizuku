@@ -30,7 +30,7 @@ export function LoadMore({ pages }: { readonly pages: MorePages }) {
     return null;
   }
   return (
-    <div ref={ref} className="flex shrink-0 justify-center px-4 py-8">
+    <div ref={ref} className="sz-load-more flex shrink-0 justify-center px-4 py-8">
       {error ? (
         <ErrorState compact message={error} onRetry={load} />
       ) : (
