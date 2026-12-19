@@ -1,6 +1,7 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { backToStart } from '../lib/back-to-start';
 import { MAX_FRAMES, rulerMarks, sampleEvenly } from '../lib/colophon';
 import { useReducedMotionFlag } from '../lib/motion';
 import { DropLine, type DropLineHandle } from './DropLine';
@@ -123,16 +124,7 @@ export function Colophon({
           type="button"
           className="sz-colophon-up"
           data-testid="colophon-back-to-top"
-          onClick={(event) => {
-            const behavior = reduced ? 'auto' : 'smooth';
-            // The hall walks sideways in itself: its top is where it starts, on the left
-            const hall = event.currentTarget.closest('.sz-hall');
-            if (hall) {
-              hall.scrollTo({ left: 0, behavior });
-            } else {
-              window.scrollTo({ top: 0, behavior });
-            }
-          }}
+          onClick={() => backToStart(reduced)}
         >
           <span aria-hidden="true">↑</span>
           回到顶部

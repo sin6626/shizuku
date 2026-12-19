@@ -1,8 +1,10 @@
 import type { PublicCollectionDTO, PublicOwnerDTO } from '@shizuku/shared';
 import { Lock } from 'kubai-icons-react/line';
-import { useEffect, useRef } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, type MouseEvent } from 'react';
+import { Link, useLocation } from 'react-router';
 
+import { backToStart } from '../lib/back-to-start';
+import { useReducedMotionFlag } from '../lib/motion';
 import type { ParsedPublicSearch } from '../lib/search';
 import { useTurnLink } from '../lib/use-turn-link';
 import type { ViewMode } from '../lib/view-mode';
@@ -143,6 +145,17 @@ export function PublicTopBar({
   onSearch,
 }: PublicTopBarProps) {
   const enterLibrary = useTurnLink('/library', 'in');
+  const location = useLocation();
+  const reduced = useReducedMotionFlag();
+  // Already on the whole wall, the name has nowhere to go: it takes the visitor back to where the wall starts
+  const goHome = (event: MouseEvent<HTMLAnchorElement>) => {
+    const home = location.pathname === '/' && location.search === '';
+    if (!home || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    backToStart(reduced);
+  };
   const here = collections.find((col) => col.slug === activeSlug);
   const searching = searchQuery.length > 0 || searchTag.length > 0;
 
@@ -154,7 +167,7 @@ export function PublicTopBar({
       className="sz-top"
     >
       <div className="sz-top-left">
-        <Link to="/" className="sz-brand" aria-label="Shizuku 首页">
+        <Link to="/" className="sz-brand" aria-label="Shizuku 首页" data-testid="brand-home" onClick={goHome}>
           <BrandMark />
         </Link>
         {owner !== null && wallCount !== null && <Byline owner={owner} count={wallCount} />}
