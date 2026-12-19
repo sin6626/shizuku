@@ -111,7 +111,7 @@ class ForwardShareManager(
      * Downloads the lossless original image (via signed `originalUrl` from the detail API) into
      * `cacheDir/shared_forward/` without touching MediaStore. Never silently downgrades to the
      * compressed display image if fetching the original fails. Ensures the file extension matches
-     * the real image magic bytes so FileProvider.getType(uri) reports an exact `image/*` MIME.
+     * the real image magic bytes so FileProvider.getType(uri) reports an exact image MIME type.
      */
     suspend fun prepareForwardFile(
         media: AdminMediaDto,
