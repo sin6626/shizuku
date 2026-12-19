@@ -259,12 +259,63 @@
   outline-offset: 2px;
 }
 
-/* In the hall the last page hangs on the wall like one more work, between the bar and the horizon */
-.sz-hall .sz-colophon {
+/* On the wall the last page is the hairline and one line, close under the last row */
+.sz-colophon[data-view="wall"] {
+  margin-top: 56px;
+  padding-top: 30px;
+}
+
+.sz-colophon[data-view="wall"] .sz-colophon-end {
+  margin-top: 0;
+}
+
+/* In the hall the last page is one more stretch of wall with nothing on it, its label hung where a landscape's would
+   be (the share HallView gives a landscape is 0.56 of the wall). The room above the label gives way before the label
+   leaves the wall, so however tall the label grows it ends at least 24px over the horizon */
+.sz-hall .sz-colophon-hall {
+  display: flex;
   flex: none;
-  width: min(480px, 80vw);
-  margin: 0 12vw 0 0;
-  padding: 28px 0 0;
+  flex-direction: column;
+  align-self: stretch;
+  width: calc(var(--wall) * 0.56);
+  margin: 0;
+  padding: 0;
+}
+
+.sz-colophon-hall::before {
+  content: "";
+  flex: 0 1 calc(var(--wall) * 0.78 + 16px);
+  min-height: 0;
+}
+
+.sz-colophon-label {
+  display: grid;
+  flex: none;
+  justify-items: start;
+  gap: 4px;
+}
+
+.sz-colophon-label .sz-colophon-title {
+  margin-bottom: 4px;
+  line-height: 1;
+}
+
+.sz-colophon-label .sz-colophon-up {
+  margin: 6px 0 0 -10px;
+}
+
+/* The room's horizon, drawn by the last page while it is there so a drop can bend it; the plain one steps aside */
+.sz-colophon-horizon {
+  position: fixed;
+  right: 0;
+  bottom: var(--horizon);
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sz-page[data-view="hall"]:has(.sz-colophon-horizon)::after {
+  content: none;
 }
 
 .sz-index .sz-colophon {
@@ -356,6 +407,22 @@
   .sz-colophon {
     margin-top: 64px;
     padding: 22px 0 32px;
+  }
+
+  .sz-colophon[data-view="wall"] {
+    margin-top: 40px;
+    padding-top: 26px;
+  }
+
+  /* A phone's hall centres each stretch of wall; the last one is a screen wide, its label in the middle of it */
+  .sz-hall .sz-colophon-hall {
+    justify-content: center;
+    width: calc(100vw - 48px);
+    scroll-snap-align: center;
+  }
+
+  .sz-colophon-hall::before {
+    flex-basis: 0;
   }
 
   .sz-colophon-strip {

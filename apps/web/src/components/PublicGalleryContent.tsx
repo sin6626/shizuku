@@ -119,7 +119,7 @@ export function PublicGalleryContent({
   const tail = (
     <>
       <LoadMore pages={more} />
-      {!more.hasMore && !hasFilters && <Colophon items={hung} keeper={keeper} />}
+      {!more.hasMore && !hasFilters && <Colophon items={hung} keeper={keeper} view={viewMode} />}
     </>
   );
   const shared = { ariaLabel, testId, onOpenLightbox: openLightbox };

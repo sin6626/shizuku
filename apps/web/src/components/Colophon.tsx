@@ -2,8 +2,9 @@ import type { PublicMediaDTO } from '@shizuku/shared';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { backToStart } from '../lib/back-to-start';
-import { MAX_FRAMES, rulerMarks, sampleEvenly } from '../lib/colophon';
+import { dateSpan, MAX_FRAMES, rulerMarks, sampleEvenly } from '../lib/colophon';
 import { useReducedMotionFlag } from '../lib/motion';
+import type { ViewMode } from '../lib/view-mode';
 import { DropLine, type DropLineHandle } from './DropLine';
 import { DropNo, formatDropDate } from './DropNo';
 
@@ -67,68 +68,111 @@ function Ruler({ times }: { readonly times: readonly number[] }) {
 }
 
 /**
- * The last page of a wall, once every picture is in: the whole wall on one strip of film, the days it took on a ruler,
- * then Fin., who kept it, the run of drops and how many, and the way back to the top. The hairline across the top is
- * quiet; pressed, it takes a drop where it was pressed, and pressing Fin. drops one over it.
+ * The last page of a list, once every picture is in, said the way its view hangs: the wall ends on its hairline and one
+ * line (Fin., who kept it, the run of drops, how many, the days); the index adds the whole list on one strip of film
+ * and its days on a ruler; the hall hangs one more label after its last work, on a stretch of empty wall, and drops
+ * onto its horizon. Pressed, the line takes a drop where it was pressed, and pressing Fin. drops one under or over it.
  */
 export function Colophon({
   items,
   keeper,
+  view,
 }: {
   readonly items: readonly PublicMediaDTO[];
   readonly keeper: string | null;
+  readonly view: ViewMode;
 }) {
   const line = useRef<DropLineHandle>(null);
   const edgeRef = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotionFlag();
   const times = useMemo(() => items.map((item) => item.createdAt), [items]);
   const count = items.length;
-  const [first, last] = [formatDropDate(Math.min(...times)), formatDropDate(Math.max(...times))];
+  const span = dateSpan(formatDropDate(Math.min(...times)), formatDropDate(Math.max(...times)));
+  const hall = view === 'hall';
 
-  /** Drops onto the line above the given point on the screen. */
-  const dropAbove = (x: number) => {
+  /** Drops onto the line at the given point across the screen. */
+  const dropAt = (x: number) => {
     const edge = edgeRef.current!.getBoundingClientRect();
     line.current?.drop((x - edge.left) / edge.width);
   };
 
+  const title = (
+    <p
+      className="sz-colophon-title"
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        dropAt(box.left + box.width / 2);
+      }}
+    >
+      Fin.
+    </p>
+  );
+  const keeperName = keeper !== null && <span className="sz-colophon-keeper">{keeper}</span>;
+  const run = (
+    <DropNo n={count} from={1} said={count === 1 ? '第 1 张' : `第 1 至 ${count} 张`} testId="colophon-run" />
+  );
+  const days = (
+    <span className="sz-no" data-testid="colophon-days">
+      {span}
+    </span>
+  );
+  const back = (
+    <button
+      type="button"
+      className="sz-colophon-up"
+      data-testid="colophon-back-to-top"
+      onClick={() => backToStart(reduced)}
+    >
+      <span aria-hidden="true">{hall ? '←' : '↑'}</span>
+      {hall ? '回到开头' : '回到顶部'}
+    </button>
+  );
+
+  if (hall) {
+    return (
+      <footer className="sz-colophon sz-colophon-hall" data-testid="wall-colophon" data-view={view}>
+        {/* The horizon itself takes the drop; it stays where the room's horizon is, under the walk */}
+        <span ref={edgeRef} className="sz-colophon-horizon" aria-hidden="true">
+          <DropLine ref={line} testId="colophon-line" />
+        </span>
+        <div className="sz-colophon-label">
+          {title}
+          <p className="sz-colophon-note">
+            {run}
+            <span>共 {count} 张</span>
+          </p>
+          <p className="sz-colophon-note">
+            {keeperName}
+            {days}
+          </p>
+          {back}
+        </div>
+      </footer>
+    );
+  }
+
   return (
-    <footer className="sz-colophon" data-testid="wall-colophon">
-      <span ref={edgeRef} className="sz-colophon-edge" onClick={(event) => dropAbove(event.clientX)}>
+    <footer className="sz-colophon" data-testid="wall-colophon" data-view={view}>
+      <span ref={edgeRef} className="sz-colophon-edge" onClick={(event) => dropAt(event.clientX)}>
         <DropLine ref={line} testId="colophon-line" />
       </span>
-      <FilmStrip items={items} />
-      <Ruler times={times} />
+      {view === 'index' && (
+        <>
+          <FilmStrip items={items} />
+          <Ruler times={times} />
+        </>
+      )}
       <div className="sz-colophon-end">
-        <p
-          className="sz-colophon-title"
-          onClick={(event) => {
-            const title = event.currentTarget.getBoundingClientRect();
-            dropAbove(title.left + title.width / 2);
-          }}
-        >
-          Fin.
-        </p>
+        {title}
         <p className="sz-colophon-note">
-          {keeper !== null && <span className="sz-colophon-keeper">{keeper}</span>}
-          <DropNo
-            n={count}
-            from={1}
-            said={count === 1 ? '第 1 张' : `第 1 至 ${count} 张`}
-            testId="colophon-run"
-          />
+          {keeperName}
+          {run}
           <span>
-            共 {count} 张<span className="sr-only">，{first === last ? first : `${first} 至 ${last}`}</span>
+            共 {count} 张{view === 'index' && <span className="sr-only">，{span.replace(' — ', ' 至 ')}</span>}
           </span>
+          {view === 'wall' && days}
         </p>
-        <button
-          type="button"
-          className="sz-colophon-up"
-          data-testid="colophon-back-to-top"
-          onClick={() => backToStart(reduced)}
-        >
-          <span aria-hidden="true">↑</span>
-          回到顶部
-        </button>
+        {back}
       </div>
     </footer>
   );

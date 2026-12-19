@@ -75,3 +75,14 @@ export function rulerMarks(times: readonly number[]): RulerMarks {
     }),
   };
 }
+
+/**
+ * The days a wall was kept, as its last page writes them: one date for a single day, the year once when both ends
+ * share it (`2026.12.04 — 12.19`), both years otherwise. Both ends come written as `YYYY.MM.DD`.
+ */
+export function dateSpan(first: string, last: string): string {
+  if (first === last) {
+    return first;
+  }
+  return first.slice(0, 5) === last.slice(0, 5) ? `${first} — ${last.slice(5)}` : `${first} — ${last}`;
+}

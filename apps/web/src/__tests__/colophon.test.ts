@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rulerMarks, sampleEvenly } from '../lib/colophon';
+import { dateSpan, rulerMarks, sampleEvenly } from '../lib/colophon';
 
 const day = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime();
 
@@ -42,5 +42,12 @@ describe('the wall’s last page', () => {
     const marks = rulerMarks([day(2026, 12, 17), day(2026, 12, 17, 18)]);
     expect(marks.days).toEqual([0]);
     expect(marks.months).toEqual([]);
+  });
+
+  it('writes the days once for one day, the year once within a year, and both years across them', () => {
+    expect(dateSpan('2026.12.19', '2026.12.19')).toBe('2026.12.19');
+    expect(dateSpan('2026.12.04', '2026.12.19')).toBe('2026.12.04 — 12.19');
+    expect(dateSpan('2026.11.28', '2026.12.19')).toBe('2026.11.28 — 12.19');
+    expect(dateSpan('2025.12.30', '2026.01.02')).toBe('2025.12.30 — 2026.01.02');
   });
 });
