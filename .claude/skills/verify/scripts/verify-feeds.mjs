@@ -74,6 +74,11 @@ async function checkLastPage(page, checks, feed, items, endedEarly) {
     requestAnimationFrame(() => requestAnimationFrame(done));
     setTimeout(done, 1_000);
   }));
+  // The water line follows the page on the frame after a scroll or a resize; a window the machine is slow to draw for
+  // is given a moment to catch up before its level is read (a level still short at the end then fails the check below)
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid="water-line"]').dataset.level === '1.000', undefined, { timeout: 3_000 })
+    .catch(() => {});
   const end = await page.evaluate((times) => {
     const colophon = document.querySelector('[data-testid="wall-colophon"]');
     const label = colophon.querySelector('.sz-colophon-label') ?? colophon;
