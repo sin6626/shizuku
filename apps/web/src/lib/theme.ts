@@ -13,6 +13,12 @@ export type Theme = 'light' | 'dark';
 export const THEME_STORAGE_KEY = 'shizuku-theme';
 /** The canvas each theme paints first; index.html and the dark tokens use the same two values. */
 export const THEME_CANVAS: Record<Theme, string> = { light: '#ffffff', dark: '#0f1318' };
+/**
+ * The wall's water at its deepest, which index.html paints behind a cold load of the wall before any script or
+ * stylesheet has arrived; styles/water.css keeps it as `--water-cold` for the moment after, and `lib/water/looks.ts`
+ * is where it comes from (`theme.test.ts` holds the three together).
+ */
+export const THEME_COLD_WATER: Record<Theme, string> = { light: '#0b4f9e', dark: '#0a1a2e' };
 export const THEME_PREFERENCES: readonly ThemePreference[] = ['system', 'light', 'dark'];
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';

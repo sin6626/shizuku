@@ -26,9 +26,19 @@
   isolation: isolate;
 }
 
-/* The overscroll, and the strip a scrollbar leaves, are water too, not a white edge */
+/* The overscroll, and the strip a scrollbar leaves, are water too, not a white edge. Until the water has said its own
+   colour (--water-deep) the page's edges are the deepest blue it can be, which is what index.html painted before the
+   page came, so a cold load never shows white between the two. */
+html {
+  --water-cold: #0b4f9e;
+}
+
+html[data-theme="dark"] {
+  --water-cold: #0a1a2e;
+}
+
 html:has(.sz-page[data-view="wall"]) {
-  background: var(--water-deep, var(--color-bg));
+  background: var(--water-deep, var(--water-cold));
 }
 
 /* ---- White on the water ----

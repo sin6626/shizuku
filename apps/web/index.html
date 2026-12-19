@@ -10,6 +10,9 @@
     <style>
       html { background: #ffffff; }
       html[data-theme="dark"] { background: #0f1318; color-scheme: dark; }
+      /* A cold load of the wall paints its water's deepest blue until the app has put something on the page */
+      html[data-cold-water]:not(:has(#root > *)) { background: #0b4f9e; }
+      html[data-cold-water][data-theme="dark"]:not(:has(#root > *)) { background: #0a1a2e; }
     </style>
     <script>
       (function () {
@@ -24,6 +27,15 @@
         root.style.colorScheme = theme;
         document.querySelector('meta[name="theme-color"]').content = dark ? '#0f1318' : '#ffffff';
         document.querySelector('meta[name="color-scheme"]').content = dark ? 'dark' : 'only light';
+        // The wall (and a collection's wall) hangs on water unless the visitor chose the hall or the index
+        var view = null;
+        try {
+          view = localStorage.getItem('shizuku:view');
+        } catch (e) {}
+        var path = location.pathname;
+        if (view !== 'hall' && view !== 'index' && (path === '/' || path.indexOf('/c/') === 0)) {
+          root.dataset.coldWater = '';
+        }
       })();
     </script>
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
