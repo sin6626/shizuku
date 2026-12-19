@@ -54,6 +54,10 @@ function HallWork({
           className="sz-hit"
         />
       </MediaPrint>
+      {/* Its reflection in the water under the horizon (water.css): the same thumbnail, flipped from the horizon down */}
+      <div className="sz-work-mirror" aria-hidden="true">
+        <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+      </div>
       {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}
       <figcaption>
         <span className="sz-work-name">

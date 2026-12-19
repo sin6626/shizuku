@@ -9,6 +9,13 @@
   pointer-events: none;
 }
 
+/* The hall's floor: a band from the horizon to the foot of the screen, under even the horizon's hairline (z-index -1) */
+.sz-water[data-kind="floor"] {
+  inset: auto 0 0;
+  z-index: -2;
+  height: var(--horizon);
+}
+
 .sz-water > canvas {
   display: block;
   width: 100%;
@@ -56,4 +63,42 @@ html:has(.sz-page[data-view="wall"]) {
 
 .sz-page[data-view="wall"] :is(.sz-notice, .sz-load-more, .sz-error-state) .sz-btn:hover {
   background: rgb(8 48 92 / 0.32);
+}
+
+/* ---- The hall's floor is water ----
+   The horizon stays a straight hairline (the last page's DropLine draws it again at the end and bends it for a drop).
+   Under it each work has its reflection: the work's own thumbnail, flipped from the horizon down to 0.42 of its
+   height, faint, soft, and fading downward. The box ends on the horizon: the works hang centred in the room above
+   the 120px that the horizon and the labels share, so the box starts below the work by the 120px less the horizon's
+   own height, and by half of what the work leaves unused of the wall. A phone's floor is 40px, too little for a
+   reflection, so it keeps the water and drops the reflections. */
+.sz-work-mirror {
+  position: absolute;
+  top: calc(120px - var(--horizon) + var(--wall) * (1 - var(--share)) / 2);
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.5;
+  filter: blur(1.2px);
+  transform: scaleY(-0.42);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(to top, rgb(0 0 0 / 0.7), transparent 55%);
+}
+
+.sz-work-mirror > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* At night a pale work would reflect as a bright slab, so the reflection sits a step lower */
+[data-theme="dark"] .sz-work-mirror {
+  opacity: 0.34;
+}
+
+@media (max-width: 699px) {
+  .sz-work-mirror {
+    display: none;
+  }
 }
