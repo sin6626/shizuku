@@ -22,6 +22,7 @@ interface GpuDevice {
     };
     finish(): unknown;
   };
+  readonly lost: Promise<{ readonly reason: string; readonly message: string }>;
   pushErrorScope(filter: 'validation'): void;
   popErrorScope(): Promise<{ message: string } | null>;
   destroy(): void;
@@ -80,9 +81,23 @@ export async function createWebGpuPainter(canvas: HTMLCanvasElement): Promise<Pa
     }
     context.configure({ device, format, alphaMode: 'opaque' });
     const gpuDevice = device;
+    // `destroy()` (our own dispose) reports 'destroyed'; anything else is the GPU taking the device away
+    let gone = false;
+    const lost = gpuDevice.lost.then(({ reason, message }) => {
+      if (reason === 'destroyed') {
+        return new Promise<void>(() => {});
+      }
+      gone = true;
+      console.warn(`[water] the WebGPU device was lost (${reason}): ${message}`);
+    });
     return {
       name: 'webgpu',
+      lost,
+      back: lost,
       draw({ deep, shallow, bright, scale }, t, width, height) {
+        if (gone) {
+          return;
+        }
         gpuDevice.queue.writeBuffer(
           uniforms,
           0,
