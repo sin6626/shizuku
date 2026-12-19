@@ -1,15 +1,14 @@
-/* Page turns between the public wall and the private library (lib/page-turn.ts sets html[data-turn], the centre of
-   the control that was used as --turn-x / --turn-y, and the distance to the farthest corner as --turn-r). Going in,
-   the library spreads out of the lock like a drop on paper; going back, it gathers into 「公开图墙」 and the wall is
-   there underneath. A full-screen move: 420ms on a desk, 620ms on a phone (DESIGN, part two). */
+/* Page turns between the public wall and the private library (lib/page-turn.ts sets html[data-turn] and, each frame,
+   the edge of the water as --soak). Both ways the arriving page soaks out from the control that was used, like water
+   into paper: the edge uneven, a rim of blue that dries as it spreads. 680ms on a desk, 800ms on a phone. */
 
 html[data-turn] {
-  --turn-ms: 420ms;
+  --turn-ms: 680ms;
 }
 
 @media (max-width: 699px) {
   html[data-turn] {
-    --turn-ms: 620ms;
+    --turn-ms: 800ms;
   }
 }
 
@@ -18,36 +17,52 @@ html[data-turn="out"]::view-transition-group(root) {
   animation-duration: var(--turn-ms);
 }
 
+/* The page left behind stays put under the water */
 html[data-turn="in"]::view-transition-old(root),
-html[data-turn="out"]::view-transition-new(root) {
+html[data-turn="out"]::view-transition-old(root) {
   animation: none;
 }
 
-html[data-turn="in"]::view-transition-new(root) {
-  animation: var(--turn-ms) var(--motion-curve) both sz-turn-spread;
+/* The arriving page is cut to the water's edge; the animation is the clock page-turn.ts draws the edge by */
+html[data-turn="in"]::view-transition-new(root),
+html[data-turn="out"]::view-transition-new(root) {
+  clip-path: var(--soak);
+  animation: var(--turn-ms) linear both sz-turn-soak;
 }
 
-html[data-turn="out"]::view-transition-old(root) {
-  z-index: 1;
-  animation: var(--turn-ms) var(--motion-curve) both sz-turn-gather;
-}
-
-@keyframes sz-turn-spread {
+@keyframes sz-turn-soak {
   from {
-    clip-path: circle(0 at var(--turn-x) var(--turn-y));
+    opacity: 1;
   }
+
   to {
-    clip-path: circle(var(--turn-r) at var(--turn-x) var(--turn-y));
+    opacity: 1;
   }
 }
 
-@keyframes sz-turn-gather {
-  from {
-    clip-path: circle(var(--turn-r) at var(--turn-x) var(--turn-y));
-  }
-  to {
-    clip-path: circle(0 at var(--turn-x) var(--turn-y));
-  }
+/* The wet rim: its own layer over both pages, drawn live while the water spreads */
+.sz-soak-rim {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  width: 100vw;
+  height: 100vh;
+  overflow: visible;
+  pointer-events: none;
+  view-transition-name: sz-soak-rim;
+}
+
+.sz-soak-rim path {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 10px;
+  filter: blur(6px);
+}
+
+::view-transition-group(sz-soak-rim),
+::view-transition-image-pair(sz-soak-rim),
+::view-transition-new(sz-soak-rim) {
+  animation: none;
 }
 
 /* Reduced motion: the two pages only cross-fade, 150ms */
