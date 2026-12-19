@@ -378,7 +378,9 @@ export async function runPublicWallSuite({ page, cfg, checks, screenshots }) {
       homeInspect.firstRowCount >= 2 &&
       homeInspect.firstRowRightGap === 0 &&
       homeInspect.worstCropping < 0.02 &&
-      homeInspect.pictureShare >= 0.88 &&
+      // The wall hangs on water since 2026-12-19: 28px edges and 10px gaps let it show, so about 85% of the first
+      // screen is picture rather than 88% or more (DESIGN.md, the public wall on water). Under 82% is too much water.
+      homeInspect.pictureShare >= 0.82 &&
       homeInspect.stillBlue === 0 &&
       homeInspect.tileCount === seed.publicMediaIds.length &&
       homeInspect.allHaveThumbhash &&

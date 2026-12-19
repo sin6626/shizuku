@@ -86,7 +86,8 @@ function lineAtRest() {
   const r = host.getBoundingClientRect();
   const probe = document.createElement('span');
   probe.style.color = 'var(--color-line-strong)';
-  document.body.append(probe);
+  // Read the token where the line is: on the wall's water it is a white one (water.css), elsewhere the page's blue
+  document.querySelector('[data-testid="wall-colophon"]').append(probe);
   const want = getComputedStyle(probe).color;
   probe.remove();
   const ys = [...host.querySelector('.sz-drop-rest').getAttribute('d').matchAll(/[ML]\S+ (\S+)/g)].map((m) => Number(m[1]));

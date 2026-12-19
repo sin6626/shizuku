@@ -78,6 +78,8 @@ const KEY = 'shizuku-theme';
 const DARK_CANVAS = 'rgb(15, 19, 24)';
 // The hall paints the page as its own room (--color-hall), so the reserved scrollbar strip matches it
 const DARK_HALL_FLOOR = 'rgb(17, 22, 28)';
+// The public wall hangs on water, so the page's own edges are its deep colour (lib/water/looks.ts)
+const DARK_WATER = 'rgb(10, 26, 46)';
 const LIGHT = { name: 'prefers-color-scheme', value: 'light' };
 const DARK = { name: 'prefers-color-scheme', value: 'dark' };
 
@@ -195,8 +197,11 @@ function scanInPage() {
   };
 }
 
-/** `hall`: the screen is meant to show the hall, which paints the page as its own room and floor. */
-async function scan(ctx, name, { hall = false } = {}) {
+/**
+ * `hall`: the screen is meant to show the hall, which paints the page as its own room and floor. `water`: it is the
+ * public wall (or the viewer over it), whose page edges are the water's deep colour.
+ */
+async function scan(ctx, name, { hall = false, water = false } = {}) {
   const { page, checks, screenshots, dir } = ctx;
   const found = await page.evaluate(scanInPage);
   const diag = await collectDiagnostics(page);
@@ -206,7 +211,7 @@ async function scan(ctx, name, { hall = false } = {}) {
     `dark-${name}`,
     found.theme === 'dark' &&
       found.hall === hall &&
-      found.canvas === (hall ? DARK_HALL_FLOOR : DARK_CANVAS) &&
+      found.canvas === (hall ? DARK_HALL_FLOOR : water ? DARK_WATER : DARK_CANVAS) &&
       found.bright.length === 0 &&
       found.faint.length === 0 &&
       diag.scrollWidth <= diag.innerWidth &&
@@ -402,11 +407,11 @@ async function checkDesk(ctx) {
   await settle(page, 400);
 
   await openReady(page, `${cfg.webUrl}/`, '[data-testid="public-masonry"]');
-  await scan(ctx, 'desktop-1440-public-wall');
+  await scan(ctx, 'desktop-1440-public-wall', { water: true });
   await page.click('[data-testid="public-search-trigger"]', { label: 'open search' });
   await page.waitForSelector('[data-testid="public-search-panel"]', { state: 'visible', timeout: 3_000 });
   await settle(page, 500);
-  await scan(ctx, 'desktop-1440-public-search');
+  await scan(ctx, 'desktop-1440-public-search', { water: true });
   await page.press('body', 'Escape');
   await page.press('body', 'Escape');
   try {
@@ -419,13 +424,13 @@ async function checkDesk(ctx) {
     await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
   }
   await openReady(page, `${cfg.webUrl}/c/${encodeURIComponent(slug)}`, '[data-testid^="media-tile-"]');
-  await scan(ctx, 'desktop-1440-public-collection');
+  await scan(ctx, 'desktop-1440-public-collection', { water: true });
   await page.click('[data-testid^="media-tile-"] >> nth=0', { label: 'open a picture' });
   await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'visible', timeout: 5_000 });
   await settle(page, 900);
   await page.press('body', 'i');
   await settle(page, 900);
-  await scan(ctx, 'desktop-1440-lightbox-info');
+  await scan(ctx, 'desktop-1440-lightbox-info', { water: true });
   await page.press('body', 'Escape');
   await page.press('body', 'Escape');
 }
@@ -469,7 +474,7 @@ async function checkPhone(ctx) {
     await settle(page, 400);
 
     await openReady(page, `${cfg.webUrl}/`, '[data-testid="public-masonry"]');
-    await scan(ctx, 'mobile-390-public-wall');
+    await scan(ctx, 'mobile-390-public-wall', { water: true });
   } finally {
     await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
   }

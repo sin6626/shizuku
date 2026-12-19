@@ -13,6 +13,7 @@ import {
 import { checkPopIn } from './verify-pop-in.mjs';
 import { runTopBarChecks } from './verify-top-bar.mjs';
 import { checkBrandHome, checkPageTurns } from './verify-turns.mjs';
+import { checkWater } from './verify-water.mjs';
 
 /** Things people ran into once. Each check does what they did and looks at what they saw. */
 
@@ -85,8 +86,11 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
   });
   recordCheck(
     checks,
-    'guard-wall-starts-under-the-logo-and-no-picture-fills-the-screen',
-    Math.abs(wall.logoLeft - wall.wallLeft) < 1 && wall.tallestShare <= 0.62,
+    // Since 2026-12-19 the wall hangs on water: its edge is 28px (--wall-edge) so the water shows round the pictures,
+    // while the bar's logo stays on the page edge (--edge, 12px) and never moves between views. The wall no longer
+    // starts under the logo; it starts exactly at its own edge.
+    'guard-wall-keeps-its-water-edge-and-no-picture-fills-the-screen',
+    wall.logoLeft === 12 && wall.wallLeft === 28 && wall.tallestShare <= 0.62,
     wall,
   );
 
@@ -235,15 +239,17 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
     range.selectNodeContents(document.querySelector('[data-testid="collection-heading"] h1'));
     const name = range.getBoundingClientRect();
     const prints = document.querySelector('.sz-opening-prints').getBoundingClientRect();
-    const logo = document.querySelector('[data-testid="brand-mark"]').getBoundingClientRect();
+    // The name starts on the wall's own edge (the water's margin since 2026-12-19, no longer the logo's)
+    const wall = document.querySelector('.sz-wall');
+    const edge = wall.getBoundingClientRect().left + parseFloat(getComputedStyle(wall).paddingLeft);
     const text = document.querySelector('.sz-opening-text').getBoundingClientRect();
-    return { gap: prints.left - name.right, nameAndLogo: Math.abs(text.left - logo.left) };
+    return { gap: prints.left - name.right, nameAndWallEdge: Math.abs(text.left - edge) };
   });
   screenshots.push(await capturePng(page, path.join(dir, 'desktop-2560-collection.png')));
   recordCheck(
     checks,
     'guard-wide-collection-has-no-hole',
-    opening.gap < 640 && opening.gap > 0 && opening.nameAndLogo < 1,
+    opening.gap < 640 && opening.gap > 0 && opening.nameAndWallEdge < 1,
     opening,
   );
 
@@ -743,6 +749,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await checkPopIn(context);
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
+    await checkWater(context);
     await checkPageTurns(context);
     await checkBrandHome(context);
     await checkLibrary(context);
