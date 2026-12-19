@@ -47,6 +47,7 @@ import app.shizuku.gallery.ui.components.NameChip
 import app.shizuku.gallery.ui.components.ThemeModeSegmentedControl
 import app.shizuku.gallery.ui.components.VisibilityToggle
 import app.shizuku.gallery.ui.gallery.ConnectionTestState
+import app.shizuku.gallery.ui.gallery.CopyImageStatus
 import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.LoadedWall
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
@@ -95,6 +96,7 @@ class DarkThemeScreenshotTest {
         state: GalleryUiState,
         themeMode: ThemeMode = ThemeMode.DARK,
         detailsExpanded: Boolean = false,
+        copyImageStatus: CopyImageStatus = CopyImageStatus.Idle,
         clipboardBannerVisible: Boolean = false,
         clipboardIngestState: ShareIngestUiState? = null,
     ) {
@@ -103,6 +105,7 @@ class DarkThemeScreenshotTest {
                 ShizukuMainContent(
                     state = state.copy(themeMode = themeMode),
                     initialViewerDetailsExpanded = detailsExpanded,
+                    copyImageStatus = copyImageStatus,
                     clipboardBannerVisible = clipboardBannerVisible,
                     clipboardIngestState = clipboardIngestState,
                 )
@@ -358,8 +361,43 @@ class DarkThemeScreenshotTest {
         composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
         composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
         composeRule.onNodeWithText("公开").assertIsOn()
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         assertCanvasPixelIsDarkSlate()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-night-xxhdpi")
+    fun darkViewerNarrow360() {
+        showMain(SampleWall.state.copy(viewerMediaId = "flowers"))
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
+        composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
+        assertCanvasPixelIsDarkSlate()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkViewerCopyingImage() {
+        showMain(
+            SampleWall.state.copy(viewerMediaId = "flowers"),
+            copyImageStatus = CopyImageStatus.Copying("flowers"),
+        )
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun darkViewerCopiedImage() {
+        showMain(
+            SampleWall.state.copy(viewerMediaId = "flowers"),
+            copyImageStatus = CopyImageStatus.Copied("flowers"),
+        )
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("已复制", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }
 

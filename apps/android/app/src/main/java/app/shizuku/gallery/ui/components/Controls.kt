@@ -137,13 +137,30 @@ fun ActionButton(
     primary: Boolean = true,
     enabled: Boolean = true,
     danger: Boolean = false,
+    highlighted: Boolean = false,
+    leadingIcon: ImageVector? = null,
 ) {
     val colors = ShizukuTheme.colors
     val fillTone = if (danger) colors.dangerFill else colors.accent
     val inkTone = if (danger) colors.danger else colors.ink
+    val containerColor = when {
+        primary -> fillTone
+        highlighted -> colors.chipSelected
+        else -> colors.fill
+    }
+    val labelColor = when {
+        primary -> colors.onAccent
+        highlighted -> colors.accentInk
+        else -> inkTone
+    }
     // At night a faded fill melts into the wall: a resting secondary button keeps its face and a hairline,
     // and only its words step back.
     val quietAtNight = colors.isDark && !primary && !enabled
+    val borderColor = when {
+        highlighted && !primary && colors.chipSelectedBorder != Color.Transparent -> colors.chipSelectedBorder
+        quietAtNight -> colors.separator
+        else -> Color.Transparent
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -160,8 +177,14 @@ fun ActionButton(
             .alpha(if (enabled || quietAtNight) 1f else 0.45f)
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
-            .background(if (primary) fillTone else colors.fill)
-            .then(if (quietAtNight) Modifier.border(1.dp, colors.separator, ShizukuTokens.ShapeControl) else Modifier)
+            .background(containerColor)
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.dp, borderColor, ShizukuTokens.ShapeControl)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -169,17 +192,40 @@ fun ActionButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = ShizukuTokens.Space16),
+            .padding(horizontal = ShizukuTokens.Space12),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (primary) colors.onAccent else inkTone,
-            maxLines = 1,
-            modifier = if (quietAtNight) Modifier.alpha(0.45f) else Modifier,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val contentModifier = if (quietAtNight) Modifier.alpha(0.45f) else Modifier
+        if (leadingIcon != null) {
+            Row(
+                modifier = contentModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
+            ) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = labelColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                color = labelColor,
+                maxLines = 1,
+                modifier = contentModifier,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

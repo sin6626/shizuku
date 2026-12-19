@@ -86,11 +86,14 @@ internal fun ViewerDetailPanel(
     expanded: Boolean,
     isMutating: Boolean,
     isForwarding: Boolean,
+    isCopyingImage: Boolean = false,
+    isImageCopied: Boolean = false,
     isRecognizing: Boolean,
     reducedMotion: Boolean,
     onDraftChange: (MediaDraft) -> Unit,
     onSetExpanded: (Boolean) -> Unit,
     onForwardShare: () -> Unit,
+    onCopyImage: () -> Unit = {},
     onCopyPublicLink: () -> Unit,
     onToggleVisibility: () -> Unit,
     onRecognizeText: () -> Unit,
@@ -207,7 +210,7 @@ internal fun ViewerDetailPanel(
         Row(
             modifier = Modifier.padding(top = ShizukuTokens.Space16),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),
+            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
         ) {
             if (expanded) {
                 ActionButton(
@@ -232,20 +235,36 @@ internal fun ViewerDetailPanel(
                     onClick = onForwardShare,
                     modifier = Modifier.weight(1f),
                 )
-                if (media.visibility == "public") {
+                ActionButton(
+                    label = when {
+                        isCopyingImage -> "复制中…"
+                        isImageCopied -> "已复制"
+                        else -> "复制图片"
+                    },
+                    primary = false,
+                    highlighted = isImageCopied && !isCopyingImage,
+                    leadingIcon = if (isImageCopied && !isCopyingImage) ShizukuIcons.Check else null,
+                    enabled = !isCopyingImage,
+                    onClick = onCopyImage,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(
+                    modifier = alignGlyph,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (media.visibility == "public") {
+                        IconAction(
+                            icon = ShizukuIcons.Link,
+                            label = "复制公开链接",
+                            onClick = onCopyPublicLink,
+                        )
+                    }
                     IconAction(
-                        icon = ShizukuIcons.Link,
-                        label = "复制公开链接",
-                        onClick = onCopyPublicLink,
-                        modifier = alignGlyph,
+                        icon = ShizukuIcons.Info,
+                        label = "详细",
+                        onClick = { onSetExpanded(true) },
                     )
                 }
-                IconAction(
-                    icon = ShizukuIcons.Info,
-                    label = "详细",
-                    onClick = { onSetExpanded(true) },
-                    modifier = alignGlyph,
-                )
             }
         }
     }

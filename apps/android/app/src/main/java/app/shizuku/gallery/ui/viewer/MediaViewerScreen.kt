@@ -50,6 +50,7 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.IconAction
+import app.shizuku.gallery.ui.gallery.CopyImageStatus
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -71,6 +72,7 @@ fun MediaViewerScreen(
     previewBitmaps: Map<String, ImageBitmap>,
     isMutating: Boolean,
     isForwarding: Boolean,
+    copyImageStatus: CopyImageStatus = CopyImageStatus.Idle,
     isRecognizing: Boolean,
     predictiveBackProgress: () -> Float,
     reducedMotion: Boolean,
@@ -80,6 +82,7 @@ fun MediaViewerScreen(
     onPageChanged: (String) -> Unit,
     onClose: () -> Unit,
     onForwardShare: (AdminMediaDto) -> Unit,
+    onCopyImage: (AdminMediaDto) -> Unit = {},
     onCopyPublicLink: (AdminMediaDto) -> Unit,
     onToggleVisibility: (AdminMediaDto) -> Unit,
     onRecognizeText: (AdminMediaDto) -> Unit,
@@ -294,6 +297,8 @@ fun MediaViewerScreen(
             expanded = detailsExpanded,
             isMutating = isMutating,
             isForwarding = isForwarding,
+            isCopyingImage = (copyImageStatus as? CopyImageStatus.Copying)?.mediaId == currentMedia.id,
+            isImageCopied = (copyImageStatus as? CopyImageStatus.Copied)?.mediaId == currentMedia.id,
             isRecognizing = isRecognizing,
             reducedMotion = reducedMotion,
             onDraftChange = { draft = it },
@@ -305,6 +310,7 @@ fun MediaViewerScreen(
                 }
             },
             onForwardShare = { onForwardShare(currentMedia) },
+            onCopyImage = { onCopyImage(currentMedia) },
             onCopyPublicLink = { onCopyPublicLink(currentMedia) },
             onToggleVisibility = { onToggleVisibility(currentMedia) },
             onRecognizeText = { onRecognizeText(currentMedia) },

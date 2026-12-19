@@ -91,6 +91,7 @@ fun ShizukuMainShell(
     val state by controller.state.collectAsState()
     val clipboardBannerVisible by controller.clipboard.bannerVisible.collectAsState()
     val clipboardIngestState by controller.clipboard.ingestSheetState.collectAsState()
+    val copyImageStatus by controller.viewerExport.copyImageStatus.collectAsState()
     val updateRelease by controller.update.release.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -174,6 +175,8 @@ fun ShizukuMainShell(
                 }
             }
         },
+        copyImageStatus = copyImageStatus,
+        onCopyImage = controller.viewerExport::copyImage,
         onCopyPublicLink = { media ->
             copyPublicMediaLink(context, state.config.serverBaseUrl, media, controller)
         },
@@ -250,6 +253,8 @@ fun ShizukuMainContent(
     onViewerPageChanged: (String) -> Unit = {},
     onCloseViewer: () -> Unit = {},
     onForwardShare: (AdminMediaDto) -> Unit = {},
+    copyImageStatus: CopyImageStatus = CopyImageStatus.Idle,
+    onCopyImage: (AdminMediaDto) -> Unit = {},
     onCopyPublicLink: (AdminMediaDto) -> Unit = {},
     onToggleVisibility: (AdminMediaDto) -> Unit = {},
     onRecognizeText: (AdminMediaDto) -> Unit = {},
@@ -472,6 +477,7 @@ fun ShizukuMainContent(
                         previewBitmaps = state.previewBitmaps,
                         isMutating = state.isMutating,
                         isForwarding = state.isForwarding,
+                        copyImageStatus = copyImageStatus,
                         isRecognizing = state.isRecognizing,
                         predictiveBackProgress = { viewerBackProgress },
                         reducedMotion = reducedMotion,
@@ -484,6 +490,7 @@ fun ShizukuMainContent(
                         },
                         onClose = closeViewerWithGridSync,
                         onForwardShare = onForwardShare,
+                        onCopyImage = onCopyImage,
                         onCopyPublicLink = onCopyPublicLink,
                         onToggleVisibility = onToggleVisibility,
                         onRecognizeText = onRecognizeText,

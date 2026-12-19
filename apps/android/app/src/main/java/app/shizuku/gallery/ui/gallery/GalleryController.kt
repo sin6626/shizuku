@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.gallery
 
 import android.content.ContentResolver
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -74,6 +75,7 @@ class GalleryController(
     /** Null skips the release check, as in tests. */
     private val fetchLatest: (suspend () -> LatestRelease)? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
+    buildExportContentUri: (PreparedForwardMedia) -> Uri = { prepared -> Uri.fromFile(prepared.file) },
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
     private val _state = MutableStateFlow(
@@ -116,6 +118,16 @@ class GalleryController(
                 }
             }
         },
+    )
+
+    val viewerExport = ViewerExportActions(
+        apiClient = apiClient,
+        forwardShareManager = forwardShareManager,
+        clipboardGateway = clipboardGateway,
+        galleryState = _state,
+        scope = scope,
+        buildContentUri = buildExportContentUri,
+        onSelfImageCopied = clipboard::markSelfCopiedImage,
     )
 
     val update = UpdateReminder(configStore, scope)
@@ -508,6 +520,7 @@ class GalleryController(
 
     fun openViewer(mediaId: String) {
         _state.update { it.copy(viewerMediaId = mediaId) }
+        viewerExport.onViewerMediaChanged(mediaId)
         fetchMediaDetail(mediaId)
     }
 
@@ -516,6 +529,7 @@ class GalleryController(
             return
         }
         _state.update { it.copy(viewerMediaId = mediaId) }
+        viewerExport.onViewerMediaChanged(mediaId)
         val existing = _state.value.mediaItems.firstOrNull { it.id == mediaId }
         if (existing?.originalUrl.isNullOrBlank()) {
             fetchMediaDetail(mediaId)
@@ -523,6 +537,7 @@ class GalleryController(
     }
 
     fun closeViewer() {
+        viewerExport.onViewerMediaChanged(null)
         _state.update { it.copy(viewerMediaId = null, viewerDetailLoading = false) }
     }
 
@@ -604,29 +619,7 @@ class GalleryController(
     fun prepareForwardShare(
         media: AdminMediaDto,
         onPrepared: (PreparedForwardMedia) -> Unit,
-    ) {
-        if (_state.value.isForwarding) {
-            return
-        }
-        scope.launch {
-            _state.update { it.copy(isForwarding = true) }
-            try {
-                // Looked at for a while, a picture outlives the address of its original: always ask for a new one.
-                val prepared = forwardShareManager.prepareForwardFile(media.copy(originalUrl = null), apiClient)
-                _state.update { it.copy(isForwarding = false) }
-                onPrepared(prepared)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        isForwarding = false,
-                        feedback = UiFeedback(err.message ?: "准备转发图片失败", isError = true),
-                    )
-                }
-            }
-        }
-    }
+    ) = viewerExport.prepareForwardShare(media, onPrepared)
 
     fun openQueueSheet() {
         _state.update { it.copy(showQueueSheet = true) }
@@ -948,6 +941,7 @@ class GalleryController(
     }
 
     override fun onCleared() {
+        viewerExport.clear()
         clipboard.clear()
         super.onCleared()
     }
@@ -970,6 +964,9 @@ class GalleryController(
                     clipboardGateway = container.clipboardGateway,
                     selfPackageName = container.appContext.packageName,
                     fetchLatest = { fetchLatestRelease(container.apiClient.httpClient) },
+                    buildExportContentUri = { prepared ->
+                        container.forwardShareManager.buildContentUri(container.appContext, prepared)
+                    },
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

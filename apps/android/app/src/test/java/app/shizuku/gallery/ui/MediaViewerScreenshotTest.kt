@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import app.shizuku.gallery.ui.gallery.CopyImageStatus
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.viewer.VIEWER_PAGER_TEST_TAG
@@ -31,12 +32,17 @@ class MediaViewerScreenshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun show(mediaId: String, detailsExpanded: Boolean = false) {
+    private fun show(
+        mediaId: String,
+        detailsExpanded: Boolean = false,
+        copyImageStatus: CopyImageStatus = CopyImageStatus.Idle,
+    ) {
         composeRule.setContent {
             ShizukuTheme {
                 ShizukuMainContent(
                     state = SampleWall.state.copy(viewerMediaId = mediaId),
                     initialViewerDetailsExpanded = detailsExpanded,
+                    copyImageStatus = copyImageStatus,
                 )
             }
         }
@@ -50,8 +56,36 @@ class MediaViewerScreenshotTest {
         composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
         composeRule.onNodeWithText("粉色背景的花瓶").assertIsDisplayed()
         composeRule.onNodeWithText("公开").assertIsOn()
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun viewerNarrow360() {
+        show("flowers")
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
+        composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun viewerCopyingImage() {
+        show("flowers", copyImageStatus = CopyImageStatus.Copying("flowers"))
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    @Test
+    fun viewerCopiedImage() {
+        show("flowers", copyImageStatus = CopyImageStatus.Copied("flowers"))
+        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("已复制", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }
 

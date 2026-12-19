@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import app.shizuku.gallery.ui.gallery.CopyImageStatus
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import org.junit.Assert.assertEquals
@@ -112,5 +114,40 @@ class ViewerPanelTest {
         composeRule.onNodeWithContentDescription("详细").performClick()
         composeRule.onNodeWithText("合集").performTouchInput { swipeDown(centerY, centerY + 400f) }
         composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+    }
+
+    @Test
+    fun copyImageActionIsDistinctFromCopyPublicLinkAndDisablesWhileCopying() {
+        var copiedImageId: String? = null
+        var copiedLinkId: String? = null
+        val copyState = androidx.compose.runtime.mutableStateOf<CopyImageStatus>(CopyImageStatus.Idle)
+
+        composeRule.setContent {
+            ShizukuTheme {
+                ShizukuMainContent(
+                    state = SampleWall.state.copy(viewerMediaId = "flowers"),
+                    copyImageStatus = copyState.value,
+                    onCopyImage = { copiedImageId = it.id },
+                    onCopyPublicLink = { copiedLinkId = it.id },
+                )
+            }
+        }
+
+        composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
+        composeRule.onNodeWithText("复制图片").performClick()
+        composeRule.runOnIdle {
+            assertEquals("flowers", copiedImageId)
+            assertEquals(null, copiedLinkId)
+        }
+
+        composeRule.onNodeWithContentDescription("复制公开链接").performClick()
+        composeRule.runOnIdle { assertEquals("flowers", copiedLinkId) }
+
+        composeRule.runOnUiThread { copyState.value = CopyImageStatus.Copying("flowers") }
+        composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
+        composeRule.onNodeWithText("复制中…").assertIsNotEnabled()
+
+        composeRule.runOnUiThread { copyState.value = CopyImageStatus.Copied("flowers") }
+        composeRule.assertTextWhole("已复制", useUnmergedTree = true)
     }
 }
