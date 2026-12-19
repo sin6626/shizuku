@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { riseTheme } from './theme-rise';
+
 /**
  * Light, dark, or whatever the system says. The choice is remembered per browser; the theme is
  * written onto <html> as `data-theme` before the first frame by the inline script in index.html,
@@ -49,8 +51,15 @@ export function currentTheme(): Theme {
   return resolveTheme(readThemePreference(), systemIsDark());
 }
 
-/** Writes the theme onto the page. While it changes, nothing transitions, so it flips in one frame. */
-export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement): void {
+/**
+ * Writes the theme onto the page. While it changes, nothing transitions, so it flips in one frame; `settled`
+ * holds that off longer when the change is drawn over time (the rise).
+ */
+export function applyTheme(
+  theme: Theme,
+  root: HTMLElement = document.documentElement,
+  settled?: Promise<unknown>,
+): void {
   if (root.dataset.theme === theme) {
     return;
   }
@@ -62,7 +71,8 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   document
     .querySelector('meta[name="color-scheme"]')
     ?.setAttribute('content', theme === 'dark' ? 'dark' : 'only light');
-  requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitching));
+  const release = () => delete root.dataset.themeSwitching;
+  requestAnimationFrame(() => requestAnimationFrame(() => (settled ? void settled.then(release) : release())));
 }
 
 export function setThemePreference(preference: ThemePreference): void {
@@ -75,8 +85,17 @@ export function setThemePreference(preference: ThemePreference): void {
   } catch (err: unknown) {
     console.warn('[theme] could not save the theme; it holds until the page reloads', err);
   }
-  applyTheme(resolveTheme(preference, systemIsDark()));
-  window.dispatchEvent(new Event(CHANGE_EVENT));
+  const next = resolveTheme(preference, systemIsDark());
+  const change = (settled?: Promise<unknown>) => {
+    applyTheme(next, document.documentElement, settled);
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  };
+  // Only a pressed switch that really changes the theme rises; the system and other tabs (startThemeSync) flip at once
+  if (document.documentElement.dataset.theme === next) {
+    change();
+  } else {
+    riseTheme(change);
+  }
 }
 
 /** Follows the system while the choice is 「跟随系统」, and other tabs when they change it. */

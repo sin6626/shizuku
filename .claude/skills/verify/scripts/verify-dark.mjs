@@ -3,6 +3,7 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 
 import { capturePng, collectDiagnostics, hasZeroErrors, recordCheck, setViewport } from './verify-public-wall.mjs';
+import { checkThemeRise } from './verify-theme-rise.mjs';
 
 /**
  * Dark theme, as a person meets it: the switch remembers light, dark and 「跟随系统」 and follows the
@@ -498,6 +499,7 @@ export async function runDarkSuite({ page, cfg, checks, screenshots }) {
   await page.evaluate(() => localStorage.setItem('shizuku:view', 'wall'));
   try {
     await checkSwitches(ctx);
+    await checkThemeRise(ctx);
     await page.evaluate((key) => localStorage.setItem(key, 'dark'), KEY);
     await checkDesk(ctx);
     await checkPhone(ctx);

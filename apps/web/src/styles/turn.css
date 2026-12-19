@@ -72,3 +72,55 @@ html[data-turn="fade"]::view-transition-new(root) {
   animation-duration: 150ms;
   animation-timing-function: linear;
 }
+
+/* ---- The theme switch (lib/theme-rise.ts sets html[data-theme-turn] and, each frame, the covered region as --rise).
+   The new theme rises from the foot of the page like water filling it, 820ms, below a wavering surface carrying a
+   thin line of mid blue that reads on both themes. Reduced motion never gets here: the theme just flips. ---- */
+
+html[data-theme-turn]::view-transition-group(root) {
+  animation-duration: 820ms;
+}
+
+html[data-theme-turn]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-turn]::view-transition-new(root) {
+  clip-path: var(--rise);
+  animation: 820ms linear both sz-theme-rise;
+  mix-blend-mode: normal;
+}
+
+@keyframes sz-theme-rise {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.sz-rise-line {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  width: 100vw;
+  height: 100vh;
+  overflow: visible;
+  pointer-events: none;
+  view-transition-name: sz-rise-line;
+}
+
+.sz-rise-line path {
+  fill: none;
+  stroke: #5b8ee6;
+  stroke-width: 1.5px;
+}
+
+::view-transition-group(sz-rise-line),
+::view-transition-image-pair(sz-rise-line),
+::view-transition-new(sz-rise-line) {
+  animation: none;
+}
