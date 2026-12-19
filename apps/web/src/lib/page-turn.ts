@@ -81,8 +81,12 @@ function soak(root: HTMLElement, x: number, y: number, rim: { readonly path: SVG
  */
 export function turnPage(go: () => void, direction: TurnDirection, origin: Element | null): void {
   const root = document.documentElement;
-  // A turn already under way: just go, so the two never fight over the page
-  if (typeof document.startViewTransition !== 'function' || root.dataset.turn !== undefined) {
+  // A turn or a theme rise already under way: just go, so the two never fight over the page
+  if (
+    typeof document.startViewTransition !== 'function' ||
+    root.dataset.turn !== undefined ||
+    root.dataset.themeTurn !== undefined
+  ) {
     go();
     return;
   }
