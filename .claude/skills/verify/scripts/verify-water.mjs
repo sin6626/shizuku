@@ -440,6 +440,197 @@ async function checkStill(ctx) {
   );
 }
 
+/** Nobody sees the water while the viewer covers the wall or a view transition draws it as a picture, so it rests. */
+async function checkRestsWhenCovered(ctx) {
+  const { page, cfg, checks } = ctx;
+  await setViewport(page, DESK);
+  await openWall(page, cfg, 'wall', { theme: 'light' });
+  await page.waitForFunction(
+    () => document.querySelector('.sz-water[data-kind="wall"] canvas')?.dataset.renderer !== undefined,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.waitForTimeout(1_500);
+  const drawn = async (ms) => {
+    const before = await framesNow(page);
+    await page.waitForTimeout(ms);
+    return (await framesNow(page)) - before;
+  };
+  const open = { moving: await drawn(1_000) };
+
+  // The viewer is open: the wall behind it is inert
+  await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').click());
+  await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'visible', timeout: 5_000 });
+  await page.waitForTimeout(700);
+  const behind = await page.evaluate(() => document.querySelector('.sz-water[data-kind="wall"]').closest('[inert]') !== null);
+  const viewer = { inert: behind, whileOpen: await drawn(900) };
+  await page.press('body', 'Escape');
+  await page.waitForSelector('[data-testid="media-lightbox"]', { state: 'hidden', timeout: 5_000 });
+  await page.waitForTimeout(500);
+  viewer.after = await drawn(1_000);
+
+  // A theme rise held half way up
+  await page.waitForSelector('[data-testid="theme-toggle"]', { state: 'visible', timeout: 5_000 });
+  await page.click('[data-testid="theme-toggle"]', { label: 'start a theme rise to hold half way' });
+  await page.waitForFunction(() => document.getAnimations().some((a) => a.animationName === 'sz-theme-rise'), undefined, { timeout: 5_000 });
+  await page.evaluate(() => {
+    const clock = document.getAnimations().find((a) => a.animationName === 'sz-theme-rise');
+    clock.pause();
+    clock.currentTime = 410;
+  });
+  await page.waitForTimeout(400);
+  const rise = {
+    turn: await page.evaluate(() => document.documentElement.dataset.themeTurn !== undefined),
+    whileHeld: await drawn(900),
+  };
+  await page.evaluate(() => document.getAnimations().find((a) => a.animationName === 'sz-theme-rise')?.play());
+  await page.waitForFunction(() => document.documentElement.dataset.themeTurn === undefined, undefined, { timeout: 5_000 });
+  await page.waitForTimeout(500);
+  rise.after = await drawn(1_000);
+  rise.theme = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.evaluate(() => localStorage.removeItem('shizuku-theme'));
+
+  recordCheck(
+    checks,
+    'water-rests-under-the-viewer-and-a-theme-rise-and-goes-on-after',
+    open.moving >= 8 &&
+      viewer.inert &&
+      viewer.whileOpen === 0 &&
+      viewer.after >= 8 &&
+      rise.turn &&
+      rise.whileHeld === 0 &&
+      rise.after >= 8 &&
+      rise.theme === 'dark',
+    { open, viewer, rise },
+  );
+}
+
+/** Without WebGPU the water is WebGL2; when that context is lost it keeps its blue, and when it is restored the water draws again. */
+async function checkRecoversFromContextLoss(ctx) {
+  const { page, cfg, checks, screenshots, dir } = ctx;
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(navigator, 'gpu', { get: () => undefined })`,
+  });
+  try {
+    await setViewport(page, DESK);
+    await openWall(page, cfg, 'wall', { theme: 'light' });
+    await page.waitForFunction(
+      () => document.querySelector('.sz-water[data-kind="wall"] canvas')?.dataset.renderer !== undefined,
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.waitForTimeout(1_500);
+    const seen = await page.evaluate(lookAtTheWall);
+    const drawn = async (ms) => {
+      const before = await framesNow(page);
+      await page.waitForTimeout(ms);
+      return (await framesNow(page)) - before;
+    };
+    const moving = await drawn(1_000);
+    await page.evaluate(() => {
+      const gl = document.querySelector('.sz-water[data-kind="wall"] canvas').getContext('webgl2');
+      // A lost context gives no extension any more, so the one that can restore it is kept
+      window.__loseContext = gl.getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await page.waitForTimeout(500);
+    const whileLost = await page.evaluate(() => ({
+      lost: document.querySelector('.sz-water[data-kind="wall"] canvas').getContext('webgl2').isContextLost(),
+    }));
+    // Lost, the water is its flat deep blue: not white, not black
+    const lostFile = await capturePng(page, path.join(dir, 'desktop-1440-light-water-wall-context-lost.png'));
+    screenshots.push(lostFile);
+    const lostShot = decodePng(await readFile(lostFile));
+    const lostScale = lostShot.width / DESK.width;
+    const flat = pixelAt(lostShot, seen.margin.x * lostScale, DESK.height * 0.6 * lostScale);
+    whileLost.frames = await drawn(600);
+    whileLost.flat = flat;
+    await page.evaluate(() => {
+      window.__loseContext.restoreContext();
+    });
+    await page.waitForTimeout(800);
+    const back = {
+      frames: await drawn(1_000),
+      lost: await page.evaluate(() => document.querySelector('.sz-water[data-kind="wall"] canvas').getContext('webgl2').isContextLost()),
+      renderer: await page.evaluate(() => document.querySelector('.sz-water[data-kind="wall"] canvas').dataset.renderer),
+    };
+    const backFile = await capturePng(page, path.join(dir, 'desktop-1440-light-water-wall-context-restored.png'));
+    screenshots.push(backFile);
+    const backShot = decodePng(await readFile(backFile));
+    back.margin = pixelAt(backShot, seen.margin.x * (backShot.width / DESK.width), DESK.height * 0.6 * (backShot.width / DESK.width));
+    const isBlue = (rgb) => rgb[2] > rgb[0] + 20 && rgb[0] < 100 && contrast([255, 255, 255], rgb) >= 4.5;
+    recordCheck(
+      checks,
+      'water-webgl2-context-loss-keeps-the-blue-and-draws-again-once-restored',
+      seen.renderer === 'webgl2' &&
+        moving >= 8 &&
+        whileLost.lost &&
+        whileLost.frames === 0 &&
+        isBlue(flat) &&
+        back.frames >= 8 &&
+        !back.lost &&
+        back.renderer === 'webgl2' &&
+        isBlue(back.margin),
+      { renderer: seen.renderer, moving, whileLost, back },
+    );
+  } finally {
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+}
+
+/**
+ * A cold load of the wall is its deep blue before any script or stylesheet has arrived (the app's own files are held
+ * back here), not white; the hall, the index and every other page keep the canvas they had.
+ */
+async function checkColdLoadPaintsTheWater(ctx) {
+  const { page, cfg, checks, screenshots, dir } = ctx;
+  await setViewport(page, DESK);
+  await page.cdp('Network.enable');
+  const deepest = await brightestWater();
+  const rgb = (c) => `rgb(${c.map(Math.round).join(', ')})`;
+  const cases = [
+    { name: 'light-wall', theme: 'light', view: 'wall', path: '/', want: rgb(deepest.light.deep) },
+    { name: 'dark-wall', theme: 'dark', view: 'wall', path: '/', want: rgb(deepest.dark.deep) },
+    { name: 'light-collection', theme: 'light', view: 'wall', path: `/c/${encodeURIComponent(cfg.seed.publicCollectionSlugs[0])}`, want: rgb(deepest.light.deep) },
+    { name: 'light-hall', theme: 'light', view: 'hall', path: '/', want: 'rgb(255, 255, 255)' },
+    { name: 'light-index', theme: 'light', view: 'index', path: '/', want: 'rgb(255, 255, 255)' },
+    { name: 'dark-hall', theme: 'dark', view: 'hall', path: '/', want: 'rgb(15, 19, 24)' },
+    { name: 'light-library', theme: 'light', view: 'wall', path: '/library', want: 'rgb(255, 255, 255)' },
+  ];
+  const seen = {};
+  try {
+    for (const one of cases) {
+      await page.cdp('Network.setBlockedURLs', { urls: [] });
+      await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM(one.theme)] });
+      await page.goto(`${cfg.webUrl}/`);
+      await page.evaluate(({ key, value }) => {
+        localStorage.setItem(key, value);
+        localStorage.removeItem('shizuku-theme');
+      }, { key: VIEW, value: one.view });
+      await page.cdp('Network.setBlockedURLs', { urls: ['*main.tsx*', '*/assets/*.js', '*/assets/*.css'] });
+      await page.goto(`${cfg.webUrl}${one.path}`);
+      await page.waitForTimeout(400);
+      seen[one.name] = await page.evaluate(() => ({
+        background: getComputedStyle(document.documentElement).backgroundColor,
+        empty: document.getElementById('root').children.length === 0,
+        theme: document.documentElement.dataset.theme,
+      }));
+      if (one.name === 'light-wall') {
+        screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-light-water-cold-load.png')));
+      }
+    }
+  } finally {
+    await page.cdp('Network.setBlockedURLs', { urls: [] });
+    await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
+  }
+  recordCheck(
+    checks,
+    'water-cold-load-of-the-wall-paints-its-deep-blue-before-the-app-and-nothing-else-does',
+    cases.every((one) => seen[one.name].empty && seen[one.name].background === one.want && seen[one.name].theme === one.theme),
+    { seen, want: Object.fromEntries(cases.map((one) => [one.name, one.want])) },
+  );
+}
+
 /** The hall, the index and the library hang on their own ground: no wall water behind them. */
 async function checkNoWaterElsewhere(ctx) {
   const { page, cfg, checks } = ctx;
@@ -696,6 +887,9 @@ export async function checkWater(ctx) {
       }
     }
     await checkStill(ctx);
+    await checkRestsWhenCovered(ctx);
+    await checkRecoversFromContextLoss(ctx);
+    await checkColdLoadPaintsTheWater(ctx);
     await checkHallFloor(ctx, DESK, 'light');
     await checkHallFloor(ctx, DESK, 'dark');
     await checkHallFloor(ctx, PHONE, 'light');

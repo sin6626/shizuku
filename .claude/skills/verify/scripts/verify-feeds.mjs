@@ -103,7 +103,6 @@ async function checkLastPage(page, checks, feed, items, endedEarly) {
       inView: r.top < window.innerHeight && r.bottom > 0 && r.left >= 0 && r.right <= window.innerWidth,
       level: Number(document.querySelector('[data-testid="water-line"]').dataset.level),
       reach: Math.round(window.scrollY + window.innerHeight - document.documentElement.scrollHeight),
-      scrolled: [window.scrollY, window.innerHeight, document.documentElement.scrollHeight, document.body.scrollHeight],
     };
   }, items.map((item) => item.createdAt));
   const said =
