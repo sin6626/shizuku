@@ -66,8 +66,36 @@ async function riseEnded(page) {
   }
 }
 
+/**
+ * A window the machine has stopped drawing for (after a long run, or off screen) gives a rise of 820ms only a few
+ * frames, however well the page draws them. The page is given up to 6s to get back to a steady 40 frames a second
+ * before a switch is pressed; a page that never does fails the frame count below, with its rate in the details.
+ */
+async function steadyFrames(page) {
+  for (let tries = 0; tries < 12; tries += 1) {
+    const fps = await page.evaluate(
+      () =>
+        new Promise((done) => {
+          let frames = 0;
+          const t0 = performance.now();
+          const count = (now) => {
+            frames += 1;
+            now - t0 < 400 ? requestAnimationFrame(count) : done((frames * 1000) / (now - t0));
+          };
+          requestAnimationFrame(count);
+        }),
+    );
+    if (fps >= 40) {
+      return fps;
+    }
+    await page.waitForTimeout(300);
+  }
+  return 0;
+}
+
 /** One pressed switch: the transition that ran for it, and what is left of it afterwards. */
 async function press(page, selector, label) {
+  await steadyFrames(page);
   await page.evaluate(() => {
     window.__rises = [];
   });
@@ -92,6 +120,7 @@ const rose = (rises) =>
 /** The water held half way up, for a look: the clock of the view transition is paused at 410ms. */
 async function holdMidRise(ctx, selector, name) {
   const { page, screenshots, dir } = ctx;
+  await steadyFrames(page);
   await page.click(selector, { label: `hold the rise half way (${name})` });
   await page.waitForFunction(
     () => document.getAnimations().some((a) => a.animationName === 'sz-theme-rise'),
