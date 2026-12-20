@@ -429,12 +429,12 @@ class ViewerExportActionsTest {
             selfPackageName = context.packageName,
         )
         val exportActions = ViewerExportActions(
-            appContext = context,
             apiClient = apiClient,
             forwardShareManager = realForwardManager,
             clipboardGateway = realGateway,
             galleryState = galleryState,
             scope = actionScope,
+            buildContentUri = { prepared -> realForwardManager.buildContentUri(context, prepared) },
             onSelfImageCopied = ingestActions::markSelfCopiedImage,
             copyDisplayTo = displayPrint,
         )
