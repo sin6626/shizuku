@@ -23,11 +23,18 @@ internal data class PrintView(val zoom: Float = 1f, val pan: Offset = Offset.Zer
  * on either hand; zoomed in, it may use the whole room.
  */
 internal class PrintStage(private val room: Size, top: Float, bottom: Float, ratio: Float, side: Float = 0f) {
+    /** The margins only make the print smaller at rest: a double tap goes as far in as it would without them. */
+    private val unmargined = minOf(room.height - top - bottom, room.width / ratio).coerceAtLeast(0f)
+
     private val resting: Rect = run {
         val height = minOf(room.height - top - bottom, (room.width - side * 2f) / ratio).coerceAtLeast(0f)
         val size = Size(height * ratio, height)
         Rect(Offset(room.width / 2f, (top + room.height - bottom) / 2f) - size.center, size)
     }
+
+    /** How far a double tap zooms in from rest. */
+    fun doubleTapZoom(): Float =
+        (VIEWER_DOUBLE_TAP_ZOOM * if (resting.height > 0f) unmargined / resting.height else 1f).coerceAtMost(VIEWER_MAX_ZOOM)
 
     fun bounds(view: PrintView, pulled: Float = 0f, scale: Float = 1f): Rect {
         val size = resting.size * (view.zoom * scale)

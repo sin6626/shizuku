@@ -23,7 +23,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -53,12 +52,9 @@ import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.gallery.CopyImageStatus
 import app.shizuku.gallery.ui.gallery.dropNo
-import app.shizuku.gallery.ui.theme.LocalPrintsBackdrop
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -201,7 +197,6 @@ fun MediaViewerScreen(
     val colors = ShizukuTheme.colors
     // The light table the picture stands on; the words below are paper.
     val tableColor = colors.mist
-    val table = rememberLayerBackdrop()
     val chrome = Modifier.graphicsLayer { alpha = arrived.value * computeViewerChromeAlpha(progress()) }
     // Looking closely, the words step aside and the picture may use the whole screen.
     val wordsShown = animateFloatAsState(
@@ -212,7 +207,7 @@ fun MediaViewerScreen(
 
     val stage: @Composable (panelHeight: Int) -> Unit = { panelHeight ->
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(table)) {
+            Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -278,16 +273,15 @@ fun MediaViewerScreen(
                 enter = fadeIn(tween(ShizukuTokens.MOTION_REDUCED_MS)),
                 exit = fadeOut(tween(ShizukuTokens.MOTION_REDUCED_MS)),
             ) {
-                CompositionLocalProvider(LocalPrintsBackdrop provides table) {
-                    ViewerChrome(
-                        number = "№ ${dropNo(total - currentIndex)}",
-                        isPublic = currentMedia.visibility == "public",
-                        visibilityEnabled = !isMutating,
-                        onBack = { whenDraftIsSettled(close) },
-                        onToggleVisibility = { onToggleVisibility(currentMedia) },
-                        modifier = chrome,
-                    )
-                }
+                // At rest the print stands clear of these drops, so what they lie on is the bare table.
+                ViewerChrome(
+                    number = "№ ${dropNo(total - currentIndex)}",
+                    isPublic = currentMedia.visibility == "public",
+                    visibilityEnabled = !isMutating,
+                    onBack = { whenDraftIsSettled(close) },
+                    onToggleVisibility = { onToggleVisibility(currentMedia) },
+                    modifier = chrome,
+                )
             }
         }
     }

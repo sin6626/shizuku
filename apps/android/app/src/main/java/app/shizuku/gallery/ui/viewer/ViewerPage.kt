@@ -129,7 +129,7 @@ internal fun ViewerPage(
                     abs(moved.pan.x - view.pan.x) > 1f
                 },
                 onDoubleTap = { spot ->
-                    moveTo(if (view.isZoomed) PrintView() else stage().look(view, VIEWER_DOUBLE_TAP_ZOOM, about = spot))
+                    moveTo(if (view.isZoomed) PrintView() else stage().let { it.look(view, it.doubleTapZoom(), about = spot) })
                 },
                 onTransform = { about, zoomChange, panChange ->
                     moving?.cancel()
