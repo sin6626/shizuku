@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -155,6 +156,7 @@ internal fun FilmStrip(
     LazyRow(
         state = list,
         modifier = modifier
+            .testTag(FILM_STRIP_TEST_TAG)
             .fillMaxWidth()
             .height(FilmHeight)
             .background(colors.wall)
@@ -223,6 +225,7 @@ internal fun FilmStrip(
 
 private val GlassHeight = 44.dp
 internal val FilmHeight = 64.dp
+internal const val FILM_STRIP_TEST_TAG = "shizuku_film_strip"
 private val FrameHeight = 40.dp
 
 /** Eight crop marks just outside a print standing on the light table. */

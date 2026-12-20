@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,6 +32,7 @@ import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.gallery.WALL_TEST_TAG
 import app.shizuku.gallery.ui.theme.ShizukuTheme
+import app.shizuku.gallery.ui.viewer.FILM_STRIP_TEST_TAG
 import app.shizuku.gallery.ui.viewer.VIEWER_PAGER_TEST_TAG
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.fetchImage
@@ -130,8 +132,11 @@ class MediaViewerTouchTest {
         System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
         composeRule.waitForIdle()
         val screen = composeRule.onRoot().fetchSemanticsNode().fetchImage(RoborazziOptions.RecordOptions())!!
+        // The film strip shows the same picture in small: only the one on the table counts.
+        val strip = composeRule.onAllNodesWithTag(FILM_STRIP_TEST_TAG).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
         val found = Rect(screen.width, screen.height, 0, 0)
         for (y in 0 until screen.height step 3) {
+            if (strip != null && y >= strip.top && y <= strip.bottom) continue
             for (x in 0 until screen.width step 3) {
                 val pixel = screen.getPixel(x, y)
                 if (Color.red(pixel) > 220 && Color.green(pixel) < 40 && Color.blue(pixel) < 40) {
