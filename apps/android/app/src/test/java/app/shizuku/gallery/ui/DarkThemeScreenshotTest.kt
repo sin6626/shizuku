@@ -360,8 +360,8 @@ class DarkThemeScreenshotTest {
     fun darkViewer() {
         showMain(SampleWall.state.copy(viewerMediaId = "flowers"))
         composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
-        composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
-        composeRule.onNodeWithText("公开").assertIsOn()
+        composeRule.onNodeWithText("№ 009").assertIsDisplayed()
+        composeRule.onNodeWithText("公开").assertIsSelected()
         composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         assertCanvasPixelIsDarkSlate()

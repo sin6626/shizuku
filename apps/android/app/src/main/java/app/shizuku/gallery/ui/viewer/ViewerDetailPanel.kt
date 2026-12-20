@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.components.ActionButton
@@ -51,8 +53,8 @@ import app.shizuku.gallery.ui.components.LineField
 import app.shizuku.gallery.ui.components.NameChip
 import app.shizuku.gallery.ui.components.NewCollectionChip
 import app.shizuku.gallery.ui.components.TextAction
-import app.shizuku.gallery.ui.components.VisibilityToggle
 import app.shizuku.gallery.ui.components.bottomSafePadding
+import app.shizuku.gallery.ui.theme.ShizukuDataFont
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -95,12 +97,12 @@ internal fun ViewerDetailPanel(
     onForwardShare: () -> Unit,
     onCopyImage: () -> Unit = {},
     onCopyPublicLink: () -> Unit,
-    onToggleVisibility: () -> Unit,
     onRecognizeText: () -> Unit,
     onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
     onSave: () -> Unit,
     onTrash: () -> Unit,
     modifier: Modifier = Modifier,
+    strip: @Composable () -> Unit = {},
 ) {
     val colors = ShizukuTheme.colors
     val toggleThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
@@ -148,122 +150,130 @@ internal fun ViewerDetailPanel(
                 onDragStarted = { dragged = 0f },
                 onDragStopped = { velocity -> settle(velocity) },
             )
-            .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing))
-            .bottomSafePadding()
-            .imePadding()
-            .padding(horizontal = ShizukuTokens.Space20)
-            .padding(bottom = ShizukuTokens.Space12),
+            .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing)),
     ) {
+        strip()
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                    onClickLabel = if (expanded) "收起详细" else "展开详细",
-                    onClick = { onSetExpanded(!expanded) },
-                ),
+                .bottomSafePadding()
+                .imePadding()
+                .padding(horizontal = ShizukuTokens.Space20)
+                .padding(bottom = ShizukuTokens.Space12),
         ) {
-            GrabHandle()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (expanded) {
-                        TitleField(title = draft.title, onTitleChange = { onDraftChange(draft.copy(title = it)) })
-                    } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = if (expanded) "收起详细" else "展开详细",
+                        onClick = { onSetExpanded(!expanded) },
+                    ),
+            ) {
+                GrabHandle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (expanded) {
+                            TitleField(title = draft.title, onTitleChange = { onDraftChange(draft.copy(title = it)) })
+                        } else {
+                            val titled = !media.title.isNullOrBlank()
+                            Text(
+                                text = media.title?.takeIf { it.isNotBlank() } ?: "无题",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 24.sp,
+                                    lineHeight = 32.sp,
+                                    letterSpacing = 0.04.em,
+                                    color = if (titled) colors.ink else colors.inkTertiary,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
-                            text = media.title?.takeIf { it.isNotBlank() } ?: "未命名",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = formatViewerTechMeta(media),
+                            fontFamily = ShizukuDataFont,
+                            fontSize = 12.sp,
+                            letterSpacing = 0.02.em,
+                            color = colors.inkTertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = formatViewerTechMeta(media),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
-                VisibilityToggle(
-                    isPublic = media.visibility == "public",
-                    enabled = !isMutating,
-                    onToggle = onToggleVisibility,
+            }
+
+            if (expanded) {
+                ViewerDetails(
+                    media = media,
+                    draft = draft,
+                    collections = collections,
+                    isRecognizing = isRecognizing,
+                    onDraftChange = onDraftChange,
+                    onRecognizeText = onRecognizeText,
+                    onCreateCollection = onCreateCollection,
                 )
             }
-        }
 
-        if (expanded) {
-            ViewerDetails(
-                media = media,
-                draft = draft,
-                collections = collections,
-                isRecognizing = isRecognizing,
-                onDraftChange = onDraftChange,
-                onRecognizeText = onRecognizeText,
-                onCreateCollection = onCreateCollection,
-            )
-        }
-
-        // The last icon's glyph, not its tap area, ends where the text ends.
-        val alignGlyph = Modifier.offset(x = ShizukuTokens.Space12)
-        Row(
-            modifier = Modifier.padding(top = ShizukuTokens.Space16),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
-        ) {
-            if (expanded) {
-                ActionButton(
-                    label = if (isMutating) "保存中…" else "保存修改",
-                    primary = isDirty,
-                    enabled = isDirty && !isMutating,
-                    onClick = onSave,
-                    modifier = Modifier.weight(1f),
-                )
-                IconAction(
-                    icon = ShizukuIcons.Trash,
-                    label = "移入回收站",
-                    tint = colors.danger,
-                    enabled = !isMutating,
-                    onClick = onTrash,
-                    modifier = alignGlyph,
-                )
-            } else {
-                ActionButton(
-                    label = if (isForwarding) "准备中…" else "转发原图",
-                    enabled = !isForwarding,
-                    onClick = onForwardShare,
-                    modifier = Modifier.weight(1f),
-                )
-                ActionButton(
-                    label = when {
-                        isCopyingImage -> "复制中…"
-                        isImageCopied -> "已复制"
-                        else -> "复制图片"
-                    },
-                    primary = false,
-                    highlighted = isImageCopied && !isCopyingImage,
-                    leadingIcon = if (isImageCopied && !isCopyingImage) ShizukuIcons.Check else null,
-                    enabled = !isCopyingImage,
-                    onClick = onCopyImage,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    modifier = alignGlyph,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (media.visibility == "public") {
+            // The last icon's glyph, not its tap area, ends where the text ends.
+            val alignGlyph = Modifier.offset(x = ShizukuTokens.Space12)
+            Row(
+                modifier = Modifier.padding(top = ShizukuTokens.Space16),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+            ) {
+                if (expanded) {
+                    ActionButton(
+                        label = if (isMutating) "保存中…" else "保存修改",
+                        primary = isDirty,
+                        enabled = isDirty && !isMutating,
+                        onClick = onSave,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconAction(
+                        icon = ShizukuIcons.Trash,
+                        label = "移入回收站",
+                        tint = colors.danger,
+                        enabled = !isMutating,
+                        onClick = onTrash,
+                        modifier = alignGlyph,
+                    )
+                } else {
+                    ActionButton(
+                        label = if (isForwarding) "准备中…" else "转发原图",
+                        enabled = !isForwarding,
+                        onClick = onForwardShare,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionButton(
+                        label = when {
+                            isCopyingImage -> "复制中…"
+                            isImageCopied -> "已复制"
+                            else -> "复制图片"
+                        },
+                        primary = false,
+                        highlighted = isImageCopied && !isCopyingImage,
+                        leadingIcon = if (isImageCopied && !isCopyingImage) ShizukuIcons.Check else null,
+                        enabled = !isCopyingImage,
+                        onClick = onCopyImage,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        modifier = alignGlyph,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (media.visibility == "public") {
+                            IconAction(
+                                icon = ShizukuIcons.Link,
+                                label = "复制公开链接",
+                                onClick = onCopyPublicLink,
+                            )
+                        }
                         IconAction(
-                            icon = ShizukuIcons.Link,
-                            label = "复制公开链接",
-                            onClick = onCopyPublicLink,
+                            icon = ShizukuIcons.Info,
+                            label = "详细",
+                            onClick = { onSetExpanded(true) },
                         )
                     }
-                    IconAction(
-                        icon = ShizukuIcons.Info,
-                        label = "详细",
-                        onClick = { onSetExpanded(true) },
-                    )
                 }
             }
         }

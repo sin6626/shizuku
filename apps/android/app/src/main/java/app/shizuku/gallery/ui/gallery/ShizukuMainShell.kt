@@ -481,6 +481,7 @@ fun ShizukuMainContent(
                     MediaViewerScreen(
                         items = state.mediaItems,
                         initialMediaId = state.viewerMediaId.orEmpty(),
+                        total = state.wallTotal ?: state.mediaItems.size,
                         collections = state.collections,
                         serverBaseUrl = state.config.serverBaseUrl,
                         previewBitmaps = state.previewBitmaps,

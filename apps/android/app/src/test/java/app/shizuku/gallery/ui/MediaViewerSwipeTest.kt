@@ -63,7 +63,7 @@ class MediaViewerSwipeTest {
             }
         }
 
-        composeRule.onNodeWithText("1 / 3").assertIsDisplayed()
+        composeRule.onNodeWithText("№ 003").assertIsDisplayed()
         composeRule.onNodeWithText("第一张蓝白图").assertIsDisplayed()
 
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput {
@@ -71,7 +71,7 @@ class MediaViewerSwipeTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("2 / 3").assertIsDisplayed()
+        composeRule.onNodeWithText("№ 002").assertIsDisplayed()
         composeRule.onNodeWithText("第二张静物图").assertIsDisplayed()
         assertTrue(
             "Expected onPageChanged to receive m2 after swipeLeft, got: $pageChanges",

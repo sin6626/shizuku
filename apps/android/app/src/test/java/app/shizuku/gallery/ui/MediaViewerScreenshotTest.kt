@@ -3,6 +3,7 @@ package app.shizuku.gallery.ui
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -53,9 +54,9 @@ class MediaViewerScreenshotTest {
     fun viewer() {
         show("flowers")
         composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
-        composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
+        composeRule.onNodeWithText("№ 009").assertIsDisplayed()
         composeRule.onNodeWithText("粉色背景的花瓶").assertIsDisplayed()
-        composeRule.onNodeWithText("公开").assertIsOn()
+        composeRule.onNodeWithText("公开").assertIsSelected()
         composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
@@ -119,9 +120,9 @@ class MediaViewerScreenshotTest {
     fun doubleTapZoomsInAndTheWordsStepAside() {
         show("flowers")
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick() }
-        composeRule.onNodeWithText("1 / 9").assertDoesNotExist()
+        composeRule.onNodeWithText("№ 009").assertDoesNotExist()
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick() }
-        composeRule.onNodeWithText("1 / 9").assertIsDisplayed()
+        composeRule.onNodeWithText("№ 009").assertIsDisplayed()
     }
 
     /** Added on the web: the text in it was never read, and the phone can still do it. */

@@ -23,6 +23,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -51,9 +52,13 @@ import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.gallery.CopyImageStatus
+import app.shizuku.gallery.ui.gallery.dropNo
+import app.shizuku.gallery.ui.theme.LocalPrintsBackdrop
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -67,6 +72,8 @@ private enum class ViewerSlot { Stage, Panel }
 fun MediaViewerScreen(
     items: List<AdminMediaDto>,
     initialMediaId: String,
+    /** The list's count on the server, for drop numbers; the loaded count until it is known. */
+    total: Int = items.size,
     collections: List<AdminCollectionDto>,
     serverBaseUrl: String,
     previewBitmaps: Map<String, ImageBitmap>,
@@ -192,7 +199,9 @@ fun MediaViewerScreen(
         label = "words",
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     val colors = ShizukuTheme.colors
-    val wallColor = colors.wall
+    // The light table the picture stands on; the words below are paper.
+    val tableColor = colors.mist
+    val table = rememberLayerBackdrop()
     val chrome = Modifier.graphicsLayer { alpha = arrived.value * computeViewerChromeAlpha(progress()) }
     // Looking closely, the words step aside and the picture may use the whole screen.
     val wordsShown = animateFloatAsState(
@@ -203,6 +212,7 @@ fun MediaViewerScreen(
 
     val stage: @Composable (panelHeight: Int) -> Unit = { panelHeight ->
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            Box(modifier = Modifier.fillMaxSize().layerBackdrop(table)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -261,27 +271,21 @@ fun MediaViewerScreen(
                 )
             }
 
+            }
+
             androidx.compose.animation.AnimatedVisibility(
                 visible = !zoomed,
                 enter = fadeIn(tween(ShizukuTokens.MOTION_REDUCED_MS)),
                 exit = fadeOut(tween(ShizukuTokens.MOTION_REDUCED_MS)),
             ) {
-                Row(
-                    modifier = chrome
-                        .fillMaxWidth()
-                        .padding(start = ShizukuTokens.Space4, end = ShizukuTokens.Space20),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    IconAction(
-                        icon = ShizukuIcons.ArrowLeft,
-                        label = "返回",
-                        onClick = { whenDraftIsSettled(close) },
-                    )
-                    Text(
-                        text = "${currentIndex + 1} / ${items.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkTertiary,
+                CompositionLocalProvider(LocalPrintsBackdrop provides table) {
+                    ViewerChrome(
+                        number = "№ ${dropNo(total - currentIndex)}",
+                        isPublic = currentMedia.visibility == "public",
+                        visibilityEnabled = !isMutating,
+                        onBack = { whenDraftIsSettled(close) },
+                        onToggleVisibility = { onToggleVisibility(currentMedia) },
+                        modifier = chrome,
                     )
                 }
             }
@@ -290,6 +294,14 @@ fun MediaViewerScreen(
 
     val panel: @Composable () -> Unit = {
         ViewerDetailPanel(
+            strip = {
+                FilmStrip(
+                    items = items,
+                    current = currentIndex,
+                    serverBaseUrl = serverBaseUrl,
+                    onPick = { index -> whenDraftIsSettled { scope.launch { pagerState.animateScrollToPage(index) } } },
+                )
+            },
             media = currentMedia,
             draft = draft ?: written,
             isDirty = isDirty,
@@ -312,7 +324,6 @@ fun MediaViewerScreen(
             onForwardShare = { onForwardShare(currentMedia) },
             onCopyImage = { onCopyImage(currentMedia) },
             onCopyPublicLink = { onCopyPublicLink(currentMedia) },
-            onToggleVisibility = { onToggleVisibility(currentMedia) },
             onRecognizeText = { onRecognizeText(currentMedia) },
             onCreateCollection = onCreateCollection,
             onSave = {
@@ -327,7 +338,7 @@ fun MediaViewerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(wallColor, alpha = computeViewerBackdropAlpha(progress())) },
+            .drawBehind { drawRect(tableColor, alpha = computeViewerBackdropAlpha(progress())) },
     ) {
         // Below the status bar, whatever the keyboard does: the panel can grow up to there and no further.
         SubcomposeLayout(modifier = Modifier.fillMaxSize().statusBarsPadding()) { constraints ->
