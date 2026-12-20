@@ -5,6 +5,7 @@ import { backToStart } from '../lib/back-to-start';
 import { dateSpan, MAX_FRAMES, rulerMarks, sampleEvenly } from '../lib/colophon';
 import { useReducedMotionFlag } from '../lib/motion';
 import type { ViewMode } from '../lib/view-mode';
+import { PUBLIC_IMAGE_CORS } from '../lib/public-image';
 import { DropLine, type DropLineHandle } from './DropLine';
 import { DropNo, formatDropDate } from './DropNo';
 
@@ -37,8 +38,8 @@ function FilmStrip({ items }: { readonly items: readonly PublicMediaDTO[] }) {
     <div ref={stripRef} className="sz-colophon-strip" data-testid="colophon-strip" aria-hidden="true">
       {frames.map((item) => (
         <span key={item.id} className="sz-cyan">
-          <img className="sz-mono" src={item.thumbUrl} alt="" loading="lazy" draggable={false} />
-          <img className="sz-color" src={item.thumbUrl} alt="" loading="lazy" draggable={false} />
+          <img className="sz-mono" src={item.thumbUrl} alt="" loading="lazy" draggable={false} crossOrigin={PUBLIC_IMAGE_CORS} />
+          <img className="sz-color" src={item.thumbUrl} alt="" loading="lazy" draggable={false} crossOrigin={PUBLIC_IMAGE_CORS} />
         </span>
       ))}
     </div>

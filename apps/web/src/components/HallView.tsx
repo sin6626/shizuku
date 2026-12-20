@@ -6,6 +6,7 @@ import { useLightboxVisibility } from '../lib/lightbox-context';
 import { useReducedMotionFlag } from '../lib/motion';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
+import { PUBLIC_IMAGE_CORS } from '../lib/public-image';
 import { DropNo, dropNumber, formatDropDate } from './DropNo';
 import { MediaPrint } from './MediaPrint';
 import type { GalleryViewProps } from './WallRows';
@@ -56,7 +57,7 @@ function HallWork({
       </MediaPrint>
       {/* Its reflection in the water under the horizon (water.css): the same thumbnail, flipped from the horizon down */}
       <div className="sz-work-mirror" aria-hidden="true">
-        <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+        <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} crossOrigin={PUBLIC_IMAGE_CORS} />
       </div>
       {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}
       <figcaption>
