@@ -343,6 +343,29 @@ describe("the hall's floor", () => {
     expect(refused).toHaveBeenCalledTimes(1);
   });
 
+  it('asks again for a refused thumbnail whose work left the wall and came back, and forgets the ones in flight', async () => {
+    const page = floorPage();
+    const refused = vi.fn();
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false, refused });
+    await settle();
+    floor.frame(1000, at(0));
+    const [a, b] = FakeImage.all;
+    b!.refuse();
+    expect(refused.mock.calls).toEqual([[WORKS[1]!.src]]);
+
+    // A filter leaves neither work on the wall: the refused one is forgotten, the one still on its way says nothing
+    floor.keep(new Set([WORKS[2]!.src]));
+    a!.refuse();
+    expect(refused).toHaveBeenCalledTimes(1);
+
+    // Back to the whole wall: both are asked for again, and the host refuses the same one again
+    floor.frame(1016, at(0, 0, 1));
+    expect(FakeImage.all.slice(2).map((image) => image.src)).toEqual([WORKS[0]!.src, WORKS[1]!.src]);
+    FakeImage.all[3]!.refuse();
+    expect(refused.mock.calls).toEqual([[WORKS[1]!.src], [WORKS[1]!.src]]);
+    floor.stop();
+  });
+
   it('keeps a phone\'s low floor free of reflections', async () => {
     const page = floorPage();
     page.fake.clientHeight = 40;

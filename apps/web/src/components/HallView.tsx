@@ -351,8 +351,11 @@ export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead
     (src: string) => setRefused((now) => (now.has(src) ? now : new Set([...now, src]))),
     [],
   );
+  // Works that leave the wall (a filter, another collection) are forgotten on both sides together, so one that comes
+  // back has its thumbnail asked for again and, if refused again, its plain reflection hung again
   useEffect(() => {
     const hung = new Set(items.map((item) => item.thumbUrl));
+    floor.current?.keep(hung);
     setRefused((now) => ([...now].every((src) => hung.has(src)) ? now : new Set([...now].filter((src) => hung.has(src)))));
   }, [items]);
 

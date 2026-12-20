@@ -16,6 +16,11 @@ const SQUASH = 0.42;
 export interface Reflections extends StripImage {
   /** Draws the works on screen into the strip again, `width` × `height` CSS px; a new version every time. */
   paint(works: readonly FloorWork[], width: number, height: number): void;
+  /**
+   * Lets go of every picture whose thumbnail is not in `hung` (the works left the wall: a filter, another collection),
+   * refused ones included, so a work that comes back is asked for again; one still on its way says nothing.
+   */
+  keep(hung: ReadonlySet<string>): void;
   /** Lets go of every picture; one still on its way says nothing when it lands or fails. */
   dispose(): void;
 }
@@ -90,6 +95,17 @@ export function createReflections(arrived: () => void, refused: (src: string) =>
         if (known !== 'failed' && !near.has(src)) {
           known.onload = null;
           known.onerror = null;
+          pictures.delete(src);
+        }
+      }
+    },
+    keep(hung) {
+      for (const [src, known] of pictures) {
+        if (!hung.has(src)) {
+          if (known !== 'failed') {
+            known.onload = null;
+            known.onerror = null;
+          }
           pictures.delete(src);
         }
       }

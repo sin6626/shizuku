@@ -213,6 +213,8 @@ export interface FloorHandle {
   setLook(look: FloorLook): void;
   /** One display frame of the hall, after the hall has moved for it. */
   frame(now: number, state: FloorState): void;
+  /** The thumbnails of the works on the wall now: every other picture is let go of (Reflections.keep). */
+  keep(hung: ReadonlySet<string>): void;
   stop(): void;
 }
 
@@ -344,6 +346,9 @@ export function startFloor(
       }
       lastDrawn = now;
       paint(state, state.stir);
+    },
+    keep(hung) {
+      reflections.keep(hung);
     },
     stop() {
       painter.stop();
