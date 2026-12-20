@@ -301,3 +301,22 @@
     - 执行本地 `pnpm check:loc` 与 `pnpm --filter @shizuku/shared test`，通过 `git push --force-with-lease origin HEAD:refs/heads/ci/android-v014` 跑通 GitHub Actions 全量 `android` Job（`testDebugUnitTest`、`lintDebug`、`assembleDebug`、`assembleRelease` 无签名 R8 APK 体积与 SHA-256 校验、`recordRoborazziDebug`）及 `web-server` Job；Reviewer PASS 后快进 `git push origin main` 并删除远端 `ci/android-v014`。
   - **验收**：`pnpm check:loc`、共享契约测试与 GitHub Actions 全量 `CI`（含无签名 Release APK 与亮/暗 Roborazzi PNG Artifact）全绿，`AC-22` 真机验收已通过；未擅自打 `v0.1.4` Release Tag。
   - **对应验收**：`AC-20`, `AC-21`, `AC-22`
+
+---
+
+## 待排期 · 等 Sin 的 Android 新设计定稿后再做
+
+> 2026-12-20 Sin 定下的方向，**现在不要动代码**：Sin 正在重做 Android 设计，设计定稿后把这条并进新设计一起做。在那之前，任何 Agent 都不要按下面的「现状」去「修回」或提前实现。
+
+- [ ] **T29** `[Main]` Android「复制图片」改成复制屏幕上那张展示图（不走网络），「转发原图」/下载继续给无损原图
+  - **为什么**：现在看图器的「复制图片」走 `ViewerExportActions.copyImage` → `ForwardShareManager.prepareForwardFile(media.copy(originalUrl = null))`：先 `getMediaDetail` 拿签名原图地址，再整张下载到 `cacheDir/shared_forward/`（每次新随机文件名，同一张复制两次就下两次），原图大、网慢时要等好几秒。复制是「把眼前这张贴给别人」，屏幕上的展示图（`1920w` WebP / 原 GIF）已经在本机，够用；要无损原图的人走「转发原图」/下载。两个按钮从此各管一件事。
+  - **Web 已经先做了一半**（`f3fd8ab`）：公开页的 `<img>` 一律 `crossOrigin="anonymous"`，复制直接读浏览器缓存、不再二次下载。私库的规格单里明写的「复制原图」保留，它就是要原图。
+  - **怎么做（建议）**：
+    - 展示图已在 Coil 磁盘缓存里：`cacheDir/pictures`，键是 `displayCacheKey(media.id, serverBaseUrl)`（`ui/gallery/PrintRequests.kt`）。复制时 `imageLoader.diskCache?.openSnapshot(key)` 取到文件，拷进 `cacheDir/shared_forward/`，照旧经 `FileProvider` 给 `content://` URI、`ClipData.newUri` 写剪贴板。现有的三道防自吞、`mediaId` 二次核验、MIME 嗅探、24h TTL 与 `40` 个 / `128MB` 上限全部沿用。
+    - 缓存里没有（还没看清就点了、被淘汰了）：按同一个键让 Coil 下载 `displayUrl` 一次再取，不去下原图。
+    - 粘贴兼容：微信、QQ 等对 WebP 剪贴板图不一定认。真机试贴，不认就在本机把展示图转成 JPEG（GIF 原样）再给 URI。
+    - 可选：「转发原图」24 小时内同一张已下过就复用 `shared_forward/` 里那份，不再每次新随机名重下。
+  - **会改到的现有防线**（做的时候同步改 `Agent.md` 第 6 节，别当回归修回去）：
+    - 「Android 看图器复制图片污染相册…」那一行写的是复制走 `ForwardShareManager` 下载无损原图，改完后复制改读展示图。
+    - 「Android 无污染原图转发…」那一行的「获取原图失败直接抛错绝不静默降级 `displayUrl`」**仍然成立**，它只管转发原图。复制用展示图是有意的另一条规则，不是降级。
+  - **验收**：看过的图点复制，抓包零新请求、`≤ 300ms` 出蓝勾；没看过的图只下展示图、不下原图；转发原图仍是原图字节（sha256 对得上）；`ViewerExportActionsTest` 覆盖「缓存命中不联网」「缓存未命中只取 displayUrl」「转发仍取原图」；真机往微信、QQ、系统相册里贴得出来。
