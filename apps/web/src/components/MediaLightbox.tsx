@@ -1,27 +1,26 @@
-import type { PublicMediaDTO } from '@shizuku/shared';
-import { Check, Copy, Info, LayoutGrid } from 'kubai-icons-react/line';
+import type { AdminMediaDTO, AdminMediaDetailResponse, PublicMediaDTO } from '@shizuku/shared';
+import { X } from 'kubai-icons-react/line';
 import {
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import {
   computeFlipDelta,
   hangAround,
   isRectWithinViewport,
-  LABEL_WIDTH,
   LIGHTBOX_MIN_ZOOM,
   peekOf,
-  placeSign,
+  roomFor,
+  standOnTable,
+  tableFor,
   type RectBox,
   type Side,
 } from '../lib/lightbox-math';
@@ -30,10 +29,15 @@ import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useCopyImage } from '../lib/use-copy-image';
 import { useViewport } from '../lib/use-viewport';
 import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
-import { DropNo, dropNumber, formatDropNo } from './DropNo';
+import { useViewMode } from '../lib/view-mode';
+import { BrandMark } from './BrandMark';
+import { dropNumber } from './DropNo';
 import { Icon } from './Icon';
-import { LightboxInspector } from './LightboxInspector';
+import { LibrarySheet } from './LibrarySheet';
+import { LibraryStrip, LibraryTableBar } from './LibraryTable';
 import { notify } from './ui/toaster';
+import { ViewerWords } from './ViewerWords';
+import { WaterCanvas } from './WaterCanvas';
 
 export interface MediaLightboxProps {
   readonly mode: 'modal' | 'page';
@@ -48,10 +52,21 @@ export interface MediaLightboxProps {
   readonly metaError?: string | null;
   readonly onRetryMeta?: () => void;
   readonly backTo?: string;
-  /** The owner's editable title and note. */
-  readonly adminSlot?: ReactNode;
+  /** The owner's record of the picture on show and what to do with a newer one; null while it is on its way. */
+  readonly owner?: {
+    readonly media: AdminMediaDTO | null;
+    readonly onUpdated: (detail: AdminMediaDetailResponse) => void;
+  };
+  /** The library viewer's way to put the picture on show in the trash; the viewer moves on first. */
+  readonly onTrash?: (media: PublicMediaDTO) => void;
   /** What the copy button puts on the clipboard: the original for the owner, the display image otherwise. */
   readonly copyUrl?: string;
+  /**
+   * `public`: a visitor's look, held up out of the wall's water (on the hall's and the index's own wall when opened from
+   * them), the words kept in their own room and shown by a tap on the picture. `library`: the owner's, the picture on a
+   * light table with the column's strip at its foot and a sheet to write on beside it.
+   */
+  readonly variant?: 'public' | 'library';
 }
 
 type Phase = 'opening' | 'open' | 'closing';
@@ -72,9 +87,10 @@ interface Pose extends Look {
 }
 
 const CLICK_ZOOM = 2;
-const SIGN_IDLE_MS = 2400;
 /** The second half of a double click must not undo, or go past, what the first half did. */
 const DOUBLE_CLICK_MS = 500;
+/** How long a tap on the public viewer's picture waits for a second one before it shows or hides the words. */
+const WORDS_TAP_WAIT_MS = 240;
 /** How small a picture gets while it is pulled down. */
 const PULL_SHRINK = 0.18;
 
@@ -181,10 +197,16 @@ export function MediaLightbox({
   metaError,
   onRetryMeta,
   backTo = '/',
-  adminSlot,
+  owner,
+  onTrash,
   copyUrl = media.displayUrl,
+  variant = 'library',
 }: MediaLightboxProps) {
   const isModal = mode === 'modal';
+  const isPublic = variant === 'public';
+  const navigate = useNavigate();
+  const [viewMode] = useViewMode();
+  const onWater = isPublic && viewMode === 'wall';
   const reducedMotion = useReducedMotionFlag();
   const { setHiddenMediaId, requestFocusOnReveal } = useLightboxVisibility();
   const copyImage = useCopyImage(media.id, copyUrl);
@@ -205,40 +227,48 @@ export function MediaLightbox({
   const viewport = useViewport(rootRef);
   const backdropRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const labelRef = useRef<HTMLDivElement>(null);
-  const signRef = useRef<HTMLDivElement>(null);
 
   const phaseRef = useRef<Phase>(isModal ? 'opening' : 'open');
   const runningRef = useRef<Animation[]>([]);
   /** Set right before the picture or its place changes; the next matching commit flies from here. */
   const departureRef = useRef<{
     readonly poses: ReadonlyMap<string, Pose>;
-    /** Where the wall label was on screen; null while a closer look or a pull had hidden it. */
-    readonly sign: RectBox | null;
     readonly from: string;
     readonly to: string;
   } | null>(null);
   const clickedAtRef = useRef(performance.now());
 
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [signIdle, setSignIdle] = useState(false);
-  const [hover] = useState(() => window.matchMedia('(hover: hover)').matches);
+  const [wordsOpen, setWordsOpen] = useState(false);
+  const wordsTimerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(wordsTimerRef.current), []);
   const [view, setView] = useState({ id: media.id, lens: REST });
   // A new picture always starts at rest, in the same commit that shows it.
   const lens = view.id === media.id ? view.lens : REST;
   const setLens = (next: Lens) => setView({ id: media.id, lens: next });
 
   /** The picture on show, with the ones before and after it peeking in at the edges of the screen. */
-  const plates = hangAround(media, items, activeIndex, viewport, infoOpen);
+  // The library's pictures wait just off the light table, under the sheet or past the screen's edge, not peeking in
+  const plates = isPublic
+    ? hangAround(media, items, activeIndex, viewport, (picture) => roomFor(picture, viewport).frame)
+    : hangAround(
+        media,
+        items,
+        activeIndex,
+        { width: tableFor(viewport).width, height: viewport.height },
+        (picture) => standOnTable(picture, viewport),
+        { peek: 0, room: 48 },
+      );
+  const words = isPublic ? roomFor(media, viewport).words : null;
   const frame = plates[0]!.rect;
   const peeks = ([-1, 1] as const).flatMap((side) => {
+    if (!isPublic) {
+      return [];
+    }
     const plate = plates.find((p) => p.side === side);
     return plate ? [{ ...plate, side }] : [];
   });
   const wall = Math.max(total, items.length);
   const drop = items.length > 1 && activeIndex >= 0 ? dropNumber(activeIndex, total, items.length) : null;
-  const count = drop === null ? '' : formatDropNo(drop);
-  const sign = placeSign(frame, viewport, count, hover);
   const zoomed = lens.zoom > LIGHTBOX_MIN_ZOOM;
   const pull = zoomed ? 0 : Math.min(1, lens.y / (viewport.height / 2));
 
@@ -379,6 +409,17 @@ export function MediaLightbox({
     [isModal],
   );
 
+  // The strip the page keeps for its scrollbar is outside the viewer; lightbox.css paints it the viewer's water
+  useLayoutEffect(() => {
+    if (!onWater) {
+      return;
+    }
+    document.documentElement.dataset.viewerWater = '';
+    return () => {
+      delete document.documentElement.dataset.viewerWater;
+    };
+  }, [onWater]);
+
   // The picture comes over from its place on the wall, before the first paint.
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -434,22 +475,6 @@ export function MediaLightbox({
       ? MOTION_DURATIONS.desktop.lightboxMs
       : MOTION_DURATIONS.desktop.panelMs;
     const animations = fly(departure.poses, duration);
-    const sign = signRef.current;
-    const was = departure.sign;
-    const now = readElementRect(sign);
-    if (turned) {
-      animations.push(...appearAfter(duration, '.sz-sign, .sz-label-area'));
-    } else if (sign && was && now) {
-      // From where it was on screen, so moving between the picture's corner and the wall under it is no jump.
-      animations.push(
-        sign.animate(
-          [{ translate: `${was.left - now.left}px ${was.top - now.top}px` }, { translate: '0px 0px' }],
-          { duration, easing: MOTION_CURVE_CSS },
-        ),
-      );
-    } else {
-      animations.push(...appearAfter(duration, '.sz-sign'));
-    }
     run(animations, settle);
   });
 
@@ -465,10 +490,8 @@ export function MediaLightbox({
   }, [isModal, media.id, chromeHidden]);
 
   const depart = (to: string) => {
-    const sign = signRef.current;
     departureRef.current = {
       poses: readPoses(),
-      sign: sign && getComputedStyle(sign).visibility === 'visible' ? readElementRect(sign) : null,
       from: media.id,
       to,
     };
@@ -484,11 +507,9 @@ export function MediaLightbox({
     return true;
   };
 
-  const toggleInfo = () => {
-    depart(media.id);
-    setLens(REST);
-    setInfoOpen((open) => !open);
-  };
+
+
+  const toggleWords = () => setWordsOpen((open) => !open);
 
   const backToRest = () => {
     depart(media.id);
@@ -542,7 +563,6 @@ export function MediaLightbox({
 
   const { zoomAt, pointerProps } = useWallGestures({
     rootRef,
-    labelRef,
     frame,
     lens,
     setLens,
@@ -573,24 +593,60 @@ export function MediaLightbox({
         return;
       }
       const now = performance.now();
+      const onPicture =
+        clientX >= frame.left &&
+        clientX <= frame.left + frame.width &&
+        clientY >= frame.top &&
+        clientY <= frame.top + frame.height;
+      if (isPublic && !zoomed) {
+        if (!onPicture) {
+          if (isModal && now - clickedAtRef.current >= DOUBLE_CLICK_MS) {
+            requestClose();
+          }
+          return;
+        }
+        // A tap on the picture shows or hides its words, once it is clear it was not the first half of a double tap,
+        // which comes closer instead.
+        if (wordsTimerRef.current) {
+          window.clearTimeout(wordsTimerRef.current);
+          wordsTimerRef.current = 0;
+          clickedAtRef.current = now;
+          zoomCloser(clientX, clientY);
+          return;
+        }
+        wordsTimerRef.current = window.setTimeout(() => {
+          wordsTimerRef.current = 0;
+          toggleWords();
+        }, WORDS_TAP_WAIT_MS);
+        return;
+      }
       if (now - clickedAtRef.current < DOUBLE_CLICK_MS) {
         return;
       }
       clickedAtRef.current = now;
-      if (isModal || zoomed) {
+      // The library's table is for working at: a tap comes closer to the picture and back, and never closes it
+      if (zoomed) {
         stepBack();
-      } else {
-        const { transform } = getComputedStyle(strip);
-        zoomAt(clientX, clientY, CLICK_ZOOM);
-        if (!reducedMotion) {
-          strip.animate([{ transform }, {}], {
-            duration: MOTION_DURATIONS.desktop.panelMs,
-            easing: MOTION_CURVE_CSS,
-          });
-        }
+      } else if (onPicture) {
+        zoomCloser(clientX, clientY);
       }
     },
   });
+
+  function zoomCloser(clientX: number, clientY: number) {
+    const strip = stripRef.current;
+    if (!strip) {
+      return;
+    }
+    const { transform } = getComputedStyle(strip);
+    zoomAt(clientX, clientY, CLICK_ZOOM);
+    if (!reducedMotion) {
+      strip.animate([{ transform }, {}], {
+        duration: MOTION_DURATIONS.desktop.panelMs,
+        easing: MOTION_CURVE_CSS,
+      });
+    }
+  }
 
   // While the owner is writing, a click on the wall only puts the pen down.
   const penDownRef = useRef(false);
@@ -613,7 +669,7 @@ export function MediaLightbox({
   };
 
   // The window listener subscribes once and always calls the newest handlers.
-  const handlers = { stepBack, step, toggleInfo };
+  const handlers = { stepBack, step, toggleWords: isPublic ? toggleWords : () => undefined };
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
 
@@ -641,7 +697,7 @@ export function MediaLightbox({
         return;
       }
       if (event.key.toLowerCase() === 'i') {
-        act.toggleInfo();
+        act.toggleWords();
       } else if (event.key === ' ' && !target?.closest('button, a')) {
         // Space closes like a quick look, unless a focused control wants it.
         event.preventDefault();
@@ -654,32 +710,6 @@ export function MediaLightbox({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  // The label leaves the picture alone while the mouse rests, from the moment it opens, and a move of the mouse or a
-  // touch brings it back. Without a mouse it never rests: touch has no hover to bring it back.
-  useEffect(() => {
-    let rests = hover;
-    let timer = 0;
-    const wake = () => {
-      setSignIdle(false);
-      window.clearTimeout(timer);
-      timer = rests ? window.setTimeout(() => setSignIdle(true), SIGN_IDLE_MS) : 0;
-    };
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') {
-        rests = true;
-        wake();
-      }
-    };
-    wake();
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerdown', wake);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', wake);
-      window.clearTimeout(timer);
-    };
-  }, [hover]);
 
   const atRest = lens.zoom === LIGHTBOX_MIN_ZOOM && lens.x === 0 && lens.y === 0;
   const scale = lens.zoom * (1 - pull * PULL_SHRINK);
@@ -696,29 +726,23 @@ export function MediaLightbox({
       data-testid={isModal ? 'media-lightbox' : 'media-detail-page'}
       data-lightbox-mode={mode}
       data-active-media-id={media.id}
-      data-info={infoOpen}
+      data-variant={variant}
+      data-water={onWater}
+      data-words={isPublic ? wordsOpen : undefined}
       data-zoomed={zoomed}
       data-pulled={pull > 0}
       onPointerDownCapture={handlePointerDownCapture}
       onClickCapture={handleClickCapture}
       className="sz-lightbox"
-      style={
-        {
-          '--label-width': `${LABEL_WIDTH}px`,
-          '--side-room': `${peekOf(viewport).room}px`,
-          '--frame-left': `${frame.left}px`,
-          '--frame-top': `${frame.top}px`,
-          '--frame-right': `${frame.left + frame.width}px`,
-          '--frame-bottom': `${frame.top + frame.height}px`,
-        } as CSSProperties
-      }
     >
       <div
         ref={backdropRef}
         data-testid="lightbox-backdrop"
         className="sz-lightbox-wall"
         style={{ opacity: 1 - pull }}
-      />
+      >
+        {onWater && <WaterCanvas kind="viewer" />}
+      </div>
 
       <div {...pointerProps} className="sz-stage">
         <div
@@ -758,63 +782,93 @@ export function MediaLightbox({
           );
         })}
 
-      <div ref={labelRef} data-chrome className="sz-label-area" style={dragged}>
-        <LightboxInspector
-          media={media}
-          metaError={metaError}
-          onRetryMeta={onRetryMeta}
-          adminSlot={adminSlot}
-        />
-      </div>
-
-      <div
-        ref={signRef}
-        data-chrome
-        data-idle={signIdle && !infoOpen}
-        data-below={sign.below}
-        data-testid="lightbox-wall-label"
-        className="sz-notch sz-sign"
-        style={{ ...dragged, left: sign.left, maxWidth: sign.maxWidth ?? undefined }}
-      >
-        {media.title && sign.maxWidth !== null && !infoOpen && <span>{media.title}</span>}
-        {drop !== null && <DropNo n={drop} said={`第 ${drop} 滴，共 ${wall} 滴`} testId="lightbox-count" />}
-        <button
-          type="button"
-          onClick={toggleInfo}
-          data-testid="lightbox-info-toggle"
-          aria-label="详细"
-          aria-expanded={infoOpen}
-          title="详细（I）"
-        >
-          <Icon icon={Info} />
-        </button>
-        <button
-          type="button"
-          onClick={() => void copyImage.copy()}
-          disabled={copyImage.state === 'busy'}
-          data-testid="lightbox-copy-image-btn"
-          data-copy-state={copyImage.state}
-          aria-label="复制图片"
-          title="复制图片"
-        >
-          <Icon icon={copyImage.state === 'copied' ? Check : Copy} />
-        </button>
-        {isModal ? (
+      {isPublic && words ? (
+        <>
+          {isModal ? (
+            <button
+              type="button"
+              data-chrome
+              onClick={requestClose}
+              data-testid="lightbox-brand"
+              aria-label="回到图墙"
+              title="回到图墙"
+              className="sz-viewer-brand"
+            >
+              <BrandMark />
+            </button>
+          ) : (
+            <Link to={backTo} data-chrome data-testid="lightbox-brand" aria-label="去图墙" className="sz-viewer-brand">
+              <BrandMark />
+            </Link>
+          )}
           <button
             type="button"
-            onClick={requestClose}
-            data-testid="lightbox-back-btn"
-            aria-label="退回图墙"
-            title="退回图墙（Esc）"
+            data-chrome
+            onClick={toggleWords}
+            data-testid="lightbox-words-toggle"
+            aria-expanded={wordsOpen}
+            className="sz-viewer-words-toggle"
           >
-            <Icon icon={LayoutGrid} />
+            {wordsOpen ? '收起说明（I）' : '看说明（I）'}
           </button>
-        ) : (
-          <Link to={backTo} data-testid="lightbox-back-btn" aria-label="去图墙" title="去图墙">
-            <Icon icon={LayoutGrid} />
-          </Link>
-        )}
-      </div>
+          {isModal ? (
+            <button
+              type="button"
+              data-chrome
+              onClick={requestClose}
+              data-testid="lightbox-back-btn"
+              aria-label="关闭"
+              title="关闭（Esc）"
+              className="sz-viewer-close"
+            >
+              <Icon icon={X} />
+            </button>
+          ) : (
+            <Link to={backTo} data-chrome data-testid="lightbox-back-btn" aria-label="去图墙" title="去图墙" className="sz-viewer-close">
+              <Icon icon={X} />
+            </Link>
+          )}
+          <ViewerWords
+            media={media}
+            place={words}
+            open={wordsOpen}
+            turnDelayMs={MOTION_DURATIONS.desktop.lightboxMs * 0.5}
+            drop={drop}
+            wall={wall}
+            copyState={copyImage.state}
+            onCopy={() => void copyImage.copy()}
+          />
+        </>
+      ) : (
+        <>
+          <LibraryTableBar index={activeIndex} wall={wall} onBack={isModal ? requestClose : () => navigate(backTo)} />
+          {onSelectIndex && (
+            <LibraryStrip
+              items={items}
+              index={activeIndex}
+              shownTitle={owner?.media?.id === media.id ? owner.media.title : media.title}
+              onSelect={(k) => {
+                const target = items[k];
+                if (target && phaseRef.current !== 'closing') {
+                  depart(target.id);
+                  onSelectIndex(k);
+                }
+              }}
+            />
+          )}
+          <LibrarySheet
+            media={owner?.media?.id === media.id ? owner.media : null}
+            drop={drop}
+            wall={wall}
+            metaError={metaError}
+            onRetryMeta={onRetryMeta}
+            onUpdated={owner?.onUpdated ?? (() => undefined)}
+            copyState={copyImage.state}
+            onCopy={() => void copyImage.copy()}
+            onTrash={() => onTrash?.(media)}
+          />
+        </>
+      )}
     </div>
   );
 }

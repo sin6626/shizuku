@@ -1,6 +1,6 @@
 import type { AdminMediaDTO, AdminMediaDetailResponse, PublicMediaDTO } from '@shizuku/shared';
 import { ArrowLeft } from 'kubai-icons-react/line';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { ErrorState } from '../components/ErrorState';
@@ -10,11 +10,36 @@ import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { useLightboxFeed } from '../lib/lightbox-context';
 import type { LightboxRouteState } from '../lib/lightbox-math';
+import { notify } from '../components/ui/toaster';
 import { NotFoundPage } from './NotFoundPage';
 
-const OwnerWords = lazy(() =>
-  import('../components/OwnerWords').then((mod) => ({ default: mod.OwnerWords })),
-);
+/**
+ * Puts a picture in the trash from the library viewer, with six seconds to take it back, as the batch bar does. The
+ * viewer has already moved on (or closed) when this runs.
+ */
+function trashFromViewer(media: PublicMediaDTO): void {
+  void apiClient.library.batchMedia({ ids: [media.id], action: 'trash' }).then(
+    () => {
+      dispatchLibraryMutated();
+      notify({
+        id: 'viewer-trash',
+        message: '已移入回收站',
+        thumbUrl: media.thumbUrl,
+        duration: 6000,
+        action: {
+          label: '撤销',
+          onClick: () =>
+            void apiClient.library.batchMedia({ ids: [media.id], action: 'restore' }).then(
+              () => dispatchLibraryMutated(),
+              (err: unknown) =>
+                notify({ kind: 'error', message: formatApiErrorMessage(err, '没能撤销，图还在回收站里') }),
+            ),
+        },
+      });
+    },
+    (err: unknown) => notify({ kind: 'error', message: formatApiErrorMessage(err, '没能移到回收站，请重试') }),
+  );
+}
 
 function projectAdminMediaForLightbox(item: AdminMediaDTO): PublicMediaDTO {
   return {
@@ -41,6 +66,7 @@ function projectAdminMediaForLightbox(item: AdminMediaDTO): PublicMediaDTO {
  */
 export function MediaDetailPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const [media, setMedia] = useState<PublicMediaDTO | null>(null);
   const [owned, setOwned] = useState<AdminMediaDTO | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -143,16 +169,15 @@ export function MediaDetailPage() {
   return (
     <MediaLightbox
       mode="page"
+      variant={owned ? 'library' : 'public'}
       media={media}
       backTo={owned ? '/library' : '/'}
       copyUrl={owned?.originalUrl ?? undefined}
-      adminSlot={
-        owned && (
-          <Suspense fallback={null}>
-            <OwnerWords key={owned.id} media={owned} onMediaUpdated={handleOwnerUpdated} />
-          </Suspense>
-        )
-      }
+      owner={owned ? { media: owned, onUpdated: handleOwnerUpdated } : undefined}
+      onTrash={(picture) => {
+        trashFromViewer(picture);
+        navigate('/library', { replace: true });
+      }}
     />
   );
 }
@@ -313,6 +338,7 @@ export function MediaLightboxModalRoute() {
   return (
     <MediaLightbox
       mode="modal"
+      variant={isAdminContext ? 'library' : 'public'}
       media={activeMedia}
       items={items}
       total={total}
@@ -323,13 +349,17 @@ export function MediaLightboxModalRoute() {
       metaError={metaError}
       onRetryMeta={() => setReloadTick((prev) => prev + 1)}
       copyUrl={owned?.originalUrl ?? undefined}
-      adminSlot={
-        owned && (
-          <Suspense fallback={null}>
-            <OwnerWords key={owned.id} media={owned} onMediaUpdated={handleOwnerUpdated} />
-          </Suspense>
-        )
-      }
+      owner={isAdminContext ? { media: owned, onUpdated: handleOwnerUpdated } : undefined}
+      onTrash={(picture) => {
+        // Move on first, to the next picture or else the one before; with none left, back to the library
+        const next = items[activeIndex + 1] ? activeIndex + 1 : items[activeIndex - 1] ? activeIndex - 1 : -1;
+        if (next >= 0) {
+          handleSelectIndex(next);
+        } else {
+          handleClose();
+        }
+        trashFromViewer(picture);
+      }}
     />
   );
 }

@@ -1,11 +1,10 @@
-import type { AdminMediaDTO, AdminMediaDetailResponse } from '@shizuku/shared';
 import { Check } from 'kubai-icons-react/line';
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { apiClient, formatApiErrorMessage } from '../lib/api';
+import { formatApiErrorMessage } from '../lib/api';
 import { Icon } from './Icon';
 
-interface WordsProps {
+export interface WordsProps {
   readonly value: string;
   readonly label: string;
   readonly placeholder: string;
@@ -15,7 +14,7 @@ interface WordsProps {
 }
 
 /** Plain text on the wall that can be rewritten. It saves when the cursor leaves, however it leaves. */
-function Words({ value, label, placeholder, testId, singleLine = false, onSave }: WordsProps) {
+export function Words({ value, label, placeholder, testId, singleLine = false, onSave }: WordsProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const savedRef = useRef(value);
   const shownRef = useRef(false);
@@ -92,35 +91,6 @@ function Words({ value, label, placeholder, testId, singleLine = false, onSave }
         </span>
       )}
       {error && <p role="alert">{error}</p>}
-    </div>
-  );
-}
-
-export interface OwnerWordsProps {
-  readonly media: AdminMediaDTO;
-  readonly onMediaUpdated: (detail: AdminMediaDetailResponse) => void;
-}
-
-export function OwnerWords({ media, onMediaUpdated }: OwnerWordsProps) {
-  const save = async (patch: { title: string | null } | { note: string | null }) =>
-    onMediaUpdated(await apiClient.library.updateMedia(media.id, patch));
-  return (
-    <div data-testid="lightbox-owner-words" className="sz-owner">
-      <Words
-        singleLine
-        value={media.title ?? ''}
-        label="标题"
-        placeholder="无题"
-        testId="admin-title-input"
-        onSave={(title) => save({ title: title || null })}
-      />
-      <Words
-        value={media.note ?? ''}
-        label="备注"
-        placeholder="写一句"
-        testId="admin-note-input"
-        onSave={(note) => save({ note: note || null })}
-      />
     </div>
   );
 }

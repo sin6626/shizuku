@@ -16,7 +16,7 @@
 }
 
 /* ---- Buttons ---- */
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn {
   height: var(--wb-control);
   gap: 4px;
   padding: 0 12px;
@@ -31,75 +31,75 @@
     color 120ms var(--motion-curve);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn > .inline-flex:first-child {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn > .inline-flex:first-child {
   margin-left: -4px;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:active {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn:active {
   transform: none;
 }
 
 @media (hover: hover) {
-  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:hover {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn:hover {
     background: var(--color-sky-25);
     box-shadow: inset 0 0 0 1px rgb(var(--tint) / 0.28);
   }
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="primary"] {
   background: var(--color-accent);
   box-shadow: none;
   color: var(--color-on-accent);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"]:hover {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="primary"]:hover {
   background: var(--color-accent-hover);
   box-shadow: none;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="primary"]:disabled {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="primary"]:disabled {
   background: var(--color-sky-100);
   box-shadow: none;
   color: var(--color-sky-400);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn:is([data-tone="quiet"], [data-tone="danger"]) {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn:is([data-tone="quiet"], [data-tone="danger"]) {
   background: transparent;
   box-shadow: none;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="quiet"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="quiet"] {
   color: var(--color-text-secondary);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="quiet"]:hover {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="quiet"]:hover {
   background: var(--wb-hover);
   box-shadow: none;
   color: var(--color-text);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="danger"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="danger"] {
   color: var(--color-danger);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="danger"]:hover {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="danger"]:hover {
   background: var(--color-danger-soft);
   box-shadow: none;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="solid-danger"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="solid-danger"] {
   background: var(--color-danger-fill);
   box-shadow: none;
   color: #ffffff;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-btn[data-tone="solid-danger"]:hover {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-btn[data-tone="solid-danger"]:hover {
   background: #9e1d36;
   box-shadow: none;
 }
 
 /* ---- Icon buttons: a square that only shows itself under the pointer ---- */
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-icon-btn {
   width: var(--wb-control);
   height: var(--wb-control);
   border-radius: var(--radius-control);
@@ -110,21 +110,21 @@
 }
 
 @media (hover: hover) {
-  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:hover {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-icon-btn:hover {
     background: var(--wb-hover);
     color: var(--color-text);
   }
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:active,
-:is(.sz-library, .sz-dialog, .sz-sheet, .sz-layer) .sz-icon-btn:is([aria-expanded="true"], [data-popup-open]) {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-icon-btn:active,
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec, .sz-layer) .sz-icon-btn:is([aria-expanded="true"], [data-popup-open]) {
   background: var(--wb-press);
   color: var(--color-accent-ink);
   transform: none;
 }
 
 /* ---- Segmented: a pale track, a white thumb with a hairline ---- */
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg {
   gap: 0;
   padding: 2px;
   border-radius: var(--radius-control);
@@ -132,17 +132,17 @@
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-item {
   height: calc(var(--wb-control) - 4px);
   padding: 0 12px;
   border-radius: 6px;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item[aria-pressed="true"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-item[aria-pressed="true"] {
   color: var(--color-text);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-thumb {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-thumb {
   border-radius: 6px;
   box-shadow:
     0 0 0 1px var(--color-line),
@@ -155,14 +155,14 @@
 
 /* Words, not a track: a few choices said in the text voice with a dot between, and a short line of water under the
    one chosen, as 墙 · 廊 · 目 are on the public wall */
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg.sz-seg-words {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg.sz-seg-words {
   --seg-inset: 10px;
   padding: 0;
   background: none;
   box-shadow: none;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-words .sz-seg-item {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-words .sz-seg-item {
   height: var(--wb-control);
   padding: 0 10px;
   font-size: 14px;
@@ -170,15 +170,15 @@
   font-weight: 400;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-words .sz-seg-item:hover {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-words .sz-seg-item:hover {
   color: var(--color-accent-ink);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-words .sz-seg-item[aria-pressed="true"] {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-words .sz-seg-item[aria-pressed="true"] {
   color: var(--color-text);
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-words .sz-seg-item + .sz-seg-item::before {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-words .sz-seg-item + .sz-seg-item::before {
   content: "·";
   position: absolute;
   left: -3px;
@@ -186,7 +186,7 @@
   pointer-events: none;
 }
 
-:is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg.sz-seg-words .sz-seg-thumb {
+:is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg.sz-seg-words .sz-seg-thumb {
   top: auto;
   bottom: 3px;
   height: 2px;
@@ -197,17 +197,17 @@
 
 /* A phone gets whole 44px segments: the thumb fills its segment instead of floating inside a padded track */
 @media (max-width: 767px) {
-  :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg {
     padding: 0;
   }
 
-  :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-item,
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-item,
   :is(.sz-dialog, .sz-sheet) .sz-seg-fill .sz-seg-item {
     height: var(--wb-control);
     border-radius: var(--radius-control);
   }
 
-  :is(.sz-library, .sz-dialog, .sz-sheet) .sz-seg-thumb {
+  :is(.sz-library, .sz-dialog, .sz-sheet, .sz-spec) .sz-seg-thumb {
     border-radius: var(--radius-control);
   }
 }

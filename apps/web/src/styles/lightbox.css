@@ -106,193 +106,335 @@
   outline-offset: -3px;
 }
 
-/* ---- Wall label: the corner the picture gives up to the wall, or the wall just under a picture too small for that ---- */
-.sz-sign {
-  right: auto;
-  bottom: auto;
-  top: var(--frame-bottom);
-  gap: 2px;
-  min-height: 44px;
-  padding: 4px 4px 0 2px;
-  transform: translateY(-100%);
-  transition: opacity var(--motion-quick) var(--motion-curve);
-}
-
-.sz-sign[data-below="true"] {
-  transform: none;
-}
-
-.sz-sign[data-below="true"]::before,
-.sz-sign[data-below="true"]::after {
-  content: none;
-}
-
-.sz-sign[data-idle="true"]:not(:hover, :has(:focus-visible)) {
-  opacity: 0;
-}
-
-.sz-sign > span {
-  overflow: hidden;
-  padding: 0 6px 0 8px;
-  color: var(--color-text);
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sz-sign > .sz-no {
-  flex: none;
-  padding: 0 6px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-}
-
-.sz-sign > span + .sz-no {
-  padding-left: 0;
-}
-
-.sz-sign > :is(a, button) {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-  color: var(--color-text);
-}
-
-/* The wall label is read from across the room: its icons are a size up from the rest of the site */
-.sz-sign svg {
-  width: 20px;
-  height: 20px;
-}
-
-@media (hover: hover) {
-  .sz-sign > :is(a, button):hover {
-    background: var(--color-fill);
-    color: var(--color-accent-ink);
-  }
-}
-
-.sz-sign > [aria-expanded="true"] {
-  color: var(--color-accent-ink);
-}
-
-.sz-sign > [data-copy-state="error"] {
-  color: var(--color-danger);
-}
-
-.sz-lightbox[data-zoomed="true"] :is(.sz-sign, .sz-peek, .sz-label-area),
+.sz-lightbox[data-zoomed="true"] .sz-peek,
 .sz-lightbox[data-pulled="true"] [data-chrome] {
   visibility: hidden;
 }
 
-/* ---- Label: a card on the wall beside the picture's bottom-right corner, level with the wall label ---- */
-.sz-label-area {
-  position: absolute;
-  bottom: calc(100% - var(--frame-bottom));
-  left: var(--frame-right);
-  z-index: 1;
-  display: flex;
-  width: var(--label-width);
-  max-height: calc(var(--frame-bottom) - 48px);
-  background: var(--color-bg);
+/* ---- The library viewer: a light table that never changes size, the column's strip along its foot, and the sheet to
+   write on beside it (2026-12-20, artboard shizuku-viewer, page 02). standOnTable stands the picture on the table. */
+.sz-lightbox[data-variant="library"] {
+  --spec-width: 384px;
 }
 
-.sz-lightbox[data-info="false"] .sz-label-area {
-  visibility: hidden;
-}
-
-.sz-info {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 12px;
-  min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 32px 0;
-  background: var(--color-bg);
-}
-
-.sz-info h1,
-.sz-words:first-child > textarea {
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 36px;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
-
-/* The title is the picture's own name, in the display voice; the field that edits it stays a plain field */
-.sz-info h1 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: 0.04em;
-}
-
-.sz-info > p {
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  line-height: 20px;
-}
-
-.sz-info a:hover {
-  color: var(--color-accent-ink);
-}
-
-.sz-owner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  font-size: 16px;
-  line-height: 26px;
-}
-
-.sz-words {
-  position: relative;
-}
-
-.sz-owner textarea {
-  display: block;
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 1px 8px;
-  border-radius: 6px;
-  background: none;
-  overflow-wrap: anywhere;
-  resize: none;
-  field-sizing: content;
-}
-
-.sz-owner textarea::placeholder {
-  color: var(--color-text-tertiary);
-}
-
-.sz-owner textarea:hover {
+.sz-lightbox[data-variant="library"] .sz-lightbox-wall {
   background: var(--color-mist);
 }
 
-.sz-owner textarea:focus {
+.sz-lightbox[data-variant="library"] .sz-stage {
+  cursor: default;
+}
+
+.sz-lightbox[data-variant="library"][data-zoomed="false"] .sz-near[data-side="0"] {
+  cursor: zoom-in;
+}
+
+.sz-table-bar {
+  position: absolute;
+  top: 0;
+  right: var(--spec-width);
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px 0 12px;
+}
+
+.sz-table-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px 0 4px;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+@media (hover: hover) {
+  .sz-table-back:hover {
+    background: var(--wb-hover);
+    color: var(--color-text);
+  }
+}
+
+.sz-table-where {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 14px;
+}
+
+.sz-table-keys {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+
+.sz-table-keys kbd {
+  font-family: var(--font-data);
+}
+
+.sz-table-strip {
+  position: absolute;
+  right: var(--spec-width);
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 104px;
+  padding: 0 16px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-bg);
+}
+
+.sz-table-frames {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.sz-table-frame {
+  position: relative;
+  flex: none;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.sz-table-frame > .sz-cyan,
+.sz-table-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sz-table-color {
+  opacity: 0;
+  transition: opacity var(--motion-quick) var(--motion-curve);
+}
+
+@media (hover: hover) {
+  .sz-table-frame:hover .sz-table-color {
+    opacity: 0.45;
+  }
+}
+
+/* The one on show: in colour, inside a cobalt ring drawn over the picture */
+.sz-table-frame[aria-current="true"]::before {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  content: "";
+}
+
+.sz-table-frame[aria-current="true"] .sz-table-color {
+  opacity: 1;
+}
+
+.sz-table-frame:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 2px;
+}
+
+/* A picture still without a title carries a cobalt dot, so the owner sees what is left to write */
+.sz-table-frame[data-bare="true"]::after {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-accent);
+  content: "";
+}
+
+.sz-table-legend {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sz-table-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+/* The sheet: numbered sections, always open, each saved on its own */
+.sz-spec {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr) 64px;
+  width: var(--spec-width);
+  border-left: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.sz-spec-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.sz-spec-head > .sz-no {
+  font-family: var(--font-data);
+  font-size: 15px;
+  font-style: normal;
+}
+
+.sz-spec-head > .sz-seg {
+  margin-left: auto;
+}
+
+.sz-spec-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-accent-ink);
+  font-size: 12px;
+  animation: sz-fade-away 1400ms linear forwards;
+  pointer-events: none;
+}
+
+.sz-spec-body {
+  min-height: 0;
+  padding: 4px 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  counter-reset: spec;
+}
+
+.sz-spec-sec {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--color-line);
+  counter-increment: spec;
+}
+
+.sz-spec-sec:first-of-type {
+  border-top: 0;
+}
+
+.sz-spec-sec h2 {
+  display: flex;
+  align-items: baseline;
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+.sz-spec-sec h2::before {
+  width: 28px;
+  color: var(--color-text-tertiary);
+  font-style: italic;
+  content: counter(spec, decimal-leading-zero);
+}
+
+.sz-spec-sec h2 small {
+  margin-left: 8px;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-text);
+  font-size: 12px;
+}
+
+.sz-spec-sec > .sz-spec-saved,
+.sz-spec .sz-saved {
+  position: absolute;
+  top: 14px;
+  right: 0;
+}
+
+/* Writing on the sheet: plain words until pointed at, then a field */
+.sz-spec .sz-words {
+  position: static;
+}
+
+.sz-spec .sz-words textarea {
+  display: block;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: none;
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  resize: none;
+  field-sizing: content;
+  transition: background-color var(--motion-quick) var(--motion-curve);
+}
+
+.sz-spec .sz-words textarea::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.sz-spec .sz-words textarea:hover {
+  background: var(--color-mist);
+}
+
+.sz-spec .sz-words textarea:focus {
   background: var(--color-bg);
   box-shadow: 0 0 0 1.5px var(--color-accent-ink);
 }
 
-.sz-owner textarea[aria-invalid="true"] {
+.sz-spec .sz-words textarea[aria-invalid="true"] {
   box-shadow: 0 0 0 1.5px var(--color-danger);
+}
+
+.sz-spec [data-testid="admin-title-input"] {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.sz-spec [data-testid="admin-note-input"] {
+  min-height: 52px;
+}
+
+.sz-spec [data-testid="admin-source-input"] {
+  color: var(--color-text-secondary);
+  font-family: var(--font-data);
+  font-size: 13px;
 }
 
 /* Saved: a tick that stays just long enough to be seen */
 .sz-saved {
-  position: absolute;
-  top: 4px;
-  right: -28px;
-  background: var(--color-bg);
+  display: inline-flex;
+  align-items: center;
   color: var(--color-accent-ink);
   animation: sz-fade-away 1200ms linear forwards;
   pointer-events: none;
@@ -309,50 +451,377 @@
   }
 }
 
-.sz-owner [role="alert"] {
+.sz-spec .sz-words [role="alert"] {
   margin-top: 4px;
   color: var(--color-danger);
   font-size: 13px;
   line-height: 20px;
 }
 
-/* On narrow screens the details hang under the picture, between the slices at the edges */
+.sz-spec-dim {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+
+.sz-spec-dim a {
+  color: var(--color-accent-ink);
+}
+
+.sz-spec-cols {
+  display: grid;
+  gap: 2px;
+}
+
+.sz-spec-col {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .sz-spec-col:hover {
+    background: var(--wb-hover);
+  }
+}
+
+.sz-spec-col input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.sz-spec-col-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.sz-spec-col-n {
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-data);
+}
+
+.sz-spec-ocr summary {
+  display: flex;
+  align-items: baseline;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sz-spec-ocr summary::-webkit-details-marker {
+  display: none;
+}
+
+.sz-spec-ocr summary > .sz-spec-dim {
+  margin-left: auto;
+}
+
+.sz-spec-ocr p {
+  margin-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 21px;
+  white-space: pre-wrap;
+}
+
+.sz-spec-file {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  row-gap: 6px;
+  font-size: 13px;
+}
+
+.sz-spec-file dt {
+  color: var(--color-text-tertiary);
+}
+
+.sz-spec-file dd {
+  font-family: var(--font-data);
+}
+
+.sz-spec-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 20px;
+  border-top: 1px solid var(--color-line);
+}
+
+.sz-spec-foot [data-tone="danger"] {
+  margin-left: auto;
+}
+
+/* On a phone the table is the top of the screen and the sheet scrolls under it; the strip gives way to swiping */
 @container (max-width: 859px) {
-  .sz-sign {
-    min-height: 46px;
+  /* A container query reaches only what is inside the viewer, not the viewer's own variable */
+  .sz-table-bar {
+    right: 0;
   }
 
-  .sz-sign > :is(a, button) {
-    width: 42px;
-    height: 42px;
+  .sz-table-keys,
+  .sz-table-strip {
+    display: none;
   }
 
-  /* Words start at the picture's left edge, or further left when a narrow picture would leave them less than 256px (a phone screenshot keeps its edge);
-     the fields reach only 4px past them, clear of the slice at the edge */
-  .sz-label-area {
-    inset: var(--frame-bottom) var(--side-room) 0
-      calc(min(var(--frame-left), 100% - 2 * var(--side-room) - 256px) - 4px);
+  .sz-spec {
+    top: 46%;
+    right: 0;
+    left: 0;
     width: auto;
-    max-height: none;
+    grid-template-rows: 52px minmax(0, 1fr) calc(64px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-line-strong);
+    border-left: 0;
   }
 
-  .sz-lightbox:has(.sz-sign[data-below="true"]) .sz-label-area {
-    top: calc(var(--frame-bottom) + 46px);
+  .sz-spec-foot {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* ---- The public viewer: the picture held up out of the wall's water, its words in a room of their own ----
+   Opened from the wall (or a public collection hung as a wall), the backdrop is the viewer's water, a shade deeper
+   than the wall's and barely moving; opened from the hall or the index it is their own wall. The words' place is
+   kept by roomFor (lib/lightbox-math.ts) whether they show or not, so a tap on the picture never moves anything. */
+.sz-lightbox-wall[data-water="true"],
+.sz-lightbox[data-water="true"] .sz-lightbox-wall {
+  background: #08376f;
+}
+
+html[data-theme="dark"] .sz-lightbox[data-water="true"] .sz-lightbox-wall {
+  background: #081525;
+}
+
+/* The strip the page keeps for its scrollbar lies outside the viewer; it is the viewer's water too, not the wall's.
+   MediaLightbox marks the root itself: a :has() on the root would be checked again on every frame of a theme rise. */
+html[data-viewer-water] {
+  background: #08376f;
+}
+
+html[data-theme="dark"][data-viewer-water] {
+  background: #081525;
+}
+
+.sz-lightbox-wall > .sz-water {
+  position: absolute;
+  z-index: auto;
+}
+
+/* On the water every word is pure white: only pure white keeps 4.5:1 against the water's brightest light */
+.sz-lightbox[data-water="true"] {
+  --color-text: #ffffff;
+  --color-text-secondary: #ffffff;
+  --color-accent-ink: #ffffff;
+  --color-fill: rgb(255 255 255 / 0.12);
+}
+
+.sz-lightbox[data-water="true"] .sz-near {
+  box-shadow: 0 24px 64px -16px rgb(0 18 48 / 0.55);
+}
+
+.sz-viewer-brand {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: var(--radius-control, 8px);
+}
+
+.sz-viewer-brand .sz-wordmark i {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .sz-viewer-brand:hover .sz-wordmark i {
+    color: var(--color-accent-ink);
   }
 
-  .sz-info {
-    padding: 20px 32px calc(24px + env(safe-area-inset-bottom)) 4px;
+  .sz-viewer-close:hover {
+    background: var(--color-fill);
+  }
+}
+
+.sz-viewer-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  color: var(--color-text);
+}
+
+/* For the keyboard and a screen reader: the words come with I, or with this, which shows itself when focused */
+.sz-viewer-words-toggle {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  z-index: 2;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sz-viewer-words-toggle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--color-accent-ink);
+}
+
+.sz-lightbox[data-water="true"] .sz-viewer-words-toggle {
+  background: #08376f;
+}
+
+.sz-caption {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  justify-items: start;
+  gap: 10px;
+  color: var(--color-text);
+}
+
+.sz-caption[data-shown="false"] {
+  visibility: hidden;
+}
+
+.sz-caption > .sz-no {
+  font-family: var(--font-data);
+  font-size: 15px;
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+
+.sz-caption-title {
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 38px;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.sz-caption-rule {
+  width: 32px;
+  height: 1px;
+  background: currentColor;
+}
+
+.sz-caption-meta {
+  font-family: var(--font-data);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sz-caption-meta a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.sz-caption-acts {
+  margin-left: -10px;
+}
+
+.sz-caption-acts > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--radius-control, 8px);
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+@media (hover: hover) {
+  .sz-caption-acts > button:hover {
+    background: var(--color-fill);
+  }
+}
+
+.sz-caption-acts > [data-copy-state="error"] {
+  color: var(--color-danger);
+}
+
+/* Under a wide picture the words are one line: number, title, day and size, and copying at the far end */
+.sz-caption[data-beside="false"] {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: baseline;
+  column-gap: 20px;
+}
+
+.sz-caption[data-beside="false"] .sz-caption-title {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.sz-caption[data-beside="false"] .sz-caption-acts {
+  justify-self: end;
+  margin: 0 -10px 0 0;
+}
+
+.sz-lightbox[data-zoomed="true"] :is(.sz-caption, .sz-viewer-brand, .sz-viewer-close) {
+  visibility: hidden;
+}
+
+@container (max-width: 859px) {
+  .sz-viewer-brand {
+    top: 10px;
+    left: 12px;
   }
 
-  .sz-info h1,
-  .sz-words:first-child > textarea {
+  .sz-viewer-close {
+    top: 10px;
+    right: 8px;
+  }
+
+  /* On a phone the row under the picture takes the lines one under another */
+  .sz-caption[data-beside="false"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .sz-caption[data-beside="false"] > .sz-no {
+    grid-column: 1 / -1;
+  }
+
+  .sz-caption[data-beside="false"] .sz-caption-title {
     font-size: 22px;
-    line-height: 32px;
+    line-height: 30px;
   }
 
-  .sz-owner textarea {
-    width: calc(100% + 8px);
-    margin: 0 -4px;
-    padding: 1px 4px;
+  .sz-caption[data-beside="false"] .sz-caption-meta {
+    grid-column: 1;
+  }
+
+  .sz-caption[data-beside="false"] .sz-caption-acts {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+    align-self: end;
   }
 }

@@ -9,10 +9,15 @@ function luminance([r, g, b]: Rgb): number {
 }
 
 describe('the water behind the public wall', () => {
-  it.each(['light', 'dark'] as const)(
-    'keeps white text at 4.5:1 or better against its brightest colour in %s',
-    (theme) => {
-      const light = luminance(brightest(WATER_LOOKS.wall[theme]));
+  it.each([
+    ['wall', 'light'],
+    ['wall', 'dark'],
+    ['viewer', 'light'],
+    ['viewer', 'dark'],
+  ] as const)(
+    'keeps white text at 4.5:1 or better against the %s water\'s brightest colour in %s',
+    (kind, theme) => {
+      const light = luminance(brightest(WATER_LOOKS[kind][theme]));
       expect(light).toBeLessThanOrEqual(0.18);
       expect(1.05 / (light + 0.05)).toBeGreaterThanOrEqual(4.5);
     },

@@ -30,8 +30,6 @@ export interface WallGestures {
 
 export interface WallGestureOptions {
   readonly rootRef: RefObject<HTMLElement | null>;
-  /** Scrolls by itself, so the wheel belongs to it. */
-  readonly labelRef: RefObject<HTMLElement | null>;
   readonly frame: RectBox;
   readonly lens: Lens;
   readonly setLens: (next: Lens) => void;
@@ -60,7 +58,7 @@ function distanceBetween(points: Iterable<{ x: number; y: number }>): number {
 
 /** Zoom, swipe and pull in front of a picture. Everything that moves away from it is the caller's. */
 export function useWallGestures(options: WallGestureOptions): WallGestures {
-  const { rootRef, labelRef, frame, lens, setLens, isOpen } = options;
+  const { rootRef, frame, lens, setLens, isOpen } = options;
   const lensRef = useRef(lens);
   lensRef.current = lens;
 
@@ -86,7 +84,8 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
   useEffect(() => {
     const root = rootRef.current;
     const onWheel = (event: WheelEvent) => {
-      if (labelRef.current?.contains(event.target as Node)) {
+      // What scrolls by itself (the sheet, the strip) keeps the wheel
+      if ((event.target as Element | null)?.closest?.('[data-own-wheel]')) {
         return;
       }
       event.preventDefault();
@@ -97,7 +96,7 @@ export function useWallGestures(options: WallGestureOptions): WallGestures {
     };
     root?.addEventListener('wheel', onWheel, { passive: false });
     return () => root?.removeEventListener('wheel', onWheel);
-  }, [labelRef, rootRef]);
+  }, [rootRef]);
 
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const dragRef = useRef<Drag | null>(null);

@@ -12,10 +12,11 @@ import {
   formatFileSize,
   hangAround,
   isRectWithinViewport,
-  LABEL_WIDTH,
-  placeSign,
+  roomFor,
   sanitizeExternalUrl,
-  standAt,
+  SHEET_WIDTH,
+  standOnTable,
+  tableFor,
   type RectBox,
 } from '../lib/lightbox-math';
 
@@ -53,32 +54,26 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
   });
 
   it.each([
-    ['desktop', { width: 1440, height: 900 }, 96, 48],
-    ['2K', { width: 2560, height: 1300 }, 96, 48],
-    ['tablet', { width: 760, height: 1024 }, 96, 60],
-    ['phone', { width: 390, height: 844 }, 24, 60],
-  ])('stands every picture whole in the middle of a %s screen', (_, viewport, marginX, marginY) => {
+    ['desktop', { width: 1440, height: 900 }],
+    ['2K', { width: 2560, height: 1300 }],
+    ['tablet', { width: 760, height: 1024 }],
+    ['phone', { width: 390, height: 844 }],
+  ])('stands every picture whole on the library light table of a %s screen, clear of the sheet', (_, viewport) => {
+    const table = tableFor(viewport);
     for (const picture of [
       { width: 1200, height: 1500 },
       { width: 1500, height: 1000 },
       { width: 440, height: 1024 },
       { width: 3000, height: 600 },
     ]) {
-      const rect = standAt(picture, viewport, false);
-      expect(rect.left + rect.width / 2).toBeCloseTo(viewport.width / 2, 5);
-      expect(rect.top + rect.height / 2).toBeCloseTo(viewport.height / 2, 5);
+      const rect = standOnTable(picture, viewport);
+      expect(rect.left + rect.width / 2).toBeCloseTo(table.width / 2, 5);
+      expect(rect.top + rect.height / 2).toBeCloseTo((table.top + table.bottom) / 2, 5);
       expect(rect.width / rect.height).toBeCloseTo(picture.width / picture.height, 5);
-      // As large as the margins allow: one of the two sides touches them.
-      expect(Math.min(rect.left - marginX, rect.top - marginY)).toBeCloseTo(0, 5);
-
-      const labelled = standAt(picture, viewport, true);
-      expect(labelled.top).toBeGreaterThanOrEqual(marginY - 0.01);
-      expect(labelled.left).toBeGreaterThanOrEqual(marginX - 0.01);
-      if (viewport.width > 860) {
-        expect(labelled.left + labelled.width + LABEL_WIDTH).toBeLessThanOrEqual(viewport.width - marginX + 0.01);
-      } else {
-        expect(labelled.top + labelled.height).toBeLessThanOrEqual(viewport.height * 0.65);
-      }
+      expect(rect.left).toBeGreaterThan(0);
+      expect(rect.top).toBeGreaterThan(table.top);
+      expect(rect.top + rect.height).toBeLessThan(table.bottom);
+      expect(rect.left + rect.width).toBeLessThan(viewport.width >= 860 ? viewport.width - SHEET_WIDTH : viewport.width);
     }
   });
 
@@ -94,77 +89,46 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
       { width: 1500, height: 1000 },
       { width: 1254, height: 1254 },
     ];
+    const stand = (p: { width: number; height: number }) => roomFor(p, viewport).frame;
     const overlap = (a: RectBox, b: RectBox) =>
       a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
-    for (const labelled of [false, true]) {
-      const bySide = new Map(hangAround(wall[2]!, wall, 2, viewport, labelled).map((h) => [h.side, h.rect]));
-      // Only the nearest picture on each side is on screen, and only `peek` of it.
-      expect(bySide.get(-1)!.left + bySide.get(-1)!.width).toBeCloseTo(peek, 5);
-      expect(bySide.get(1)!.left).toBeCloseTo(viewport.width - peek, 5);
-      expect(bySide.get(-2)!.left + bySide.get(-2)!.width).toBeLessThan(0);
-      expect(bySide.get(2)!.left).toBeGreaterThan(viewport.width);
-
-      for (const [index, picture] of wall.entries()) {
-        const [shown, ...around] = hangAround(picture, wall, index, viewport, labelled);
-        expect(shown).toEqual({ item: picture, side: 0, rect: standAt(picture, viewport, labelled) });
-        // Nothing reaches the picture on show, nor the details written beside it.
-        const taken =
-          labelled && viewport.width >= 860
-            ? { ...shown!.rect, width: shown!.rect.width + LABEL_WIDTH }
-            : shown!.rect;
-        for (const { side, rect } of around) {
-          expect(overlap(rect, taken), `${index} side ${side}`).toBe(false);
-        }
+    const bySide = new Map(hangAround(wall[2]!, wall, 2, viewport, stand).map((h) => [h.side, h.rect]));
+    // Only the nearest picture on each side is on screen, and only `peek` of it.
+    expect(bySide.get(-1)!.left + bySide.get(-1)!.width).toBeCloseTo(peek, 5);
+    expect(bySide.get(1)!.left).toBeCloseTo(viewport.width - peek, 5);
+    expect(bySide.get(-2)!.left + bySide.get(-2)!.width).toBeLessThan(0);
+    expect(bySide.get(2)!.left).toBeGreaterThan(viewport.width);
+    for (const [index, picture] of wall.entries()) {
+      const [shown, ...around] = hangAround(picture, wall, index, viewport, stand);
+      expect(shown).toEqual({ item: picture, side: 0, rect: stand(picture) });
+      // Nothing reaches the picture on show, nor the words kept beside or under it.
+      const { words } = roomFor(picture, viewport);
+      for (const { side, rect } of around) {
+        expect(overlap(rect, shown!.rect), `${index} side ${side}`).toBe(false);
+        expect(overlap(rect, words), `${index} side ${side} words`).toBe(false);
       }
     }
     // At the ends of the wall that side is bare.
-    expect(hangAround(wall[0]!, wall, 0, viewport, false).map((h) => h.side)).toEqual([0, 1, 2]);
-    expect(hangAround(wall[0]!, [], -1, viewport, false).map((h) => h.side)).toEqual([0]);
+    expect(hangAround(wall[0]!, wall, 0, viewport, stand).map((h) => h.side)).toEqual([0, 1, 2]);
+    expect(hangAround(wall[0]!, [], -1, viewport, stand).map((h) => h.side)).toEqual([0]);
   });
 
-  it.each([
-    ['desktop', { width: 1440, height: 900 }, true],
-    ['phone', { width: 390, height: 844 }, false],
-  ])('gives the wall label a small corner of the picture, or the wall under it, on a %s screen', (screen, viewport, hover) => {
-    const place = (width: number, height: number) => {
-      const frame = standAt({ width, height }, viewport, false);
-      return { frame, ...placeSign(frame, viewport, '15 / 16', hover) };
-    };
-    const photo = place(1200, 900);
-    expect(photo.below).toBe(false);
-    expect(photo.left).toBe(photo.frame.left);
-    expect(photo.maxWidth).toBeLessThanOrEqual(photo.frame.width - 20);
-
-    // A panorama keeps its title. On a phone it is too low to give up a corner and its label hangs under it.
-    const panorama = place(2700, 300);
-    expect(panorama.below).toBe(screen === 'phone');
-    expect(panorama.left).toBe(panorama.frame.left);
-    expect(panorama.maxWidth).toBeGreaterThan(0);
-    expect(panorama.maxWidth).toBeLessThanOrEqual(panorama.frame.width);
-
-    // A long screenshot is too narrow for the label: it hangs under it, without the title.
-    const screenshot = place(540, 3240);
-    expect(screenshot).toMatchObject({ below: true, left: screenshot.frame.left, maxWidth: null });
-
-    // On a phone an even longer one moves its label left rather than into the picture peeking in on the right.
-    const scroll = place(300, 6000);
-    expect(scroll.below).toBe(true);
-    expect(scroll.left < scroll.frame.left).toBe(screen === 'phone');
-    expect(scroll.left).toBeGreaterThan(0);
-  });
-
-  it('gives a label that never rests at most a quarter of the picture on a large touch screen', () => {
+  it('keeps the library\'s neighbours off the light table: past its left edge or under the sheet', () => {
     const viewport = { width: 1440, height: 900 };
-    const place = (width: number, height: number, hover: boolean) => {
-      const frame = standAt({ width, height }, viewport, false);
-      return { frame, ...placeSign(frame, viewport, '15 / 16', hover) };
-    };
-    // The panorama stands 139px high: a 40px label is less than a third of it, but more than a quarter.
-    expect(place(2700, 300, true).below).toBe(false);
-    const panorama = place(2700, 300, false);
-    expect(panorama.frame.height).toBeLessThan(4 * 40);
-    expect(panorama.below).toBe(true);
-    expect(place(1200, 900, false).below).toBe(false);
+    const table = tableFor(viewport);
+    const wall = [
+      { width: 1200, height: 1500 },
+      { width: 3000, height: 600 },
+      { width: 440, height: 1024 },
+    ];
+    const bySide = new Map(
+      hangAround(wall[1]!, wall, 1, { width: table.width, height: viewport.height }, (p) => standOnTable(p, viewport), {
+        peek: 0,
+        room: 48,
+      }).map((h) => [h.side, h.rect]),
+    );
+    expect(bySide.get(-1)!.left + bySide.get(-1)!.width).toBeLessThanOrEqual(0);
+    expect(bySide.get(1)!.left).toBeGreaterThanOrEqual(table.width);
   });
 
   it('clamps zoom (1x-4x) and pan offsets, and knows what is on screen', () => {
@@ -247,13 +211,36 @@ describe('T10 Lightbox FLIP math, gestures, CORS clipboard copy, and visitor iso
   });
 
   it('exposes zero private fields in public visitor UI', () => {
-    const inspectorSrc = readFileSync(
-      path.join(WEB_ROOT, 'src/components/LightboxInspector.tsx'),
-      'utf8',
-    );
-    expect(inspectorSrc).not.toMatch(/\bmedia\.note\b/);
-    expect(inspectorSrc).not.toMatch(/\bmedia\.ocrText\b/);
-    expect(inspectorSrc).not.toMatch(/\bmedia\.agentSummary\b/);
-    expect(inspectorSrc).not.toMatch(/\bmedia\.originalKey\b/);
+    const wordsSrc = readFileSync(path.join(WEB_ROOT, 'src/components/ViewerWords.tsx'), 'utf8');
+    expect(wordsSrc).not.toMatch(/\bmedia\.note\b/);
+    expect(wordsSrc).not.toMatch(/\bmedia\.ocrText\b/);
+    expect(wordsSrc).not.toMatch(/\bmedia\.agentSummary\b/);
+    expect(wordsSrc).not.toMatch(/\bmedia\.originalKey\b/);
+  });
+});
+
+describe('the public viewer keeps a room for the words', () => {
+  const overlaps = (a: RectLike, b: RectLike) =>
+    a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+  type RectLike = { left: number; top: number; width: number; height: number };
+
+  it.each([
+    [{ width: 1440, height: 900 }, { width: 1200, height: 1600 }, true],
+    [{ width: 1440, height: 900 }, { width: 1920, height: 1287 }, false],
+    [{ width: 1440, height: 900 }, { width: 6000, height: 800 }, false],
+    [{ width: 1440, height: 900 }, { width: 600, height: 6000 }, true],
+    [{ width: 390, height: 844 }, { width: 1200, height: 1600 }, false],
+    [{ width: 390, height: 844 }, { width: 1920, height: 1080 }, false],
+  ])('in %o, a %o picture stands whole, on screen, clear of its words (beside: %s)', (viewport, picture, beside) => {
+    const { frame, words } = roomFor(picture, viewport);
+    expect(words.beside).toBe(beside);
+    expect(overlaps(frame, words)).toBe(false);
+    for (const box of [frame, words]) {
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.left + box.width).toBeLessThanOrEqual(viewport.width);
+      expect(box.top + box.height).toBeLessThanOrEqual(viewport.height);
+    }
+    expect(frame.width / frame.height).toBeCloseTo(picture.width / picture.height, 5);
   });
 });
