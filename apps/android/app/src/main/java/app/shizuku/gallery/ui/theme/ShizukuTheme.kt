@@ -1,5 +1,6 @@
 package app.shizuku.gallery.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -11,20 +12,43 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Typeface
 import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.R
 import app.shizuku.gallery.core.config.ThemeMode
 
-/** Latin and digits in Geist; Chinese falls through to the system face. */
-val Geist = FontFamily(
-    Font(R.font.geist_regular, FontWeight.Normal),
-    Font(R.font.geist_medium, FontWeight.Medium),
-    Font(R.font.geist_semibold, FontWeight.SemiBold),
-)
+/** The data voice: drop numbers, sizes, dates and counts. Xanh Mono has no №, so the system face draws that one. */
+val ShizukuDataFont = FontFamily(Font(R.font.data_mono))
+
+/** Counts set as figures: EB Garamond's digits, with [FIGURES_FEATURES] turning them oldstyle. */
+val ShizukuFiguresFont = FontFamily(Font(R.font.figures))
+const val FIGURES_FEATURES = "onum, pnum"
+
+/**
+ * The display voice, for names, collection names, the line and titles, never for buttons, menus or forms: Latin in
+ * Instrument Serif's italic, hanzi in LXGW WenKai GB Screen (the 3,755 of GB 2312 level 1), anything else in the system
+ * face. Android 9 cannot chain fonts, so there the Latin is WenKai's own.
+ */
+@Composable
+fun rememberDisplayFont(): FontFamily {
+    val resources = LocalResources.current
+    return remember(resources) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@remember FontFamily(Font(R.font.display_han))
+        fun family(id: Int) = android.graphics.fonts.FontFamily.Builder(
+            android.graphics.fonts.Font.Builder(resources, id).build(),
+        ).build()
+        val chained = android.graphics.Typeface.CustomFallbackBuilder(family(R.font.display_latin))
+            .addCustomFallback(family(R.font.display_han))
+            .setSystemFallback("sans-serif")
+            .build()
+        FontFamily(Typeface(chained))
+    }
+}
 
 val ShizukuLightColorScheme = lightColorScheme(
     primary = ShizukuLightColors.accent,
@@ -85,7 +109,6 @@ private fun type(
     ink: Color,
     tabular: Boolean = false,
 ) = TextStyle(
-    fontFamily = Geist,
     fontWeight = weight,
     fontSize = size.sp,
     lineHeight = line.sp,
@@ -93,11 +116,11 @@ private fun type(
     color = ink,
 )
 
-private fun shizukuTypography(ink: Color): Typography = Typography(
+private fun shizukuTypography(ink: Color, display: FontFamily): Typography = Typography(
     /** Collection names only; the opening scales this up to fill the line. */
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.Medium,
+        fontFamily = display,
+        fontWeight = FontWeight.Normal,
         fontSize = 40.sp,
         color = ink,
     ),
@@ -110,8 +133,6 @@ private fun shizukuTypography(ink: Color): Typography = Typography(
     labelMedium = type(13, 20, FontWeight.Medium, ink, tabular = true),
     labelSmall = type(11, 16, FontWeight.SemiBold, ink, tabular = true),
 )
-
-val ShizukuTypography = shizukuTypography(ShizukuLightColors.ink)
 
 val ShizukuShapes = Shapes(
     extraSmall = ShizukuTokens.ShapeControl,
@@ -136,7 +157,8 @@ fun ShizukuTheme(
 ) {
     val palette = if (darkTheme) ShizukuDarkColors else ShizukuLightColors
     val colorScheme = if (darkTheme) ShizukuDarkColorScheme else ShizukuLightColorScheme
-    val typography = remember(palette.ink) { shizukuTypography(palette.ink) }
+    val display = rememberDisplayFont()
+    val typography = remember(palette.ink, display) { shizukuTypography(palette.ink, display) }
 
     CompositionLocalProvider(LocalShizukuColors provides palette) {
         MaterialTheme(
