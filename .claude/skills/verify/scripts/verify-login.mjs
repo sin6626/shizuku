@@ -86,6 +86,42 @@ async function steadiness(page) {
   return { frames: frames.length, moved, field: lastOf('fy') !== null, picturePlace: lastOf('px') !== null };
 }
 
+/**
+ * Whether the print is really painted on the light table: the share of pixels in the middle of the plate that are
+ * neither the table's paper nor the bare wall under a missing picture, read from a screenshot. Also how the two
+ * .sz-water layers that are not the moving water sit (this print, and a stand-in for the upload tray's colour layer):
+ * the water's rule once caught them too, fixed at z-index -1, and the print sank under its own paper while every
+ * opacity still read 1.
+ */
+async function pictureIsSeen(page) {
+  const clip = await page.evaluate(() => {
+    const r = document.querySelector('.sz-login-plate').getBoundingClientRect();
+    return { x: r.left + r.width / 2 - 40, y: r.top + r.height / 2 - 40, width: 80, height: 80, scale: 1 };
+  });
+  const { data } = await page.cdp('Page.captureScreenshot', { format: 'png', fromSurface: true, clip });
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, img.width, img.height).data;
+    const rgb = (el) => getComputedStyle(el).backgroundColor.match(/\d+/g).slice(0, 3).map(Number);
+    const papers = [rgb(document.querySelector('.sz-login-table')), rgb(document.querySelector('.sz-login-plate > .sz-water'))];
+    let inked = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (papers.every(([r, g, b]) => Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > 24)) inked += 1;
+    }
+    const tray = document.body.appendChild(Object.assign(document.createElement('span'), { className: 'sz-dock-print' }));
+    tray.innerHTML = '<img class="sz-water" alt="">';
+    const sits = (el) => ({ position: getComputedStyle(el).position, zIndex: getComputedStyle(el).zIndex });
+    const layers = [sits(document.querySelector('.sz-login-plate > .sz-water')), sits(tray.firstChild)];
+    tray.remove();
+    return { inked: inked / (px.length / 4), papers, layers };
+  }, data);
+}
+
 const VIEWPORTS = [
   { name: 'mobile-390', width: 390, height: 844, mobile: true },
   { name: 'desktop-1440', width: 1440, height: 900, mobile: false },
@@ -170,6 +206,14 @@ export async function runLoginWaysChecks({ page, cfg, checks, screenshots, helpe
           screened: [...new Set(fade.map((f) => f.screened))],
           backwards,
         },
+      );
+
+      const seen = await pictureIsSeen(page);
+      recordCheck(
+        checks,
+        `${viewport.name}-login-picture-is-seen-on-the-plate`,
+        seen.inked >= 0.9 && seen.layers.every((layer) => layer.position !== 'fixed' && !(Number(layer.zIndex) < 0)),
+        seen,
       );
 
       // What a screen reader says for each way in: its words alone, never the arrow drawn after them
