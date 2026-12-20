@@ -64,19 +64,28 @@ export function WaterCanvas({ kind }: { readonly kind: WaterKind }) {
 /**
  * The hall's floor (styles/water.css lays it under the horizon). It has no clock of its own: the hall's walk hands it
  * every frame through `floor` (HallView), so the water and the reflections in it move in the same frame as the works.
+ * `onRefused` hears of each thumbnail the GPU may not read, whose reflection the floor cannot draw.
  */
-export function FloorWater({ floor }: { readonly floor: MutableRefObject<FloorHandle | null> }) {
+export function FloorWater({
+  floor,
+  onRefused,
+}: {
+  readonly floor: MutableRefObject<FloorHandle | null>;
+  readonly onRefused: (src: string) => void;
+}) {
   const { theme } = useTheme();
   const still = useReducedMotionFlag();
   const holder = useRef<HTMLDivElement>(null);
   const look = FLOOR_LOOKS[theme];
   const lookNow = useRef(look);
   lookNow.current = look;
+  const refusedNow = useRef(onRefused);
+  refusedNow.current = onRefused;
 
   useEffect(() => {
     const canvas = document.createElement('canvas');
     holder.current!.append(canvas);
-    const handle = startFloor(canvas, lookNow.current, { still });
+    const handle = startFloor(canvas, lookNow.current, { still, refused: (src) => refusedNow.current(src) });
     floor.current = handle;
     return () => {
       handle.stop();

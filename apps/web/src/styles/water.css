@@ -14,7 +14,8 @@
 /* The hall's floor: a band from the horizon to the foot of the screen, under even the horizon's hairline (z-index -1).
    The horizon stays a straight hairline (the last page's DropLine draws it again at the end and bends it for a drop).
    The works' reflections are not boxes of their own: the floor's shader draws them in the water (lib/water, FLOOR),
-   so they waver with it and move in the same frame as the works. A phone's 40px floor has no room for them. */
+   so they waver with it and move in the same frame as the works (the one exception is the plain fallback at the end
+   of this file). A phone's 40px floor has no room for them. */
 .sz-water[data-kind="floor"] {
   inset: auto 0 0;
   z-index: -2;
@@ -83,4 +84,43 @@ html:has(.sz-page[data-view="wall"]) {
 
 .sz-page[data-view="wall"] :is(.sz-notice .sz-btn, .sz-error-state .sz-btn, .sz-load-more > .sz-btn):hover {
   background: rgb(8 48 92 / 0.32);
+}
+
+/* ---- A plain reflection, only for a work the floor cannot reflect ----
+   The shader reads each thumbnail through CORS; a picture host that does not answer it (a bucket whose CORS rule
+   leaves out this site's origin) keeps that one work out of the water, and HallView hangs this box for it alone, so
+   no work is ever reflected twice. It is the work's own thumbnail, flipped from the horizon down to 0.42 of its
+   height, faint, soft and fading downward, over the water and under the work and its label. The box ends on the
+   horizon: the works hang centred in the room above the 120px that the horizon and the labels share, so the box starts
+   below the work by the 120px less the horizon's own height, and by half of what the work leaves unused of the wall.
+   A phone's floor is 40px, too little for a reflection. */
+.sz-work-mirror {
+  position: absolute;
+  top: calc(120px - var(--horizon) + var(--wall) * (1 - var(--share)) / 2);
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.5;
+  filter: blur(1.2px);
+  transform: scaleY(-0.42);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(to top, rgb(0 0 0 / 0.7), transparent 55%);
+}
+
+.sz-work-mirror > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* At night a pale work would reflect as a bright slab, so the reflection sits a step lower */
+[data-theme="dark"] .sz-work-mirror {
+  opacity: 0.34;
+}
+
+@media (max-width: 699px) {
+  .sz-work-mirror {
+    display: none;
+  }
 }

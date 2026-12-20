@@ -209,7 +209,7 @@ describe('how hard the hall is walked', () => {
 describe("the works' reflections", () => {
   it('fetch each thumbnail again with CORS, and a host that refuses only loses that reflection', () => {
     const page = floorPage();
-    const reflections = createReflections(() => {});
+    const reflections = createReflections(() => {}, () => {});
     reflections.paint(WORKS, 1440, 96);
     const [a, b] = FakeImage.all;
     expect(FakeImage.all.map((image) => image.crossOrigin)).toEqual(['anonymous', 'anonymous']);
@@ -229,9 +229,46 @@ describe("the works' reflections", () => {
     expect(FakeImage.all).toHaveLength(2);
   });
 
+  it('says nothing of a picture that lands, so a work is never reflected twice', () => {
+    floorPage();
+    const refused = vi.fn();
+    const reflections = createReflections(() => {}, refused);
+    reflections.paint(WORKS, 1440, 96);
+    FakeImage.all.forEach((image) => image.land());
+    reflections.paint(WORKS, 1440, 96);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('tells which thumbnail its host refused, once, and only that one', () => {
+    floorPage();
+    const refused = vi.fn();
+    const reflections = createReflections(() => {}, refused);
+    reflections.paint(WORKS, 1440, 96);
+    const [a, b] = FakeImage.all;
+    a!.land();
+    b!.refuse();
+    reflections.paint(WORKS, 1440, 96);
+    reflections.paint(WORKS, 1440, 96);
+    expect(refused.mock.calls).toEqual([[WORKS[1]!.src]]);
+  });
+
+  it('says nothing of a picture that lands or fails after it was let go of', () => {
+    floorPage();
+    const arrived = vi.fn();
+    const refused = vi.fn();
+    const reflections = createReflections(arrived, refused);
+    reflections.paint(WORKS, 1440, 96);
+    const [a, b] = FakeImage.all;
+    reflections.dispose();
+    a!.land();
+    b!.refuse();
+    expect(arrived).not.toHaveBeenCalled();
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it('lets go of the pictures of works the hall has walked away from', () => {
     floorPage();
-    const reflections = createReflections(() => {});
+    const reflections = createReflections(() => {}, () => {});
     reflections.paint(WORKS, 1440, 96);
     reflections.paint(
       WORKS.map((work) => ({ ...work, left: work.left - 4400 })),
@@ -247,7 +284,7 @@ describe("the works' reflections", () => {
 describe("the hall's floor", () => {
   it('draws every frame while the hall moves, at most 30 a second while it rests, and none while covered', async () => {
     const page = floorPage();
-    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false });
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false, refused: () => {} });
     await settle();
     expect(page.canvas.dataset.renderer).toBe('webgpu');
 
@@ -281,7 +318,7 @@ describe("the hall's floor", () => {
 
   it('draws a picture in once it lands, and the strip goes to the GPU at the strip\'s own size', async () => {
     const page = floorPage();
-    const floor = startFloor(page.canvas, FLOOR_LOOKS.light, { still: false });
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.light, { still: false, refused: () => {} });
     await settle();
     floor.frame(1000, at(0));
     expect(page.drawn).toEqual([]);
@@ -292,10 +329,24 @@ describe("the hall's floor", () => {
     floor.stop();
   });
 
+  it('hands a refused thumbnail to the hall while it runs, and nothing once it is stopped', async () => {
+    const page = floorPage();
+    const refused = vi.fn();
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false, refused });
+    await settle();
+    floor.frame(1000, at(0));
+    const [a, b] = FakeImage.all;
+    a!.refuse();
+    expect(refused.mock.calls).toEqual([[WORKS[0]!.src]]);
+    floor.stop();
+    b!.refuse();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a phone\'s low floor free of reflections', async () => {
     const page = floorPage();
     page.fake.clientHeight = 40;
-    const floor = startFloor(page.canvas, FLOOR_LOOKS.light, { still: false });
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.light, { still: false, refused: () => {} });
     await settle();
     floor.frame(1000, at(0));
     expect(FakeImage.all).toHaveLength(0);
@@ -304,7 +355,7 @@ describe("the hall's floor", () => {
 
   it('with reduced motion draws once for each move and never stirs', async () => {
     const page = floorPage();
-    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: true });
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: true, refused: () => {} });
     await settle();
     floor.frame(1000, at(0, 0.9));
     floor.frame(1016, at(0, 0.9));
@@ -321,7 +372,7 @@ describe("the hall's floor", () => {
 
   it('draws the same floor with WebGL2 when there is no WebGPU', async () => {
     const page = floorPage({ gl: true });
-    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false });
+    const floor = startFloor(page.canvas, FLOOR_LOOKS.dark, { still: false, refused: () => {} });
     await settle();
     expect(page.canvas.dataset.renderer).toBe('webgl2');
     FakeImage.all.forEach((image) => image.land());

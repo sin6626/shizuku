@@ -227,12 +227,20 @@ const REFLECTING_FLOOR = 64;
  * frame. The floor draws every frame while the hall moves, it is stirred, or its works or size changed; at most 30 a
  * second while the water only drifts; nothing while the page is hidden or the floor covered. With `still` it never
  * drifts or stirs and draws only when the hall moved, its works changed or its size did. The reflections are drawn
- * again only when the hall moved, its works changed or a picture arrived.
+ * again only when the hall moved, its works changed or a picture arrived; a thumbnail the GPU may not read is handed
+ * to `refused` instead, and nothing more is said once the floor is stopped.
  */
 export function startFloor(
   canvas: HTMLCanvasElement,
   first: FloorLook,
-  { still }: { readonly still: boolean },
+  {
+    still,
+    refused,
+  }: {
+    readonly still: boolean;
+    /** A work's thumbnail the GPU may not read (its host answered without CORS); told once per thumbnail. */
+    readonly refused: (src: string) => void;
+  },
 ): FloorHandle {
   let look = first;
   let t = STILL_AT;
@@ -249,7 +257,7 @@ export function startFloor(
     if (still && latest !== null && !document.hidden && !covered(canvas)) {
       paint(latest, 0);
     }
-  });
+  }, refused);
   const holder = canvas.parentElement ?? canvas;
   const flat = () => {
     holder.style.background = toCss(look.top);
@@ -339,6 +347,7 @@ export function startFloor(
     },
     stop() {
       painter.stop();
+      reflections.dispose();
     },
   };
 }

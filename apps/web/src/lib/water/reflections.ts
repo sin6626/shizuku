@@ -16,16 +16,20 @@ const SQUASH = 0.42;
 export interface Reflections extends StripImage {
   /** Draws the works on screen into the strip again, `width` × `height` CSS px; a new version every time. */
   paint(works: readonly FloorWork[], width: number, height: number): void;
+  /** Lets go of every picture; one still on its way says nothing when it lands or fails. */
+  dispose(): void;
 }
 
 /**
  * The works' reflections as one drawing the floor's shader samples. Each thumbnail is fetched again by its own
  * off-screen picture with `crossOrigin = 'anonymous'`, so the GPU may read it: the public bucket answers that with
  * CORS (and `Vary: Origin`, so the wall's own no-CORS copy in the cache never stands in for it). A picture host that
- * does not answer CORS gives an error here, and that work simply has no reflection; the work itself, drawn by its own
- * `<img>`, is never touched. `arrived` is told when a picture lands, so the strip can be drawn again.
+ * does not answer CORS (a bucket whose CORS rule leaves out this site's origin) gives an error here: that work gets no
+ * reflection in the strip, and `refused` is told its thumbnail once, so the hall can hang a plain one for it instead.
+ * The work itself, drawn by its own `<img>`, is never touched. `arrived` is told when a picture lands, so the strip
+ * can be drawn again.
  */
-export function createReflections(arrived: () => void): Reflections {
+export function createReflections(arrived: () => void, refused: (src: string) => void): Reflections {
   const source = document.createElement('canvas');
   source.width = 1;
   source.height = 1;
@@ -42,7 +46,10 @@ export function createReflections(arrived: () => void): Reflections {
     image.crossOrigin = 'anonymous';
     image.decoding = 'async';
     image.onload = arrived;
-    image.onerror = () => pictures.set(src, 'failed');
+    image.onerror = () => {
+      pictures.set(src, 'failed');
+      refused(src);
+    };
     image.src = src;
     pictures.set(src, image);
     return null;
@@ -86,6 +93,15 @@ export function createReflections(arrived: () => void): Reflections {
           pictures.delete(src);
         }
       }
+    },
+    dispose() {
+      for (const known of pictures.values()) {
+        if (known !== 'failed') {
+          known.onload = null;
+          known.onerror = null;
+        }
+      }
+      pictures.clear();
     },
   };
 }

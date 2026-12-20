@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { useLightboxVisibility } from '../lib/lightbox-context';
@@ -23,11 +23,14 @@ function hangingShare(ratio: number): number {
 function HallWork({
   item,
   drop,
+  mirror,
   onOpenLightbox,
 }: {
   readonly item: PublicMediaDTO;
   /** Its drop number on this wall. */
   readonly drop: number;
+  /** Its thumbnail's host answered without CORS, so the floor cannot draw its reflection and the work hangs its own. */
+  readonly mirror: boolean;
   readonly onOpenLightbox: (item: PublicMediaDTO, originRect: RectBox | null) => void;
 }) {
   const ratio = item.width / item.height;
@@ -57,6 +60,12 @@ function HallWork({
           className="sz-hit"
         />
       </MediaPrint>
+      {/* Only when the floor cannot reflect it (water.css): the same thumbnail, flipped from the horizon down */}
+      {mirror && (
+        <div className="sz-work-mirror" aria-hidden="true">
+          <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+        </div>
+      )}
       {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}
       <figcaption>
         <span className="sz-work-name">
@@ -336,6 +345,16 @@ export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead
   const layout = useRef(0);
   const { hiddenMediaId } = useLightboxVisibility();
   useHallWalk(hallRef, floor, layout);
+  // Thumbnails whose host answered without CORS: their works hang a plain reflection of their own
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  const refuse = useCallback(
+    (src: string) => setRefused((now) => (now.has(src) ? now : new Set([...now, src]))),
+    [],
+  );
+  useEffect(() => {
+    const hung = new Set(items.map((item) => item.thumbUrl));
+    setRefused((now) => ([...now].every((src) => hung.has(src)) ? now : new Set([...now].filter((src) => hung.has(src)))));
+  }, [items]);
 
   // The hall arrives after the page has measured itself, grows as pages arrive, and lends a work to the viewer and
   // gets it back: tell whoever follows the scroll (the water line, the floor and its reflections) where it stands
@@ -346,7 +365,7 @@ export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead
 
   return (
     <>
-      <FloorWater floor={floor} />
+      <FloorWater floor={floor} onRefused={refuse} />
       <section
         ref={hallRef}
         aria-label={ariaLabel}
@@ -360,6 +379,7 @@ export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead
             key={item.id}
             item={item}
             drop={dropNumber(index, total, items.length)}
+            mirror={refused.has(item.thumbUrl)}
             onOpenLightbox={onOpenLightbox}
           />
         ))}
