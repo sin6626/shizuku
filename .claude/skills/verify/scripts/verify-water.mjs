@@ -10,17 +10,17 @@ import { capturePng, recordCheck, setViewport } from './verify-public-wall.mjs';
  * second, stands still with reduced motion, and the wall's text on it is white.
  */
 
-const DESK = { width: 1440, height: 900, mobile: false, name: 'desktop-1440' };
-const PHONE = { width: 390, height: 844, mobile: true, name: 'mobile-390' };
-const SYSTEM = (value) => ({ name: 'prefers-color-scheme', value });
+export const DESK = { width: 1440, height: 900, mobile: false, name: 'desktop-1440' };
+export const PHONE = { width: 390, height: 844, mobile: true, name: 'mobile-390' };
+export const SYSTEM = (value) => ({ name: 'prefers-color-scheme', value });
 const REDUCED = { name: 'prefers-reduced-motion', value: 'reduce' };
-const VIEW = 'shizuku:view';
+export const VIEW = 'shizuku:view';
 
 /**
  * Counts the frames the page's water draws (the wall's, or the hall's floor): a WebGPU texture taken for its canvas, or
  * a WebGL2 draw on it. The viewer has a water of its own, which is not the page's, so its frames are left out.
  */
-const COUNT_FRAMES = `(() => {
+export const COUNT_FRAMES = `(() => {
   window.__waterFrames = 0;
   const wall = (canvas) => Boolean(canvas?.closest?.('.sz-water') && !canvas.closest('.sz-lightbox'));
   if (typeof GPUCanvasContext !== 'undefined') {
@@ -38,7 +38,7 @@ const COUNT_FRAMES = `(() => {
 })()`;
 
 /** An 8-bit RGB or RGBA PNG, as Chrome writes screenshots, unpacked to its raw pixels. */
-function decodePng(png) {
+export function decodePng(png) {
   let pos = 8;
   let width = 0;
   let height = 0;
@@ -86,12 +86,12 @@ function decodePng(png) {
   return { width, height, channels, pixels };
 }
 
-const pixelAt = ({ width, channels, pixels }, x, y) => {
+export const pixelAt = ({ width, channels, pixels }, x, y) => {
   const at = (Math.round(y) * width + Math.round(x)) * channels;
   return [pixels[at], pixels[at + 1], pixels[at + 2]];
 };
 
-const luminance = ([r, g, b]) => {
+export const luminance = ([r, g, b]) => {
   const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 };
@@ -100,7 +100,7 @@ const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math
 /** The wall's brightest water colour, from the renderer's own table (lib/water/looks.ts), so the two cannot drift apart. */
 async function brightestWater() {
   const source = await readFile(new URL('../../../../apps/web/src/lib/water/looks.ts', import.meta.url), 'utf8');
-  const wall = source.slice(source.indexOf('wall: {'), source.indexOf('floor: {'));
+  const wall = source.slice(source.indexOf('wall: {'), source.indexOf('viewer: {'));
   const read = (theme) => {
     const [, deep, shallow, bright] = new RegExp(
       `${theme}: \\{ deep: hex\\('(#\\w+)'\\), shallow: hex\\('(#\\w+)'\\), bright: ([\\d.]+)`,
@@ -309,7 +309,7 @@ async function checkBarInk(ctx, size, theme) {
   );
 }
 
-async function openWall(page, cfg, view, { reduced = false, theme }) {
+export async function openWall(page, cfg, view, { reduced = false, theme }) {
   await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM(theme), ...(reduced ? [REDUCED] : [])] });
   await page.goto(`${cfg.webUrl}/`);
   await page.evaluate(
@@ -323,7 +323,7 @@ async function openWall(page, cfg, view, { reduced = false, theme }) {
   await page.waitForSelector('[data-testid^="media-tile-"]', { state: 'visible', timeout: 10_000 });
 }
 
-const framesNow = (page) => page.evaluate(() => window.__waterFrames);
+export const framesNow = (page) => page.evaluate(() => window.__waterFrames);
 
 async function checkOneWall(ctx, size, theme, brightest) {
   const { page, cfg, checks, screenshots, dir } = ctx;
@@ -803,88 +803,6 @@ async function checkLoadFailures(ctx, brightest) {
   }
 }
 
-/** In the page: the hall's floor against the horizon, and each work's reflection against it. */
-function lookAtTheFloor() {
-  const horizon = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
-  const canvas = document.querySelector('.sz-water[data-kind="floor"] canvas');
-  const box = canvas?.getBoundingClientRect();
-  const works = [...document.querySelectorAll('.sz-work')].filter((work) => {
-    const r = work.getBoundingClientRect();
-    return r.right > 0 && r.left < innerWidth;
-  });
-  return {
-    renderer: canvas?.dataset.renderer ?? null,
-    horizon,
-    horizonY: innerHeight - horizon,
-    floors: document.querySelectorAll('.sz-water[data-kind="floor"]').length,
-    wallWaters: document.querySelectorAll('.sz-water[data-kind="wall"]').length,
-    canvasTop: box?.top,
-    canvasBottom: box?.bottom,
-    canvasWidth: box?.width,
-    layer: canvas ? getComputedStyle(canvas.parentElement).zIndex : null,
-    works: works.length,
-    mirrors: works.map((work) => {
-      const mirrors = work.querySelectorAll('.sz-work-mirror');
-      return {
-        count: mirrors.length,
-        top: mirrors[0]?.getBoundingClientRect().top,
-        shown: mirrors[0] ? getComputedStyle(mirrors[0]).display !== 'none' : false,
-        decoration: mirrors[0]?.getAttribute('aria-hidden') === 'true',
-      };
-    }),
-  };
-}
-
-/**
- * The hall stands on a thin sheet of water under its horizon: a floor band behind everything, from the horizon to the
- * foot of the screen, and under each work a reflection whose top edge is the horizon. A phone keeps the band and has
- * no reflections. With reduced motion the floor is drawn once.
- */
-async function checkHallFloor(ctx, size, theme, { reduced = false } = {}) {
-  const { page, cfg, checks, screenshots, dir } = ctx;
-  await setViewport(page, size);
-  await openWall(page, cfg, 'hall', { theme, reduced });
-  await page.waitForFunction(
-    () => document.querySelector('.sz-water[data-kind="floor"] canvas')?.dataset.renderer !== undefined,
-    undefined,
-    { timeout: 10_000 },
-  );
-  await page.waitForTimeout(1_800);
-  const seen = await page.evaluate(lookAtTheFloor);
-  const frames = await framesNow(page);
-  await page.waitForTimeout(1_000);
-  const after = await framesNow(page);
-  const tag = `${size.name}-${theme}${reduced ? '-reduced' : ''}`;
-  const file = await capturePng(page, path.join(dir, `${tag}-water-hall.png`));
-  screenshots.push(file);
-  const shot = decodePng(await readFile(file));
-  const scale = shot.width / size.width;
-  // The band's own water, left of the first reflection: pale in light, a deep slate at night
-  const floor = pixelAt(shot, 6 * scale, (seen.horizonY + seen.horizon / 2) * scale);
-  const tone = luminance(floor);
-  const phone = size === PHONE;
-  recordCheck(
-    checks,
-    `water-${tag}-hall-floor-is-a-band-under-the-horizon${phone ? '' : '-with-a-reflection-under-each-work'}`,
-    ['webgpu', 'webgl2'].includes(seen.renderer) &&
-      seen.floors === 1 &&
-      seen.wallWaters === 0 &&
-      Math.abs(seen.canvasTop - seen.horizonY) <= 1 &&
-      Math.abs(seen.canvasBottom - size.height) <= 1 &&
-      seen.canvasWidth >= size.width - 20 &&
-      seen.horizon === (phone ? 40 : 96) &&
-      // Behind everything, the horizon's hairline included
-      seen.layer === '-2' &&
-      (theme === 'light' ? tone > 0.5 : tone < 0.15) &&
-      seen.works >= 2 &&
-      (phone
-        ? seen.mirrors.every((m) => !m.shown)
-        : seen.mirrors.every((m) => m.count === 1 && m.shown && m.decoration && Math.abs(m.top - seen.horizonY) <= 2)) &&
-      (reduced ? frames >= 1 && frames <= 3 && after === frames : after - frames >= 8 && after - frames <= 34),
-    { ...seen, frames, after, floor, tone, shot: path.basename(file) },
-  );
-}
-
 /** Needs the owner signed in (the library check) and the wall's first screen of pictures. */
 export async function checkWater(ctx) {
   const { page } = ctx;
@@ -900,10 +818,6 @@ export async function checkWater(ctx) {
     await checkRestsWhenCovered(ctx);
     await checkRecoversFromContextLoss(ctx);
     await checkColdLoadPaintsTheWater(ctx);
-    await checkHallFloor(ctx, DESK, 'light');
-    await checkHallFloor(ctx, DESK, 'dark');
-    await checkHallFloor(ctx, PHONE, 'light');
-    await checkHallFloor(ctx, DESK, 'light', { reduced: true });
     await checkCollection(ctx, 'light', brightest);
     await checkCollection(ctx, 'dark', brightest);
     await checkNotice(ctx, 'light', brightest);

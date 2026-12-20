@@ -13,6 +13,8 @@ function parseArgs(argv) {
     suite: 'smoke',
     verifyDir: process.env.VERIFY_DIR ?? '',
     profileName: process.env.EGO_PROFILE_NAME ?? '',
+    // Another session may be verifying on this machine at the same time; its task space must not be taken over
+    taskSpace: process.env.VERIFY_TASK_SPACE ?? '',
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -70,7 +72,7 @@ try {
     availableProfiles[0];
 
   task = await taskSpace(
-    'shizuku-verify-' + cfg.suite,
+    cfg.taskSpace || 'shizuku-verify-' + cfg.suite,
     preferredProfile ? { profileId: preferredProfile.id } : undefined,
   );
   const page = task.page('p1');
@@ -204,6 +206,7 @@ async function main() {
     apiUrl: envData.apiUrl,
     webUrl: envData.webUrl,
     profileName: opts.profileName,
+    taskSpace: opts.taskSpace,
     publicWallModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-public-wall.mjs')).href,
     privateAdminModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-private-admin.mjs')).href,
     overlaysModuleUrl: pathToFileURL(path.join(SCRIPT_DIR, 'verify-overlays.mjs')).href,

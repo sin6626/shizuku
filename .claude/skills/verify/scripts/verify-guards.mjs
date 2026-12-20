@@ -10,6 +10,7 @@ import {
   recordCheck,
   setViewport,
 } from './verify-public-wall.mjs';
+import { checkHallFloors } from './verify-hall-floor.mjs';
 import { checkPopIn } from './verify-pop-in.mjs';
 import { runTopBarChecks } from './verify-top-bar.mjs';
 import { checkBrandHome, checkPageTurns } from './verify-turns.mjs';
@@ -751,6 +752,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkWater(context);
+    await checkHallFloors(context);
     await checkPageTurns(context);
     await checkBrandHome(context);
     await checkLibrary(context);
