@@ -1,14 +1,16 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { useLightboxVisibility } from '../lib/lightbox-context';
 import { useReducedMotionFlag } from '../lib/motion';
 import type { RectBox } from '../lib/lightbox-math';
 import { useTileLink } from '../lib/use-tile-link';
+import { stillStir, stirAfter, type FloorHandle, type FloorWork } from '../lib/water';
 import { DropNo, dropNumber, formatDropDate } from './DropNo';
 import { MediaPrint } from './MediaPrint';
 import type { GalleryViewProps } from './WallRows';
+import { FloorWater } from './WaterCanvas';
 
 /** Share of the wall height a work takes; landscapes hang lower so areas feel even. */
 function hangingShare(ratio: number): number {
@@ -35,6 +37,7 @@ function HallWork({
   return (
     <figure
       data-testid={`media-card-${item.id}`}
+      data-reflect={item.thumbUrl}
       className="sz-work"
       style={
         {
@@ -54,10 +57,6 @@ function HallWork({
           className="sz-hit"
         />
       </MediaPrint>
-      {/* Its reflection in the water under the horizon (water.css): the same thumbnail, flipped from the horizon down */}
-      <div className="sz-work-mirror" aria-hidden="true">
-        <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} />
-      </div>
       {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}
       <figcaption>
         <span className="sz-work-name">
@@ -110,8 +109,18 @@ function walksWithKeys(event: KeyboardEvent, hall: HTMLElement): boolean {
  * Walking the hall with a mouse: a vertical wheel walks sideways, a press-and-drag carries the wall and lets it
  * coast to rest with a work in the middle, ← → step one work, Home and End go to either end. Wheel notches, keys and
  * coasting all run on the one spring above; with reduced motion they jump. Touch keeps the browser's own swipe.
+ *
+ * The floor's water (FloorWater) is drawn in the same frame, after the hall has moved: one loop steps the spring,
+ * then reads where the hall stands however it got there (the spring, a hand dragging, the browser's own wheel or
+ * touch scrolling), feels how fast it is going (stirAfter) and hands both to the floor, so the reflections never lag
+ * the works by a frame. The loop runs while the hall is shown; with reduced motion it runs only for a frame after each
+ * move, and the floor stays still.
  */
-function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
+function useHallWalk(
+  hallRef: React.RefObject<HTMLElement | null>,
+  floor: MutableRefObject<FloorHandle | null>,
+  layout: MutableRefObject<number>,
+) {
   const reduced = useReducedMotionFlag();
 
   useEffect(() => {
@@ -119,12 +128,14 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
     if (!hall) {
       return;
     }
-    // The spring under way: x(t) = target + (a + b·t)·e^(−ωt) from `since`; idle when frame is 0
+    // The spring under way: x(t) = target + (a + b·t)·e^(−ωt) from `since`; idle when not gliding
     let target = hall.scrollLeft;
     let a = 0;
     let b = 0;
     let since = 0;
-    let frame = 0;
+    let gliding = false;
+    let loop = 0;
+    let walked = stillStir(hall.scrollLeft);
     const furthest = () => hall.scrollWidth - hall.clientWidth;
     const at = (now: number) => {
       const t = now - since;
@@ -135,31 +146,61 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
       const { x, v } = at(now);
       if (Math.abs(x - target) < 0.5 && Math.abs(v) < 0.02) {
         hall.scrollLeft = target;
-        frame = 0;
+        gliding = false;
         return;
       }
       hall.scrollLeft = x;
-      frame = requestAnimationFrame(step);
+    };
+    /** Where the works stand on screen, for their reflections; a work the viewer has lifted off the wall has none. */
+    const works = (): FloorWork[] => {
+      const origin = hall.getBoundingClientRect().left - hall.scrollLeft;
+      return [...hall.querySelectorAll<HTMLElement>('.sz-work')]
+        .filter((work) => work.dataset.reflect && work.style.visibility !== 'hidden')
+        .map((work) => ({
+          src: work.dataset.reflect!,
+          left: origin + work.offsetLeft,
+          width: work.offsetWidth,
+          height: work.offsetHeight,
+        }));
+    };
+    const tick = (now: number) => {
+      loop = 0;
+      if (gliding) {
+        step(now);
+      }
+      walked = stirAfter(walked, hall.scrollLeft, now);
+      const stir = reduced ? 0 : walked.stir;
+      floor.current?.frame(now, { scroll: walked.scroll, stir, layout: layout.current, works });
+      // Said on the hall for whoever checks it: whether the water is being stirred
+      const water = stir > 0.01 ? 'stirred' : 'still';
+      if (hall.dataset.water !== water) {
+        hall.dataset.water = water;
+      }
+      if (gliding || !reduced) {
+        loop = requestAnimationFrame(tick);
+      }
+    };
+    const wake = () => {
+      loop ||= requestAnimationFrame(tick);
     };
     /** Glide to `x`, starting from where the wall is and how fast it is already going (px/ms). */
     const glideTo = (x: number, speed?: number) => {
       const now = performance.now();
-      const moving = frame ? at(now) : { x: hall.scrollLeft, v: 0 };
+      const moving = gliding ? at(now) : { x: hall.scrollLeft, v: 0 };
       target = Math.min(furthest(), Math.max(0, x));
       if (reduced) {
-        cancelAnimationFrame(frame);
-        frame = 0;
+        gliding = false;
         hall.scrollLeft = target;
         return;
       }
       a = moving.x - target;
       b = (speed ?? moving.v) + OMEGA * a;
       since = now;
-      frame ||= requestAnimationFrame(step);
+      gliding = true;
+      wake();
     };
     const halt = () => {
-      cancelAnimationFrame(frame);
-      frame = 0;
+      gliding = false;
     };
     /** Where the hall rests to put a work's centre in the middle of the screen. */
     const centres = () =>
@@ -172,7 +213,7 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
     const onWheel = (event: WheelEvent) => {
       if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && !event.ctrlKey) {
         event.preventDefault();
-        glideTo((frame ? target : hall.scrollLeft) + event.deltaY);
+        glideTo((gliding ? target : hall.scrollLeft) + event.deltaY);
       }
     };
 
@@ -180,7 +221,7 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
       if (!walksWithKeys(event, hall)) {
         return;
       }
-      const now = frame ? target : hall.scrollLeft;
+      const now = gliding ? target : hall.scrollLeft;
       let to: number | undefined;
       if (event.key === 'ArrowRight') {
         to = centres().find((c) => c > now + 2) ?? furthest();
@@ -258,6 +299,14 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
     };
     const noNativeDrag = (event: DragEvent) => event.preventDefault();
 
+    // More pictures or a new size move the works without a walk; any move asks for a frame
+    const resized = new ResizeObserver(() => {
+      layout.current += 1;
+      wake();
+    });
+    resized.observe(hall);
+    hall.addEventListener('scroll', wake, { passive: true });
+    wake();
     hall.addEventListener('wheel', onWheel, { passive: false });
     hall.addEventListener('pointerdown', onDown);
     hall.addEventListener('pointermove', onMove);
@@ -266,7 +315,9 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
     hall.addEventListener('dragstart', noNativeDrag);
     window.addEventListener('keydown', onKey);
     return () => {
-      halt();
+      cancelAnimationFrame(loop);
+      resized.disconnect();
+      hall.removeEventListener('scroll', wake);
       hall.removeEventListener('wheel', onWheel);
       hall.removeEventListener('pointerdown', onDown);
       hall.removeEventListener('pointermove', onMove);
@@ -275,37 +326,45 @@ function useHallWalk(hallRef: React.RefObject<HTMLElement | null>) {
       hall.removeEventListener('dragstart', noNativeDrag);
       window.removeEventListener('keydown', onKey);
     };
-  }, [hallRef, reduced]);
+  }, [hallRef, floor, layout, reduced]);
 }
 
 /** B · Porcelain hall: works hang on one centre line and the visitor walks sideways. */
 export function HallView({ items, total, ariaLabel, testId, onOpenLightbox, lead, tail }: HallViewProps) {
   const hallRef = useRef<HTMLElement>(null);
-  useHallWalk(hallRef);
+  const floor = useRef<FloorHandle | null>(null);
+  const layout = useRef(0);
+  const { hiddenMediaId } = useLightboxVisibility();
+  useHallWalk(hallRef, floor, layout);
 
-  // The hall arrives after the page has measured itself; tell whoever follows the scroll (the water line) where it stands
+  // The hall arrives after the page has measured itself, grows as pages arrive, and lends a work to the viewer and
+  // gets it back: tell whoever follows the scroll (the water line, the floor and its reflections) where it stands
   useEffect(() => {
+    layout.current += 1;
     hallRef.current?.dispatchEvent(new Event('scroll'));
-  }, [items]);
+  }, [items, hiddenMediaId]);
 
   return (
-    <section
-      ref={hallRef}
-      aria-label={ariaLabel}
-      data-testid={testId}
-      data-view="hall"
-      className="sz-hall no-scrollbar"
-    >
-      {lead}
-      {items.map((item, index) => (
-        <HallWork
-          key={item.id}
-          item={item}
-          drop={dropNumber(index, total, items.length)}
-          onOpenLightbox={onOpenLightbox}
-        />
-      ))}
-      {tail}
-    </section>
+    <>
+      <FloorWater floor={floor} />
+      <section
+        ref={hallRef}
+        aria-label={ariaLabel}
+        data-testid={testId}
+        data-view="hall"
+        className="sz-hall no-scrollbar"
+      >
+        {lead}
+        {items.map((item, index) => (
+          <HallWork
+            key={item.id}
+            item={item}
+            drop={dropNumber(index, total, items.length)}
+            onOpenLightbox={onOpenLightbox}
+          />
+        ))}
+        {tail}
+      </section>
+    </>
   );
 }

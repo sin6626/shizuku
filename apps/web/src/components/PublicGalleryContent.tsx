@@ -42,13 +42,12 @@ export interface PublicGalleryContentProps {
 
 /**
  * The pictures of a public page in the chosen way of hanging. The wall hangs on moving water; the hall stands on a
- * thin sheet of it under its horizon; the index has none.
+ * thin sheet of it under its horizon (HallView draws it with the walk); the index has none.
  */
 export function PublicGalleryContent(props: PublicGalleryContentProps) {
   return (
     <>
       {props.viewMode === 'wall' && <WaterCanvas kind="wall" />}
-      {props.viewMode === 'hall' && <WaterCanvas kind="floor" />}
       <PublicGalleryBody {...props} />
     </>
   );
