@@ -11,6 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -34,8 +37,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +52,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -69,14 +76,15 @@ import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Fine columns: they are what lets two pictures share a row by their own proportions. */
+/** Fine columns: they are what lets the pictures of a row share it by their own proportions. */
 private const val GRID_COLUMNS = 360
 
 internal const val WALL_TEST_TAG = "shizuku_wall"
 
-/** Two pictures to a row in reading order, whole and equally tall. Nothing but pictures. */
+/** Rows as a photo book lays them, a day at a time, whole pictures and no crops. Two fingers make the rows taller. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun GalleryWall(
@@ -110,29 +118,30 @@ internal fun GalleryWall(
         easing = ShizukuTokens.ContinuityEasing,
     )
 
+    var rowHeight by rememberSaveable { mutableFloatStateOf(ROW_HEIGHT) }
+    val scope = rememberCoroutineScope()
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val gap = ShizukuTokens.WallGap
-        val width = maxWidth - gap * 2
+        val wall = (maxWidth - gap * 2).value
         val uploads = state.wallUploads
+        val days = remember(state.mediaItems) { wallDays(state.mediaItems.map { it.createdAt }) }
         // Pictures on their way in are shown square: their proportions are only known once they have arrived.
-        val places = remember(uploads.size, state.mediaItems, width) {
-            hangPictures(
-                ratios = List(uploads.size) { 1f } + state.mediaItems.map { it.ratio },
-                wall = width.value,
-                gap = gap.value,
-            )
+        val uploadPlaces = remember(uploads.size, wall, rowHeight) {
+            val ratios = List(uploads.size) { 1f }
+            placesOf(justifyRows(ratios, wall, rowHeight, gap.value), ratios, wall, gap.value, GRID_COLUMNS)
+        }
+        val printPlaces = remember(state.mediaItems, days, wall, rowHeight) {
+            days.flatMap { day ->
+                val ratios = state.mediaItems.subList(day.start, day.start + day.count).map { it.ratio }
+                placesOf(justifyRows(ratios, wall, rowHeight, gap.value), ratios, wall, gap.value, GRID_COLUMNS)
+            }
         }
         val markedVisibility = remember(state.mediaItems) { state.markedVisibility }
-        val span: (Int) -> GridItemSpan = { place ->
-            val left = places[place - place % 2].width + gap.value / 2
-            val columns = (left / width.value * GRID_COLUMNS).roundToInt().coerceIn(1, GRID_COLUMNS - 1)
-            GridItemSpan(if (place % 2 == 0) columns else GRID_COLUMNS - columns)
-        }
-        val hung: (Int) -> Modifier = { place ->
-            val beside = gap / 2
+        val hung: (WallPlace) -> Modifier = { place ->
             Modifier
-                .padding(start = if (place % 2 == 0) 0.dp else beside, end = if (place % 2 == 0) beside else 0.dp)
-                .height(places[place].height.dp)
+                .padding(start = if (place.first) 0.dp else gap / 2, end = if (place.last) 0.dp else gap / 2)
+                .height(place.height.dp)
         }
 
         LazyVerticalGrid(
@@ -140,7 +149,8 @@ internal fun GalleryWall(
             columns = GridCells.Fixed(GRID_COLUMNS),
             modifier = Modifier
                 .fillMaxSize()
-                .testTag(WALL_TEST_TAG),
+                .testTag(WALL_TEST_TAG)
+                .pinchRows { zoom -> rowHeight = (rowHeight * zoom).coerceIn(ROW_HEIGHT_MIN, ROW_HEIGHT_MAX) },
             contentPadding = PaddingValues(start = gap, end = gap, bottom = dockClearance()),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -150,7 +160,7 @@ internal fun GalleryWall(
             itemsIndexed(
                 items = uploads,
                 key = { _, upload -> "upload_${upload.id}" },
-                span = { index, _ -> span(index) },
+                span = { index, _ -> GridItemSpan(uploadPlaces[index].span) },
             ) { index, upload ->
                 UploadPrint(
                     upload = upload,
@@ -158,31 +168,35 @@ internal fun GalleryWall(
                     onClick = onOpenQueueSheet,
                     modifier = Modifier
                         .animateItem(placementSpec = placementSpec)
-                        .then(hung(index)),
+                        .then(hung(uploadPlaces[index])),
                 )
             }
 
-            itemsIndexed(
-                items = state.mediaItems,
-                key = { _, media -> media.id },
-                span = { index, _ -> span(uploads.size + index) },
-            ) { index, media ->
-                WallPrint(
-                    media = media,
-                    serverBaseUrl = state.config.serverBaseUrl,
-                    previewBitmap = state.previewBitmaps[media.id],
-                    marked = media.visibility == markedVisibility,
-                    selectionMode = state.isSelectionMode,
-                    selected = media.id in state.selectedMediaIds,
-                    sharedTransitionScope = sharedTransitionScope,
-                    isViewerOpen = isViewerOpen,
-                    reducedMotion = reducedMotion,
-                    onClick = { onMediaClick(media) },
-                    onLongClick = { onMediaLongPress(media) },
-                    modifier = Modifier
-                        .animateItem(placementSpec = placementSpec)
-                        .then(hung(uploads.size + index)),
-                )
+            days.forEach { day ->
+                item(key = "day_${day.date}_${day.start}", span = { GridItemSpan(maxLineSpan) }) { DayHeading(day) }
+                items(
+                    count = day.count,
+                    key = { k -> state.mediaItems[day.start + k].id },
+                    span = { k -> GridItemSpan(printPlaces[day.start + k].span) },
+                ) { k ->
+                    val media = state.mediaItems[day.start + k]
+                    WallPrint(
+                        media = media,
+                        serverBaseUrl = state.config.serverBaseUrl,
+                        previewBitmap = state.previewBitmaps[media.id],
+                        marked = media.visibility == markedVisibility,
+                        selectionMode = state.isSelectionMode,
+                        selected = media.id in state.selectedMediaIds,
+                        sharedTransitionScope = sharedTransitionScope,
+                        isViewerOpen = isViewerOpen,
+                        reducedMotion = reducedMotion,
+                        onClick = { onMediaClick(media) },
+                        onLongClick = { onMediaLongPress(media) },
+                        modifier = Modifier
+                            .animateItem(placementSpec = placementSpec)
+                            .then(hung(printPlaces[day.start + k])),
+                    )
+                }
             }
 
             if (state.isLoadingMore) {
@@ -200,9 +214,62 @@ internal fun GalleryWall(
             if (state.wallNotice != null) {
                 item(key = "__notice__", span = { GridItemSpan(maxLineSpan) }) { notice() }
             }
+
+            // The wall ends where its last picture is: a colophon, never while more is still to come.
+            if (state.nextCursor == null && state.mediaItems.isNotEmpty() && state.searchQuery.isBlank()) {
+                item(key = "__colophon__", span = { GridItemSpan(maxLineSpan) }) {
+                    Colophon(
+                        state = state,
+                        onBackToTop = {
+                            scope.launch { if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0) }
+                        },
+                    )
+                }
+            }
         }
     }
 }
+
+/** Where a picture hangs in the grid: how many fine columns it spans, how tall its row is, and its row's ends. */
+internal data class WallPlace(val span: Int, val height: Float, val first: Boolean, val last: Boolean)
+
+/** Turns rows into column spans. A boundary sits in the middle of each gap, so every picture is whole. */
+internal fun placesOf(rows: List<WallRow>, ratios: List<Float>, wall: Float, gap: Float, columns: Int): List<WallPlace> =
+    rows.flatMap { row ->
+        val widths = (0 until row.count).map { ratios[row.start + it] * row.height }
+        val used = widths.sum() + gap * (row.count - 1)
+        var x = 0f
+        var edge = 0
+        widths.mapIndexed { k, width ->
+            val last = k == row.count - 1
+            x += width + if (last) 0f else gap / 2
+            val next = if (last && used >= wall - 0.5f) columns else (x / wall * columns).roundToInt().coerceIn(edge + 1, columns)
+            val place = WallPlace(span = next - edge, height = row.height, first = k == 0, last = last)
+            edge = next
+            x += if (last) 0f else gap / 2
+            place
+        }
+    }
+
+/** Two fingers resize the rows; one finger is left alone to scroll, tap and hold. */
+private fun Modifier.pinchRows(onZoom: (Float) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } >= 2) {
+                val zoom = event.calculateZoom()
+                if (zoom != 1f) onZoom(zoom)
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
+/** A row's height before any pinch, and how far a pinch may take it. */
+private const val ROW_HEIGHT = 132f
+private const val ROW_HEIGHT_MIN = 84f
+private const val ROW_HEIGHT_MAX = 260f
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable

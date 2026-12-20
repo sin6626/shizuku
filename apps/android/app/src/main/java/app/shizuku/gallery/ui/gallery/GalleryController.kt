@@ -53,6 +53,7 @@ import java.io.File
 private data class CachedWallPage(
     val items: List<AdminMediaDto>,
     val nextCursor: String?,
+    val total: Int? = null,
 )
 
 /**
@@ -158,7 +159,7 @@ class GalleryController(
                 lastLoadedConfig = config
                 if (configChanged) {
                     clearSessionCaches()
-                    _state.update { it.copy(mediaItems = emptyList(), nextCursor = null, loaded = null) }
+                    _state.update { it.copy(mediaItems = emptyList(), nextCursor = null, wallTotal = null, loaded = null) }
                 }
                 _state.update { it.copy(config = config, configLoaded = true) }
                 if (config.isConfigured && configChanged) {
@@ -173,7 +174,7 @@ class GalleryController(
                             mediaItems = emptyList(),
                             collections = emptyList(),
                             collectionsError = null,
-                            nextCursor = null,
+                            nextCursor = null, wallTotal = null,
                             loadError = null,
                             selectedMediaIds = emptySet(),
                             selectingNone = false,
@@ -242,7 +243,7 @@ class GalleryController(
                     selectingNone = false,
                     mediaItems = cached.items,
                     loaded = targetWall,
-                    nextCursor = cached.nextCursor,
+                    nextCursor = cached.nextCursor, wallTotal = cached.total,
                     loadError = null,
                 )
             } else {
@@ -271,7 +272,7 @@ class GalleryController(
                     selectingNone = false,
                     mediaItems = cached.items,
                     loaded = targetWall,
-                    nextCursor = cached.nextCursor,
+                    nextCursor = cached.nextCursor, wallTotal = cached.total,
                     loadError = null,
                 )
             } else {
@@ -308,7 +309,7 @@ class GalleryController(
                     searchQuery = "",
                     mediaItems = cached.items,
                     loaded = targetWall,
-                    nextCursor = cached.nextCursor,
+                    nextCursor = cached.nextCursor, wallTotal = cached.total,
                     loadError = null,
                 )
             } else {
@@ -368,10 +369,10 @@ class GalleryController(
                     val existingIds = state.mediaItems.mapTo(HashSet()) { it.id }
                     val appended = stabilized.filterNot { it.id in existingIds }
                     val merged = state.mediaItems + appended
-                    saveSnapshot(requestedWall, merged, page.nextCursor)
+                    saveSnapshot(requestedWall, merged, page.nextCursor, page.total)
                     state.copy(
                         mediaItems = merged,
-                        nextCursor = page.nextCursor,
+                        nextCursor = page.nextCursor, wallTotal = page.total,
                         isLoadingMore = false,
                     )
                 }
@@ -768,7 +769,7 @@ class GalleryController(
                     limit = PAGE_LIMIT,
                 )
                 val stabilized = stabilizeAddresses(page.items)
-                saveSnapshot(requestedWall, stabilized, page.nextCursor)
+                saveSnapshot(requestedWall, stabilized, page.nextCursor, page.total)
                 _state.update { state ->
                     if (currentTargetWall(state) != requestedWall) {
                         return@update state.copy(isLoading = false, isRefreshing = false)
@@ -776,7 +777,7 @@ class GalleryController(
                     state.copy(
                         mediaItems = stabilized,
                         loaded = requestedWall,
-                        nextCursor = page.nextCursor,
+                        nextCursor = page.nextCursor, wallTotal = page.total,
                         isLoading = false,
                         isRefreshing = false,
                         loadError = null,
@@ -906,12 +907,12 @@ class GalleryController(
         wallSnapshots[wall]
     }
 
-    private fun saveSnapshot(wall: LoadedWall, items: List<AdminMediaDto>, nextCursor: String?) {
+    private fun saveSnapshot(wall: LoadedWall, items: List<AdminMediaDto>, nextCursor: String?, total: Int?) {
         if (wall.query.isNotEmpty()) {
             return
         }
         synchronized(wallSnapshots) {
-            wallSnapshots[wall] = CachedWallPage(items = items, nextCursor = nextCursor)
+            wallSnapshots[wall] = CachedWallPage(items = items, nextCursor = nextCursor, total = total)
             while (wallSnapshots.size > MAX_WALL_SNAPSHOTS) {
                 val oldest = wallSnapshots.entries.iterator().next().key
                 wallSnapshots.remove(oldest)

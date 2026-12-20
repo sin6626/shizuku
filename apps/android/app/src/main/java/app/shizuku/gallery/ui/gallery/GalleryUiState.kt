@@ -52,6 +52,8 @@ data class GalleryUiState(
     val mediaItems: List<AdminMediaDto> = emptyList(),
     val loaded: LoadedWall? = null,
     val nextCursor: String? = null,
+    /** The server's count of the wall on show; null until a page has said it. */
+    val wallTotal: Int? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -159,9 +161,13 @@ data class GalleryUiState(
             else -> "搜到 ${mediaItems.size} 张"
         }
 
-    /** Grid position of a picture: one opening item and the uploads come first. */
-    fun wallIndexOf(mediaId: String): Int =
-        mediaItems.indexOfFirst { it.id == mediaId }.let { if (it < 0) -1 else 1 + wallUploads.size + it }
+    /** Where a picture is among the wall's items: after the opening, the uploads and its day's heading. */
+    fun wallIndexOf(mediaId: String): Int {
+        val index = mediaItems.indexOfFirst { it.id == mediaId }
+        if (index < 0) return -1
+        val headings = wallDays(mediaItems.map { it.createdAt }).count { it.start <= index }
+        return 1 + wallUploads.size + headings + index
+    }
 }
 
 internal val AdminMediaDto.ratio: Float

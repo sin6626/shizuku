@@ -90,6 +90,8 @@ data class AdminCollectionDto(
 data class MediaListResponse(
     val items: List<AdminMediaDto>,
     val nextCursor: String? = null,
+    /** How many pictures the whole list holds, so drop numbers count down from it before every page is in. */
+    val total: Int? = null,
 )
 
 @Serializable

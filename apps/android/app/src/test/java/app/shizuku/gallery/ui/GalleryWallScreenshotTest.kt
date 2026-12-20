@@ -302,13 +302,13 @@ class GalleryWallScreenshotTest {
 
     /** Closing the viewer scrolls the wall to this index, so it has to count what stands before the pictures. */
     @Test
-    fun wallIndexCountsTheOpeningAndTheUploads() {
+    fun wallIndexCountsTheOpeningTheUploadsAndTheDayHeading() {
         val state = SampleWall.state
-        assertEquals(1 + 2, state.wallIndexOf("fuji"))
+        assertEquals(1 + 1 + 2, state.wallIndexOf("fuji"))
         assertEquals(-1, state.wallIndexOf("gone"))
         val uploading = state.copy(pendingUploads = listOf(SampleWall.upload("up_1", UploadQueueStatus.PENDING)))
-        assertEquals(1 + 1 + 2, uploading.wallIndexOf("fuji"))
-        assertEquals(1 + 2, uploading.copy(selectedCollection = state.collections.first()).wallIndexOf("fuji"))
+        assertEquals(1 + 1 + 1 + 2, uploading.wallIndexOf("fuji"))
+        assertEquals(1 + 1 + 2, uploading.copy(selectedCollection = state.collections.first()).wallIndexOf("fuji"))
     }
 
     /** Scheme C: pasting sits beside the plus, both one tap away. */
