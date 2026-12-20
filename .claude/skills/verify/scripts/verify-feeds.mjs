@@ -23,7 +23,8 @@ async function checkFirstDropNumber(page, checks, feed, total) {
   // Counted before opening: the viewer itself asks for more pages as it nears the end of what has loaded
   const loaded = await page.evaluate(() => document.querySelectorAll('[data-testid^="media-tile-"]').length);
   await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').click());
-  await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
+  await // In the public viewer the number is one of the words, which wait for a tap; it is there all the same
+  await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'attached', timeout: 5_000 });
   const said = await page.evaluate(() => ({
     count: document.querySelector('[data-testid="lightbox-count"] .sr-only').textContent,
     seen: document.querySelector('[data-testid="lightbox-count"] [aria-hidden]').textContent,

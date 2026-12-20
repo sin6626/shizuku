@@ -321,7 +321,8 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
     const reducedOpenAnims = await page.evaluate(() => {
       const root = document.querySelector('[data-testid="media-lightbox"]');
       const frame = document.querySelector('[data-testid="lightbox-stage-frame"]');
-      const inspector = document.querySelector('[data-testid="lightbox-inspector"]');
+      // Opened from the library: the owner's sheet, solid, beside the light table
+      const sheet = document.querySelector('[data-testid="library-sheet"]');
       const rootAnims = root ? root.getAnimations().map((a) => ({
         duration: Number(a.effect?.getComputedTiming?.().duration ?? 0),
         keyframes: a.effect && 'getKeyframes' in a.effect ? a.effect.getKeyframes() : [],
@@ -331,7 +332,7 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
         keyframes: a.effect && 'getKeyframes' in a.effect ? a.effect.getKeyframes() : [],
       })) : [];
       return {
-        inspectorBg: inspector ? getComputedStyle(inspector).backgroundColor : '',
+        sheetBg: sheet ? getComputedStyle(sheet).backgroundColor : '',
         rootAnims,
         frameAnims,
       };
@@ -360,14 +361,14 @@ export async function runOverlaysSuite({ page, cfg, checks }) {
       reducedMediaMatched &&
         !frameHasTransformFlip &&
         maxRootDuration <= 150 &&
-        reducedOpenAnims.inspectorBg === 'rgb(255, 255, 255)' &&
+        reducedOpenAnims.sheetBg === 'rgb(255, 255, 255)' &&
         reducedCloseScrollY === baselineScrollY &&
         hasZeroErrors(reducedDiag),
       {
         reducedMediaMatched,
         frameHasTransformFlip,
         maxRootDuration,
-        inspectorBg: reducedOpenAnims.inspectorBg,
+        sheetBg: reducedOpenAnims.sheetBg,
         baselineScrollY,
         reducedCloseScrollY,
         ...reducedDiag,

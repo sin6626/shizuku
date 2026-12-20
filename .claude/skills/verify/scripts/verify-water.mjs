@@ -16,15 +16,25 @@ const SYSTEM = (value) => ({ name: 'prefers-color-scheme', value });
 const REDUCED = { name: 'prefers-reduced-motion', value: 'reduce' };
 const VIEW = 'shizuku:view';
 
-/** Counts the frames the renderers draw: a WebGPU submit or a WebGL2 draw, whichever the page ends up using. */
+/**
+ * Counts the frames the page's water draws (the wall's, or the hall's floor): a WebGPU texture taken for its canvas, or
+ * a WebGL2 draw on it. The viewer has a water of its own, which is not the page's, so its frames are left out.
+ */
 const COUNT_FRAMES = `(() => {
   window.__waterFrames = 0;
-  if (typeof GPUQueue !== 'undefined') {
-    const submit = GPUQueue.prototype.submit;
-    GPUQueue.prototype.submit = function (...args) { window.__waterFrames += 1; return submit.apply(this, args); };
+  const wall = (canvas) => Boolean(canvas?.closest?.('.sz-water') && !canvas.closest('.sz-lightbox'));
+  if (typeof GPUCanvasContext !== 'undefined') {
+    const take = GPUCanvasContext.prototype.getCurrentTexture;
+    GPUCanvasContext.prototype.getCurrentTexture = function (...args) {
+      if (wall(this.canvas)) window.__waterFrames += 1;
+      return take.apply(this, args);
+    };
   }
   const draw = WebGL2RenderingContext.prototype.drawArrays;
-  WebGL2RenderingContext.prototype.drawArrays = function (...args) { window.__waterFrames += 1; return draw.apply(this, args); };
+  WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+    if (wall(this.canvas)) window.__waterFrames += 1;
+    return draw.apply(this, args);
+  };
 })()`;
 
 /** An 8-bit RGB or RGBA PNG, as Chrome writes screenshots, unpacked to its raw pixels. */

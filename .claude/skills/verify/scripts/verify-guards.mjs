@@ -255,7 +255,8 @@ async function checkPublicPages({ page, cfg, checks, screenshots, dir }) {
 
   // The viewer turns the pictures in the order they hang, starting with the cover: nothing peeks in before it
   await page.click('.sz-opening-prints > :first-child [data-testid^="media-tile-"]', { label: 'open the cover' });
-  await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'visible', timeout: 5_000 });
+  await // In the public viewer the number is one of the words, which wait for a tap; it is there all the same
+  await page.waitForSelector('[data-testid="lightbox-count"]', { state: 'attached', timeout: 5_000 });
   await page.waitForTimeout(500);
   const cover = await page.evaluate(() => ({
     // The cover hangs first, so it carries the collection's last drop number: № N of N

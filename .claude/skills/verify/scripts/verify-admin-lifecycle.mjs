@@ -131,11 +131,11 @@ export async function runAdminLifecycleChecks({
       note: document.querySelector('[data-testid="admin-note-input"]')?.value ?? '',
     }));
   const openDetails = async () => {
+    // The owner's viewer keeps its sheet open beside the light table: nothing to open first
     await page.goto(`${webUrl}/m/${encodeURIComponent(seed.privateMediaId)}`);
-    await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open the details' });
     await waitForPageSettled(page, {
       requireImages: true,
-      selector: '[data-testid="lightbox-owner-words"]',
+      selector: '[data-testid="admin-title-input"]',
     });
   };
 
@@ -167,15 +167,13 @@ export async function runAdminLifecycleChecks({
     hold.textContent = '.sz-saved { animation-play-state: paused !important; }';
     document.head.append(hold);
   });
-  /** Every tick next to the words it belongs to: whole, inside the part of the label that is not cut off. */
+  /** Every tick at the head of the section it belongs to: whole, inside the part of the sheet that is not cut off. */
   const readTicks = () =>
     page.evaluate(() => {
-      const box = document.querySelector('[data-testid="lightbox-inspector"]').getBoundingClientRect();
+      const box = document.querySelector('.sz-spec-body').getBoundingClientRect();
       return [...document.querySelectorAll('.sz-saved')].map((el) => {
         const tick = el.getBoundingClientRect();
         const field = el.parentElement.querySelector('textarea');
-        const words =
-          field.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(field).paddingRight);
         return {
           width: tick.width,
           roomRight: box.right - tick.right,
@@ -184,7 +182,8 @@ export async function runAdminLifecycleChecks({
             tick.top >= box.top &&
             tick.right <= box.right &&
             tick.bottom <= box.bottom,
-          clearOfWords: tick.left >= words,
+          // On the section's heading line, above the field, never over what is written
+          clearOfWords: tick.bottom <= field.getBoundingClientRect().top,
         };
       });
     });
@@ -208,11 +207,12 @@ export async function runAdminLifecycleChecks({
     () => document.querySelector('[data-testid="lightbox-stage-frame"]').dataset.zoom,
   );
   const ownerDiag = await collectDiagnostics(page);
-  // The title and the note are one column, each as wide as the panel: a stray rule for another .sz-owner (the
+  // The title and the note are one column, each as wide as the sheet: a stray rule for another .sz-owner (the
   // settings byline) once laid them side by side as two narrow strips
   const stack = await page.evaluate(() => {
     const box = (id) => document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
-    const words = box('lightbox-owner-words');
+    const body = document.querySelector('.sz-spec-body');
+    const words = { width: body.clientWidth - 40 };
     const title = box('admin-title-input');
     const note = box('admin-note-input');
     return { words: Math.round(words.width), title: Math.round(title.width), note: Math.round(note.width), titleBottom: Math.round(title.bottom), noteTop: Math.round(note.top) };
@@ -258,6 +258,85 @@ export async function runAdminLifecycleChecks({
   await page.fill('[data-testid="admin-note-input"]', coldWords.note);
   await page.press('[data-testid="admin-note-input"]', 'Escape');
   await page.waitForTimeout(400);
+
+  // 2a. Opened from the library the picture stands on a light table: clear of the sheet beside it and the strip of the
+  //     column at its foot. Writing on the sheet never moves it, a frame of the strip turns to that picture, and a tag
+  //     added on the sheet is kept.
+  await page.goto(`${webUrl}/library`);
+  await waitForPageSettled(page, { requireImages: true, selector: '[data-testid^="media-tile-"]' });
+  await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').click());
+  await page.waitForSelector('[data-testid="library-sheet"] [data-testid="admin-title-input"]', { state: 'visible', timeout: 5_000 });
+  await page.waitForTimeout(700);
+  const readTable = () =>
+    page.evaluate(() => {
+      const rect = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      };
+      const root = document.querySelector('[data-testid="media-lightbox"]');
+      const strip = document.querySelector('[data-testid="library-viewer-strip"]');
+      return {
+        id: root.dataset.activeMediaId,
+        picture: rect(document.querySelector('[data-testid="lightbox-stage-frame"]')),
+        sheet: rect(document.querySelector('[data-testid="library-sheet"]')),
+        strip: strip ? rect(strip.parentElement) : null,
+        frames: strip ? strip.children.length : 0,
+        current: strip?.querySelector('[aria-current="true"]')?.dataset.testid ?? null,
+        screen: [root.clientWidth, window.innerHeight],
+      };
+    });
+  const table = await readTable();
+  await page.fill('[data-testid="admin-note-input"]', 'a line written while the picture stays');
+  const whileWriting = await readTable();
+  await page.fill('[data-testid="admin-note-input"]', '');
+  await page.press('[data-testid="admin-note-input"]', 'Escape');
+  await page.waitForTimeout(400);
+  const nextFrame = await page.evaluate(() => {
+    const frames = [...document.querySelectorAll('[data-testid="library-viewer-strip"] > button')];
+    const at = frames.findIndex((f) => f.getAttribute('aria-current') === 'true');
+    return frames[at + 1]?.dataset.testid ?? null;
+  });
+  await page.click(`[data-testid="${nextFrame}"]`, { label: 'turn by the strip' });
+  await page.waitForTimeout(800);
+  const turned = await readTable();
+  const tag = `t12-sheet-${Date.now() % 100000}`;
+  await page.fill('[data-testid="admin-tags-input"]', tag);
+  await page.press('[data-testid="admin-tags-input"]', 'Enter');
+  await page.waitForSelector('.sz-spec-sec > .sz-spec-saved', { state: 'attached', timeout: 5_000 });
+  const keptTags = JSON.parse(
+    (await page.fetch(`/api/v1/media/${encodeURIComponent(turned.id)}`)).body,
+  ).media.tags;
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-library-viewer.png')));
+  const same = (a, b) => ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(a[k] - b[k]) <= 0.5);
+  const onTable = (t) =>
+    t.picture.right <= t.sheet.left + 0.5 &&
+    t.picture.top >= 56 &&
+    t.strip !== null &&
+    t.picture.bottom <= t.strip.top + 0.5 &&
+    Math.abs(t.sheet.right - t.screen[0]) <= 1 &&
+    Math.abs(t.sheet.right - t.sheet.left - 384) <= 1;
+  recordCheck(
+    checks,
+    't12-library-viewer-table-strip-and-sheet',
+    onTable(table) &&
+      onTable(turned) &&
+      same(table.picture, whileWriting.picture) &&
+      table.frames >= 2 &&
+      table.current === `library-viewer-frame-${table.id}` &&
+      turned.current === nextFrame &&
+      nextFrame === `library-viewer-frame-${turned.id}` &&
+      turned.id !== table.id &&
+      keptTags.includes(tag),
+    { table, whileWriting, turned, nextFrame, tag, keptTags },
+  );
+  // Leave the picture as it was
+  await page.fetch(`/api/v1/media/${encodeURIComponent(turned.id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tags: keptTags.filter((t) => t !== tag) }),
+  });
+  await page.press('body', 'Escape');
+  await page.waitForTimeout(600);
 
   // 2b. Going public copies the picture to the public bucket; going private removes it again
   const setVisibility = (visibility) =>

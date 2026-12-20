@@ -126,7 +126,8 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     }
     const frameEl = document.querySelector('[data-testid="lightbox-stage-frame"]');
     const imgEl = document.querySelector('[data-testid="lightbox-display-image"]');
-    const inspectorEl = document.querySelector('[data-testid="lightbox-inspector"]');
+    const wordsEl = document.querySelector('[data-testid="lightbox-words"]');
+    const waterEl = document.querySelector('[data-testid="media-lightbox"] .sz-water canvas');
     const titleEl = document.querySelector('[data-testid="lightbox-title"]');
     const metaEl = document.querySelector('[data-testid="lightbox-tech-meta"]');
     const secondTile = document.querySelector(`[data-testid="media-tile-${secondId}"]`);
@@ -155,8 +156,10 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       frameDeltaTop: frameRect && imgRect ? Math.abs(frameRect.top - imgRect.top) : 999,
       frameDeltaWidth: frameRect && imgRect ? Math.abs(frameRect.width - imgRect.width) : 999,
       frameDeltaHeight: frameRect && imgRect ? Math.abs(frameRect.height - imgRect.height) : 999,
-      inspectorWidth: inspectorEl ? Math.round(inspectorEl.getBoundingClientRect().width) : 0,
-      inspectorBg: inspectorEl ? getComputedStyle(inspectorEl).backgroundColor : '',
+      wordsShown: wordsEl ? wordsEl.dataset.shown : null,
+      wordsVisibility: wordsEl ? getComputedStyle(wordsEl).visibility : '',
+      water: document.querySelector('[data-testid="media-lightbox"]')?.dataset.water ?? null,
+      waterRenderer: waterEl?.dataset.renderer ?? null,
       titleText: titleEl?.textContent?.trim() ?? '',
       metaText: metaEl?.textContent?.trim() ?? '',
       bodyText: document.body.innerText,
@@ -177,8 +180,11 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       openInspect.frameDeltaTop <= 1 &&
       openInspect.frameDeltaWidth <= 1 &&
       openInspect.frameDeltaHeight <= 1 &&
-      openInspect.inspectorWidth === 304 &&
-      openInspect.inspectorBg === 'rgb(255, 255, 255)' &&
+      // Opened from the wall it is held up out of the water, and its words wait for a tap
+      openInspect.water === 'true' &&
+      ['webgpu', 'webgl2'].includes(openInspect.waterRenderer) &&
+      openInspect.wordsShown === 'false' &&
+      openInspect.wordsVisibility === 'hidden' &&
       openInspect.titleText === 'Cobalt Pulse Loop' &&
       openInspect.metaText.includes('800 × 600') &&
       !openInspect.bodyText.includes(seed.privateSecretNote) &&
@@ -202,8 +208,10 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
         width: openInspect.frameDeltaWidth,
         height: openInspect.frameDeltaHeight,
       },
-      inspectorWidth: openInspect.inspectorWidth,
-      inspectorBg: openInspect.inspectorBg,
+      wordsShown: openInspect.wordsShown,
+      wordsVisibility: openInspect.wordsVisibility,
+      water: openInspect.water,
+      waterRenderer: openInspect.waterRenderer,
       titleText: openInspect.titleText,
       metaText: openInspect.metaText,
       ...openDiag,
@@ -211,9 +219,10 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox.png')));
 
-  // 1b. Walking up to the wall: the picture stands in the middle in colour, the ones before and after peek in at the
-  //     screen's edges in blue and white, and its wall label sits in its bottom-left corner, resting with the
-  //     mouse. Nothing looks selected. Details are closed until asked for, and then stand beside the picture.
+  // 1b. Walking up to the picture: it stands in colour with the ones before and after peeking in at the screen's
+  //     edges in blue and white, the name and the close in the top corners, and the room for its words kept but empty.
+  //     A tap on the picture brings the words in without moving it (after a short wait for a second tap, which comes
+  //     closer instead); I takes them away again.
   const order = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="public-masonry"] [data-masonry-item]')].map(
       (el) => el.dataset.masonryItem,
@@ -221,47 +230,36 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
   );
   const around = (id) => ({ before: order.indexOf(id) > 0, after: order.indexOf(id) < order.length - 1 });
   const desktop = { peek: 64, ...around(gifMediaId) };
-  await page.mouse.move(700, 460, { label: 'move, then let the mouse rest' });
-  // The label rests 2.4s after the last move and then fades; wait for that rather than a fixed time a busy machine misses
-  await page.waitForFunction(
-    () => document.querySelector('.sz-sign')?.getAttribute('data-idle') === 'true',
-    {},
-    { timeout: 8_000 },
-  );
-  await page.waitForTimeout(600);
-  const resting = await readStrip(page);
-  await page.mouse.move(720, 440, { label: 'wake the wall label' });
+  await page.mouse.move(700, 460, { label: 'move over the picture' });
   await page.waitForTimeout(300);
   const awake = await readStrip(page);
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-hover.png')));
-  await page.press('body', 'i');
-  await page.waitForTimeout(520);
+  const middle = { x: (awake.shown.left + awake.shown.right) / 2, y: (awake.shown.top + awake.shown.bottom) / 2 };
+  await page.mouse.click(middle.x, middle.y, { label: 'tap the picture for its words' });
+  await page.waitForTimeout(900);
   const labelled = await readStrip(page);
-  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-info.png')));
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'desktop-1440-lightbox-words.png')));
   await page.press('body', 'i');
   await page.waitForTimeout(520);
   const restored = await readStrip(page);
   const walkUpProblems = [
-    ...stripProblems(awake, { ...desktop, title: 'Cobalt Pulse Loop' }),
-    ...stripProblems(labelled, { ...desktop, labelled: true }).map((p) => `details open: ${p}`),
-    ...stripProblems(restored, { ...desktop, title: 'Cobalt Pulse Loop' }).map((p) => `details closed: ${p}`),
+    ...stripProblems(awake, desktop),
+    ...stripProblems(labelled, { ...desktop, open: true, title: 'Cobalt Pulse Loop' }).map((p) => `words open: ${p}`),
+    ...stripProblems(restored, desktop).map((p) => `words closed: ${p}`),
   ];
+  const same = (a, b) => ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(a[k] - b[k]) <= 0.5);
   recordCheck(
     checks,
     'desktop-1440-lightbox-walk-up',
     walkUpProblems.length === 0 &&
-      // Only the active picture and the white wall's middle are taken: as large as the margins allow
-      (Math.abs(awake.shown.right - awake.shown.left - (awake.screen[0] - 192)) <= 1 ||
-        Math.abs(awake.shown.bottom - awake.shown.top - (awake.screen[1] - 96)) <= 1) &&
-      !resting.sign.shown &&
-      awake.sign.shown &&
+      same(awake.shown, labelled.shown) &&
+      same(awake.shown, restored.shown) &&
+      same(awake.words, labelled.words) &&
       awake.focus === 'media-lightbox' &&
       !awake.ring &&
       // The first picture hung is the newest: its drop number is the whole wall's count, from the server's total
-      awake.count === `№ ${String(totalPublicCount).padStart(3, '0')}第 ${totalPublicCount} 滴，共 ${totalPublicCount} 滴` &&
-      labelled.details.left >= labelled.shown.right - 1 &&
-      restored.shown.left === awake.shown.left,
-    { walkUpProblems, resting, awake, labelled, restored },
+      labelled.count === `№ ${String(totalPublicCount).padStart(3, '0')}第 ${totalPublicCount} 滴，共 ${totalPublicCount} 滴`,
+    { walkUpProblems, awake, labelled, restored },
   );
 
   // 1c. The wheel comes closer. A click or Esc goes back to the whole picture first, not straight to the wall.
@@ -379,7 +377,14 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     { ...nextInspect, ...nextDiag },
   );
 
-  // 3. Copy display image via CORS fetch -> PNG ClipboardItem (zero CORS / clipboard errors)
+  // 3. Copy display image via CORS fetch -> PNG ClipboardItem (zero CORS / clipboard errors). Copying is one of the words.
+  await page.press('body', 'i');
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="lightbox-words"]')?.dataset.shown === 'true',
+    {},
+    { timeout: 3_000 },
+  );
+  await page.waitForTimeout(500);
   await page.events();
   await page.click('[data-testid="lightbox-copy-image-btn"]', {
     label: 'copy display image via CORS fetch',
@@ -420,9 +425,16 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
     consoleErrors: window.__SHIZUKU_DIAG__?.consoleErrors ?? [],
     pageErrors: window.__SHIZUKU_DIAG__?.pageErrors ?? [],
   }));
-  const hasCorsSuccessResponse = corsMockResponses.some(
-    (entry) => entry.status === 200 && Boolean(entry.acao),
-  );
+  // The copy fetches and encodes the picture in a worker (lib/clipboard.ts), whose requests the page's network events
+  // never show; what they used to catch was whatever else happened to load meanwhile. So ask the bucket directly, as
+  // the worker does: a CORS request for the picture on show, past every cache, must come back readable.
+  const corsProbe = await page.evaluate(async () => {
+    const src = document.querySelector('[data-testid="lightbox-display-image"]')?.src ?? '';
+    const res = await fetch(src, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
+    return { src, type: res.type, status: res.status };
+  });
+  const hasCorsSuccessResponse =
+    corsProbe.src.includes('/_mock-s3/public/') && corsProbe.type === 'cors' && corsProbe.status === 200;
   recordCheck(
     checks,
     'desktop-1440-lightbox-cors-copy-image',
@@ -433,7 +445,7 @@ export async function runDesktopLightboxChecks({ page, cfg, checks, screenshots,
       hasCorsSuccessResponse &&
       copyImgState.consoleErrors.length === 0 &&
       copyImgState.pageErrors.length === 0,
-    { ...copyImgState, corsMockResponses },
+    { ...copyImgState, corsProbe, corsMockResponses },
   );
 
   // 4. Esc closes lightbox cleanly, restores focus to the active tile, and preserves scrollY
@@ -743,7 +755,7 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
     after: order.indexOf(gifMediaId) < order.length - 1,
   };
   const mobileStrip = await readStrip(page);
-  const mobileProblems = stripProblems(mobileStrip, { ...phone, title: 'Cobalt Pulse Loop' });
+  const mobileProblems = stripProblems(mobileStrip, phone);
   recordCheck(
     checks,
     'mobile-390-lightbox',
@@ -755,42 +767,29 @@ export async function runMobileLightboxChecks({ page, cfg, checks, screenshots, 
   );
   screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox.png')));
 
-  // On a phone the details hang under the picture, their words starting at its left edge, clear of the slices at the
-  // edges and inside the screen
-  await page.click('[data-testid="lightbox-info-toggle"]', { label: 'open the details on mobile' });
-  await page.waitForTimeout(520);
+  // On a phone a tap on the picture brings its words in under it, inside the screen and clear of the slices at the
+  // edges, and the picture stays where it was
+  const phoneMiddle = {
+    x: (mobileStrip.shown.left + mobileStrip.shown.right) / 2,
+    y: (mobileStrip.shown.top + mobileStrip.shown.bottom) / 2,
+  };
+  await page.mouse.click(phoneMiddle.x, phoneMiddle.y, { label: 'tap the picture for its words on mobile' });
+  await page.waitForTimeout(900);
   const labelledStrip = await readStrip(page);
-  const label = await page.evaluate(() => {
-    const rect = document.querySelector('[data-testid="lightbox-inspector"]').getBoundingClientRect();
-    const frame = document
-      .querySelector('[data-testid="lightbox-stage-frame"]')
-      .getBoundingClientRect();
-    return {
-      top: Math.round(rect.top),
-      bottom: Math.round(rect.bottom),
-      left: Math.round(rect.left),
-      right: Math.round(rect.right),
-      wordsLeft: Math.round(document.querySelector('[data-testid="lightbox-tech-meta"]').getBoundingClientRect().left),
-      frameLeft: Math.round(frame.left),
-      frameTop: Math.round(frame.top),
-      frameBottom: Math.round(frame.bottom),
-      viewport: [document.documentElement.clientWidth, window.innerHeight],
-    };
-  });
-  const labelledProblems = stripProblems(labelledStrip, { ...phone, labelled: true });
+  const labelledProblems = stripProblems(labelledStrip, { ...phone, open: true, title: 'Cobalt Pulse Loop' });
+  const { words: phoneWords } = labelledStrip;
   recordCheck(
     checks,
-    'mobile-390-lightbox-label-under-picture',
+    'mobile-390-lightbox-words-under-picture',
     labelledProblems.length === 0 &&
-      label.bottom === label.viewport[1] &&
-      label.wordsLeft === label.frameLeft &&
-      label.left > phone.peek &&
-      label.right <= label.viewport[0] - 24 &&
-      label.frameTop >= 0 &&
-      Math.abs(label.frameBottom - label.top) <= 1,
-    { labelledProblems, ...label },
+      !phoneWords.beside &&
+      phoneWords.top >= labelledStrip.shown.bottom &&
+      phoneWords.left > phone.peek &&
+      phoneWords.right <= labelledStrip.screen[0] - phone.peek &&
+      ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(labelledStrip.shown[k] - mobileStrip.shown[k]) <= 0.5),
+    { labelledProblems, labelledStrip, before: mobileStrip.shown },
   );
-  screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-info.png')));
+  screenshots.push(await capturePng(page, path.join(evidenceDir, 'mobile-390-lightbox-words.png')));
 
   // Close mobile lightbox and verify return to `/`
   await page.events();

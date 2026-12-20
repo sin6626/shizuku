@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-/** Where the picture on show, the ones peeking in, the wall label and the details are, and how each looks. */
+/** Where the picture on show, the ones peeking in, the words and the name and close are, and how each looks. */
 export const readStrip = (page) =>
   page.evaluate(() => {
     const root = document.querySelector('[data-lightbox-mode]');
@@ -30,46 +30,65 @@ export const readStrip = (page) =>
         }
       );
     };
-    const sign = root.querySelector('[data-testid="lightbox-wall-label"]');
+    const words = root.querySelector('[data-testid="lightbox-words"]');
     return {
       // Without the room the page keeps for its scrollbar, which nothing can cover
       screen: [root.clientWidth, window.innerHeight],
-      info: root.dataset.info,
+      water: root.dataset.water,
+      open: root.dataset.words,
       shown: plate(0),
       before: plate(-1),
       after: plate(1),
-      sign: box(sign),
-      signTitle: sign?.querySelector(':scope > span')?.textContent ?? null,
-      titleBox: box(sign?.querySelector(':scope > span')),
-      countBox: box(sign?.querySelector('[data-testid="lightbox-count"]')),
-      signControls: ['lightbox-info-toggle', 'lightbox-copy-image-btn', 'lightbox-back-btn'].filter((id) =>
-        sign?.querySelector(`[data-testid="${id}"]`),
-      ).length,
-      count: sign?.querySelector('[data-testid="lightbox-count"]')?.textContent ?? '',
-      details: box(root.querySelector('[data-testid="lightbox-inspector"]')),
+      words: words && { ...box(words), beside: words.dataset.beside === 'true', state: words.dataset.shown },
+      title: words?.querySelector('[data-testid="lightbox-title"]')?.textContent ?? null,
+      count: words?.querySelector('[data-testid="lightbox-count"]')?.textContent ?? '',
+      brand: box(root.querySelector('[data-testid="lightbox-brand"]')),
+      close: box(root.querySelector('[data-testid="lightbox-back-btn"]')),
       focus: document.activeElement?.dataset.testid ?? null,
       ring: root.querySelector(':focus-visible') !== null,
     };
   });
 
 /**
- * Everything wrong with a settled viewer, one line each: the picture on show must be centred (with the details closed)
- * and in colour. Its wall label takes a small bottom-left corner of it, or, when the picture is too low or too narrow
- * to give one up, hangs on the wall just under it, still on screen. The pictures before and after, where the wall has
- * them, show exactly `peek` at the screen's edges in blue and white, and nothing overlaps anything else.
+ * Everything wrong with a settled public viewer, one line each. The picture on show is whole on screen and in colour.
+ * Its words keep their own room whether they show or not: beside the picture (the two centred together) or in a row
+ * under it, never over the picture, the slices or the screen's edge, and only shown when asked for. The pictures
+ * before and after, where the wall has them, show exactly `peek` at the screen's edges in blue and white. The name and
+ * the close stand in the top corners, clear of the picture.
  */
-export function stripProblems(strip, { peek, before, after, title, labelled = false }) {
+export function stripProblems(strip, { peek, before, after, title, open = false }) {
   const problems = [];
   const [width, height] = strip.screen;
-  const { shown, sign, details } = strip;
+  const { shown, words } = strip;
   const near = (a, b) => Math.abs(a - b) <= 1;
   const overlap = (a, b) =>
     a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  if (!labelled && !(near(shown.left + shown.right, width) && near(shown.top + shown.bottom, height))) {
-    problems.push('picture on show is not centred');
+  const onScreen = (r) => r.left >= -1 && r.top >= -1 && r.right <= width + 1 && r.bottom <= height + 1;
+  if (!onScreen(shown)) {
+    problems.push('picture on show runs off the screen');
   }
   if (shown.opacity !== 1 || shown.shade !== 0) {
     problems.push('picture on show is not in colour');
+  }
+  if (!words) {
+    problems.push('words are missing');
+  } else {
+    if (overlap(words, shown) || !onScreen(words)) {
+      problems.push('words are over the picture or off the screen');
+    }
+    const middle = words.beside ? shown.left + words.right : shown.left + shown.right;
+    if (!near(middle, width)) {
+      problems.push(`picture${words.beside ? ' and words' : ''} not centred (${Math.round(middle)} vs ${width})`);
+    }
+    if (words.beside ? words.right - words.left < 280 : words.top < shown.bottom - 1) {
+      problems.push('words are squeezed or not under the picture');
+    }
+    if (words.shown !== open || strip.open !== String(open)) {
+      problems.push(`words are ${words.shown ? 'showing' : 'hidden'} but should be ${open ? 'open' : 'closed'}`);
+    }
+    if (open && title !== undefined && (strip.title ?? null) !== title) {
+      problems.push(`words say title ${strip.title}`);
+    }
   }
   for (const [name, plate, expected] of [
     ['before', strip.before, before],
@@ -92,107 +111,86 @@ export function stripProblems(strip, { peek, before, after, title, labelled = fa
     if (!(plate.opacity > 0 && plate.opacity < 1 && plate.shade === 1)) {
       problems.push(`${name}: not blue and white (opacity ${plate.opacity}, shade ${plate.shade})`);
     }
-    if (overlap(plate, shown) || overlap(plate, sign) || (details?.shown && overlap(plate, details))) {
+    if (overlap(plate, shown) || overlap(plate, words)) {
       problems.push(`${name}: overlaps the picture on show or its words`);
     }
   }
-  const tall = (r) => r.bottom - r.top;
-  const below = sign && near(sign.top, shown.bottom);
-  if (
-    !sign ||
-    !near(sign.left, shown.left) ||
-    (below
-      ? sign.bottom > height || sign.right > width - peek
-      : !near(sign.bottom, shown.bottom) || sign.right > shown.right || tall(sign) * 3 > tall(shown) + 1)
-  ) {
-    problems.push('wall label is neither a small bottom-left corner of the picture nor hung just under it');
-  }
-  const { titleBox, countBox } = strip;
-  if (titleBox && (titleBox.right - titleBox.left < 40 || overlap(titleBox, countBox))) {
-    problems.push('wall label title is squeezed');
-  }
-  if (strip.signControls !== 3 || (!labelled && title !== undefined && strip.signTitle !== title)) {
-    problems.push(`wall label holds ${strip.signControls} controls and title ${strip.signTitle}`);
-  }
-  if (labelled ? !details?.shown || overlap(details, shown) || overlap(details, sign) : details?.shown) {
-    problems.push(`details are ${labelled ? 'missing or in the way' : 'open'}`);
-  } else if (labelled && details.right - details.left < 280) {
-    problems.push(`details are squeezed to ${Math.round(details.right - details.left)}px`);
-  }
-  // Laid out for one width and styled for another, the details once sat beside the picture and ran off the screen
-  if (labelled && details?.shown) {
-    if (details.left < -1 || details.right > width + 1) {
-      problems.push(`details run off the screen (${Math.round(details.left)}–${Math.round(details.right)} of ${width})`);
+  for (const [name, mark] of [
+    ['name', strip.brand],
+    ['close', strip.close],
+  ]) {
+    if (!mark?.shown || overlap(mark, shown) || !onScreen(mark)) {
+      problems.push(`${name} is missing, off the screen or over the picture`);
     }
   }
   return problems;
 }
 
 /**
- * Presses I and follows the wall label frame by frame until it rests. Whether it stays on the picture's corner or moves
- * between the corner and the wall under the picture, it starts from where it was, never steps away from where it is
- * going, and ends where `placeSign` puts it: at its `left`, on the corner or just under the picture.
+ * Presses I and follows the picture and the words frame by frame until they rest: the picture never moves, and the
+ * words come in (or leave) over several frames, rising out of a blur line by line rather than all at once.
  */
-async function followLabel(page) {
+async function followWords(page) {
   await page.evaluate(() => {
     const frames = [];
     const startedAt = performance.now();
-    window.__SHIZUKU_LABEL_FRAMES__ = { frames, done: false };
+    window.__SHIZUKU_WORDS_FRAMES__ = { frames, done: false };
     const tick = () => {
       const root = document.querySelector('[data-lightbox-mode]');
-      const { left, top } = root.querySelector('[data-testid="lightbox-wall-label"]').getBoundingClientRect();
-      frames.push({ info: root.dataset.info, left, top });
+      const { left, top, width } = root.querySelector('[data-plate][data-side="0"]').getBoundingClientRect();
+      const lines = [...root.querySelectorAll('[data-testid="lightbox-words"] > *')].map((line) => {
+        const style = getComputedStyle(line);
+        return { opacity: Number(style.opacity), filter: style.filter, transform: style.transform };
+      });
+      frames.push({ open: root.dataset.words, left, top, width, lines });
       if (performance.now() - startedAt < 1200) {
         requestAnimationFrame(tick);
       } else {
-        window.__SHIZUKU_LABEL_FRAMES__.done = true;
+        window.__SHIZUKU_WORDS_FRAMES__.done = true;
       }
     };
     requestAnimationFrame(tick);
   });
-  await page.waitForFunction(() => window.__SHIZUKU_LABEL_FRAMES__.frames.length >= 3, undefined, { timeout: 2_000 });
+  await page.waitForFunction(() => window.__SHIZUKU_WORDS_FRAMES__.frames.length >= 3, undefined, { timeout: 2_000 });
   await page.keyboard.press('i');
-  await page.waitForFunction(() => window.__SHIZUKU_LABEL_FRAMES__.done, undefined, { timeout: 5_000 });
+  await page.waitForFunction(() => window.__SHIZUKU_WORDS_FRAMES__.done, undefined, { timeout: 5_000 });
   return page.evaluate(() => {
-    const { frames } = window.__SHIZUKU_LABEL_FRAMES__;
-    const root = document.querySelector('[data-lightbox-mode]');
-    const sign = root.querySelector('[data-testid="lightbox-wall-label"]');
-    const rest = sign.getBoundingClientRect();
-    const shown = root.querySelector('[data-plate][data-side="0"]').getBoundingClientRect();
-    const below = sign.dataset.below === 'true';
-    const apart = (a, b) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top));
-    const turn = frames.findIndex((f) => f.info !== frames[0].info);
+    const { frames } = window.__SHIZUKU_WORDS_FRAMES__;
+    const first = frames[0];
     const end = frames.at(-1);
-    const after = turn > 0 ? frames.slice(turn - 1) : [];
+    const blurred = (f) => /blur\((?!0px)/.test(f);
+    const between = frames.filter((f) => f.lines.some((l) => l.opacity > 0.05 && l.opacity < 0.95));
     return {
-      info: root.dataset.info,
-      below,
-      turn,
+      open: end.open,
       frameCount: frames.length,
-      firstStep: turn > 0 ? apart(frames[turn - 1], frames[turn]) : null,
-      // How far the label ever moved away from where it ends, from one frame to the next
-      awayFromEnd: Math.max(0, ...after.slice(1).map((f, i) => apart(f, end) - apart(after[i], end))),
-      endsAtRest: apart(end, rest),
-      offPlace: Math.max(
-        Math.abs(rest.left - Number.parseFloat(sign.style.left)),
-        Math.abs((below ? rest.top : rest.bottom) - shown.bottom),
+      // The picture, in every frame, against where it was before I was pressed
+      pictureMoved: Math.max(
+        ...frames.map((f) => Math.max(Math.abs(f.left - first.left), Math.abs(f.top - first.top), Math.abs(f.width - first.width))),
       ),
-      path: after.slice(0, 6).map((f) => [Math.round(f.left), Math.round(f.top)]),
+      inBetweenFrames: between.length,
+      blurredFrames: frames.filter((f) => f.lines.some((l) => blurred(l.filter))).length,
+      // Coming in, the last line is still on its way after the first has arrived
+      staggered: frames.some((f) => f.lines.length > 1 && f.lines[0].opacity > 0.9 && f.lines.at(-1).opacity < 0.5),
+      endsRested: end.lines.every((l) => l.filter === 'none' && (l.transform === 'none' || l.transform === 'matrix(1, 0, 0, 1, 0, 0)')),
+      endOpacity: end.lines.map((l) => l.opacity),
     };
   });
 }
 
-const labelJumps = (moves) =>
-  moves.flatMap((move) =>
-    move.turn > 0 && move.firstStep <= 2 && move.awayFromEnd <= 2 && move.endsAtRest <= 1 && move.offPlace <= 1
-      ? []
-      : [`details ${move.info === 'true' ? 'opening' : 'closing'}: ${JSON.stringify(move)}`],
-  );
+const wordsJumps = (moves) =>
+  moves.flatMap((move) => {
+    const entering = move.open === 'true';
+    const ok =
+      move.pictureMoved <= 0.5 &&
+      move.inBetweenFrames >= 3 &&
+      move.endsRested &&
+      (entering ? move.blurredFrames >= 3 && move.staggered && move.endOpacity.every((o) => o === 1) : true);
+    return ok ? [] : [`words ${entering ? 'coming in' : 'leaving'}: ${JSON.stringify(move)}`];
+  });
 
 /**
- * A 9:1 panorama, a 1:6 screenshot and a phone screenshot, with the details closed, open and closed again: the wall
- * label fits each without covering it, a picture too narrow for its title leaves the title to the details, and the
- * label moves to its new place without a jump.
+ * A 9:1 panorama, a 1:6 screenshot and a phone screenshot, with the words closed, open and closed again: each picture
+ * stands whole with its words in a room of their own, and showing or hiding them moves nothing.
  */
 export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpers }, screen, peek) {
   const { capturePng, recordCheck, waitForPageSettled } = helpers;
@@ -205,10 +203,10 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
   const shapes = [];
   for (const [shape, id, title] of [
     ['panorama', seed.panoramaMediaId, 'Harbour Panorama'],
-    ['tall', seed.tallMediaId, null],
+    ['tall', seed.tallMediaId, 'Long Chat Screenshot'],
     ['phone-shot', seed.phoneShotMediaId, 'Phone Screenshot'],
   ]) {
-    // On the wall a 9:1 tile is hardly taller than its own label and its copy button, so open it without the mouse
+    // On the wall a 9:1 tile is hardly taller than its copy button, so open it without the mouse
     await page.evaluate((selector) => {
       const tile = document.querySelector(selector);
       tile.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -219,10 +217,10 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
     const expected = { peek, title, before: order.indexOf(id) > 0, after: order.indexOf(id) < order.length - 1 };
     const strip = await readStrip(page);
     screenshots.push(await capturePng(page, path.join(evidenceDir, `${screen}-lightbox-${shape}.png`)));
-    const opening = await followLabel(page);
+    const opening = await followWords(page);
     const labelled = await readStrip(page);
-    screenshots.push(await capturePng(page, path.join(evidenceDir, `${screen}-lightbox-${shape}-info.png`)));
-    const closing = await followLabel(page);
+    screenshots.push(await capturePng(page, path.join(evidenceDir, `${screen}-lightbox-${shape}-words.png`)));
+    const closing = await followWords(page);
     const restored = await readStrip(page);
     await page.press('body', 'Escape');
     await page.waitForFunction(() => !document.querySelector('[data-testid="media-lightbox"]'), {}, { timeout: 5_000 });
@@ -231,10 +229,10 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
       shape,
       problems: [
         ...stripProblems(strip, expected),
-        ...stripProblems(labelled, { ...expected, labelled: true }).map((p) => `details open: ${p}`),
-        ...stripProblems(restored, expected).map((p) => `details closed again: ${p}`),
+        ...stripProblems(labelled, { ...expected, open: true }).map((p) => `words open: ${p}`),
+        ...stripProblems(restored, expected).map((p) => `words closed again: ${p}`),
       ],
-      jumps: labelJumps([opening, closing]),
+      jumps: wordsJumps([opening, closing]),
       opening,
       closing,
       strip,
@@ -244,13 +242,13 @@ export async function checkExtremeShapes({ page, cfg, checks, screenshots, helpe
   await page.evaluate(() => window.scrollTo(0, 0));
   recordCheck(
     checks,
-    `${screen}-lightbox-wall-label-fits-any-shape`,
+    `${screen}-lightbox-words-keep-their-room-for-any-shape`,
     shapes.every(({ problems }) => problems.length === 0),
     { order, shapes: shapes.map(({ shape, problems, strip, labelled }) => ({ shape, problems, strip, labelled })) },
   );
   recordCheck(
     checks,
-    `${screen}-lightbox-wall-label-moves-without-a-jump`,
+    `${screen}-lightbox-words-come-in-without-moving-the-picture`,
     shapes.every(({ jumps }) => jumps.length === 0),
     { shapes: shapes.map(({ shape, jumps, opening, closing }) => ({ shape, jumps, opening, closing })) },
   );
