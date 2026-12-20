@@ -173,6 +173,7 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.backdrop)
+    implementation(libs.kyant.shapes)
     implementation(libs.mlkit.text.recognition.chinese)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
