@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.TextAction
+import app.shizuku.gallery.ui.theme.ShizukuDataFont
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
@@ -70,6 +71,8 @@ internal fun WallBar(
     state: GalleryUiState,
     haze: HazeState,
     level: () -> Float,
+    onToggleSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenQueueSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,16 +102,45 @@ internal fun WallBar(
                     .padding(start = ShizukuTokens.Space16, end = ShizukuTokens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.searchQuery.isNotBlank()) {
-                    Text(
+                when {
+                    // Choosing: the bar says which and how many, and how to take all or be done.
+                    state.isSelectionMode -> {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+                        ) {
+                            Text(
+                                text = "№ ${state.chosenDropNumbers()}",
+                                fontFamily = ShizukuDataFont,
+                                fontSize = 13.sp,
+                                color = colors.accentInk,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "已选 ${state.selectedMediaIds.size} 张",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextAction(
+                            label = if (state.allSelected) "取消全选" else "全选",
+                            color = colors.inkSecondary,
+                            onClick = onToggleSelectAll,
+                        )
+                        TextAction(label = "完成", onClick = onClearSelection)
+                    }
+
+                    state.searchQuery.isNotBlank() -> Text(
                         text = state.searchSummary,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                } else {
-                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+
+                    else -> Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                         Text(text = "雫", fontFamily = display, fontSize = 23.sp, lineHeight = 28.sp, color = colors.ink)
                         Text(
                             text = "shizuku",
@@ -120,18 +152,20 @@ internal fun WallBar(
                         )
                     }
                 }
-                when {
-                    state.failedUploadCount > 0 -> TextAction(
-                        label = "${state.failedUploadCount} 张上传失败",
-                        color = colors.danger,
-                        onClick = onOpenQueueSheet,
-                    )
+                if (!state.isSelectionMode) {
+                    when {
+                        state.failedUploadCount > 0 -> TextAction(
+                            label = "${state.failedUploadCount} 张上传失败",
+                            color = colors.danger,
+                            onClick = onOpenQueueSheet,
+                        )
 
-                    state.activeUploadCount > 0 -> TextAction(
-                        label = "↑ ${state.activeUploadCount} 张在路上",
-                        color = colors.inkSecondary,
-                        onClick = onOpenQueueSheet,
-                    )
+                        state.activeUploadCount > 0 -> TextAction(
+                            label = "↑ ${state.activeUploadCount} 张在路上",
+                            color = colors.inkSecondary,
+                            onClick = onOpenQueueSheet,
+                        )
+                    }
                 }
                 // Settings live in the table of contents; without a server there is no dock to open it from.
                 if (!state.config.isConfigured) {
@@ -152,6 +186,16 @@ internal fun WallBar(
             Spacer(modifier = Modifier.height(WallBarFade))
         }
     }
+}
+
+/** The drop numbers of the two latest chosen pictures, counted down from the wall's total. */
+private fun GalleryUiState.chosenDropNumbers(): String {
+    val total = wallTotal ?: mediaItems.size
+    val numbers = mediaItems.withIndex()
+        .filter { it.value.id in selectedMediaIds }
+        .take(2)
+        .map { dropNo(total - it.index) }
+    return numbers.joinToString(" · ").ifEmpty { "———" }
 }
 
 /** The name grows until it fills the blank beside it. */

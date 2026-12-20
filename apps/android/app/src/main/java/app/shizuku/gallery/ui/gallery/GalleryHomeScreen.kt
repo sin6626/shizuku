@@ -165,6 +165,8 @@ fun GalleryHomeScreen(
             state = state,
             haze = haze,
             level = { gridState.seenFraction() },
+            onToggleSelectAll = onToggleSelectAll,
+            onClearSelection = onClearSelection,
             onOpenSettings = onOpenSettings,
             onOpenQueueSheet = onOpenQueueSheet,
         )
@@ -179,8 +181,6 @@ fun GalleryHomeScreen(
                     onCloseSearch = onCloseSearch,
                     onSearchQueryChange = onSearchQueryChange,
                     onQuickAddClick = onQuickAddClick,
-                    onToggleSelectAll = onToggleSelectAll,
-                    onClearSelection = onClearSelection,
                     onBatchCollect = onBatchCollect,
                     onBatchSetVisibility = onBatchSetVisibility,
                     onBatchTrash = onBatchTrash,

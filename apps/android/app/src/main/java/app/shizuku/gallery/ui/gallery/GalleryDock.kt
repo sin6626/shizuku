@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -54,7 +55,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.ui.components.IconAction
-import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.theme.GlassTint
 import app.shizuku.gallery.ui.theme.ShizukuDataFont
 import app.shizuku.gallery.ui.theme.ShizukuIcons
@@ -68,6 +68,7 @@ private enum class DockMode { PLACE, SEARCH, SELECTION }
 
 internal val DockRowHeight = 56.dp
 internal val DockCorner = 28.dp
+private val BatchBarHeight = 64.dp
 
 /** Between the capsule and the blue drop beside it. */
 internal val DockDropGap = 12.dp
@@ -86,8 +87,6 @@ internal fun GalleryDock(
     onCloseSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onQuickAddClick: () -> Unit,
-    onToggleSelectAll: () -> Unit,
-    onClearSelection: () -> Unit,
     onBatchCollect: () -> Unit,
     onBatchSetVisibility: (MediaVisibility) -> Unit,
     onBatchTrash: () -> Unit,
@@ -175,32 +174,16 @@ internal fun GalleryDock(
                         onClose = onCloseSearch,
                     )
 
-                    DockMode.SELECTION -> Column(modifier = Modifier.padding(ShizukuTokens.Space4)) {
-                        Row(
-                            modifier = Modifier.padding(start = ShizukuTokens.Space12),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "已选 ${state.selectedMediaIds.size} 张",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextAction(
-                                label = if (state.allSelected) "取消全选" else "全选",
-                                color = ShizukuTheme.colors.inkSecondary,
-                                onClick = onToggleSelectAll,
-                            )
-                            TextAction(label = "完成", onClick = onClearSelection)
-                        }
-                        Row {
-                            val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
-                            BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
-                            BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
-                            BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
-                            BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
-                        }
+                    // Choosing: the capsule stretches over the blue drop into the batch bar.
+                    DockMode.SELECTION -> Row(
+                        modifier = Modifier.height(BatchBarHeight).padding(horizontal = ShizukuTokens.Space4),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
+                        BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
+                        BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
+                        BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
+                        BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
                     }
                 }
             }
