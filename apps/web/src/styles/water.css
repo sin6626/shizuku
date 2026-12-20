@@ -1,8 +1,10 @@
 /* ---- Moving water (components/WaterCanvas.tsx, lib/water): behind the public wall, and as the thin floor of the hall ----
    The canvas is a fixed layer at z-index -1 inside the isolated page, so everything else of the page hangs in front of
    it. Its colours are not written here: the renderer's own table (lib/water/looks.ts) is the one place, and it passes
-   the wall's deep colour on as --water-deep for the page's edges. */
-.sz-water {
+   the wall's deep colour on as --water-deep for the page's edges. Only WaterCanvas sets data-kind: the login print and
+   the upload tray's colour layer are .sz-water too, and must not become a fixed layer under their own paper. :where
+   keeps the old specificity, so .sz-lightbox-wall > .sz-water still wins for the viewer's water. */
+.sz-water:where([data-kind]) {
   position: fixed;
   inset: 0;
   z-index: -1;
@@ -16,7 +18,7 @@
   height: var(--horizon);
 }
 
-.sz-water > canvas {
+.sz-water:where([data-kind]) > canvas {
   display: block;
   width: 100%;
   height: 100%;
