@@ -234,31 +234,33 @@ class MediaViewerTouchTest {
     }
 
     @Test
-    fun picturesHangInReadingOrderAndTheLastOddOneOnTheLeft() {
+    fun picturesHangInJustifiedRowsInReadingOrder() {
         val squares = List(7) { SampleWall.media.first().copy(id = "s$it", title = "第 $it 张", width = 600, height = 600) }
         show(SampleWall.state.copy(mediaItems = squares, previewBitmaps = emptyMap()))
         val places = squares.map { composeRule.onNodeWithContentDescription(it.title!!).fetchSemanticsNode().boundsInRoot }
-        places.chunked(2).forEach { row ->
+        val rows = places.groupBy { it.top.toInt() }.values.toList()
+        assertTrue("More than one picture shares a row", rows.first().size > 1)
+        rows.forEach { row ->
             assertEquals("Every row starts at the left edge", places[0].left, row[0].left, 1f)
-            row.getOrNull(1)?.let { right ->
-                assertEquals("Same top edge", row[0].top, right.top, 0.5f)
-                assertEquals("Same height", row[0].height, right.height, 0.5f)
-                assertTrue("Left before right", row[0].right < right.left)
+            row.zipWithNext().forEach { (left, right) ->
+                assertEquals("Same height", left.height, right.height, 0.5f)
+                assertTrue("Left before right", left.right < right.left)
             }
         }
-        assertTrue("Row under row", places.chunked(2).map { it[0].top }.zipWithNext().all { (a, b) -> a < b })
+        val full = rows.dropLast(1)
+        full.forEach { row -> assertEquals("A full row ends at the right edge", full[0].last().right, row.last().right, 2f) }
+        assertEquals("In reading order", places, rows.flatten())
     }
 
     @Test
-    fun theTopBarLeavesOnTheWayDownAndReturnsWithTheFirstMoveUp() {
+    fun theBarStaysAndTheWallRunsUnderIt() {
         show()
-        val settings = composeRule.onNodeWithContentDescription("设置")
-        val shownAt = settings.fetchSemanticsNode().positionInRoot.y
+        val name = composeRule.onNodeWithText("shizuku")
+        val shownAt = name.fetchSemanticsNode().positionInRoot.y
         composeRule.onNodeWithTag(WALL_TEST_TAG).performTouchInput { swipeUp(bottom * 0.6f, bottom * 0.2f) }
         composeRule.waitForIdle()
-        assertTrue("Gone", settings.fetchSemanticsNode().positionInRoot.y < shownAt)
-        composeRule.onNodeWithTag(WALL_TEST_TAG).performTouchInput { swipeDown(centerY, centerY + 200f) }
-        composeRule.waitForIdle()
-        assertEquals("Back", shownAt, settings.fetchSemanticsNode().positionInRoot.y, 0.5f)
+        assertEquals("The bar does not move", shownAt, name.fetchSemanticsNode().positionInRoot.y, 0.5f)
+        val wall = composeRule.onNodeWithTag(WALL_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("The wall runs on under the bar to the top of the screen", 0f, wall.top, 0.5f)
     }
 }

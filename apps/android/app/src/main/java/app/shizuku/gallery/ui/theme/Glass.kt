@@ -14,6 +14,8 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.Shadow
 
 /** What lies under the controls floating over the pictures, for their glass to bend and blur. */
@@ -22,10 +24,10 @@ val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 enum class GlassTint { Clear, Blue }
 
 /**
- * Robolectric's Skia is older than Android 13's and cannot compile the lens's AGSL, so screenshot tests draw the
- * glass with its blur and rim but without the bend.
+ * Robolectric's Skia is older than Android 13's and cannot compile Backdrop's AGSL (the lens, the angled rim), so
+ * screenshot tests draw the glass with its blur and a plain rim, without the bend.
  */
-private val BENDS = Build.FINGERPRINT != "robolectric"
+private val SHADERS = Build.FINGERPRINT != "robolectric"
 
 /**
  * A drop of liquid glass lying on the prints (Backdrop): what is under its rim bends in towards the middle, with a
@@ -59,8 +61,9 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
         effects = {
             vibrancy()
             blur(6.dp.toPx())
-            if (BENDS) lens(16.dp.toPx(), 26.dp.toPx())
+            if (SHADERS) lens(16.dp.toPx(), 26.dp.toPx())
         },
+        highlight = { if (SHADERS) Highlight.Default else Highlight.Default.copy(style = HighlightStyle.Plain()) },
         shadow = { shadow },
         onDrawSurface = { drawRect(surface) },
     )

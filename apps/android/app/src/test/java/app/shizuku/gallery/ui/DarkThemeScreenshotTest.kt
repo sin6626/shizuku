@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -510,8 +511,9 @@ class DarkThemeScreenshotTest {
     }
 
     @Test
-    fun darkWallShelfEndsInAPlus() {
+    fun darkContentsEndTheCollectionsInAPlus() {
         showMain(SampleWall.state.copy(collections = SampleWall.collections.take(1)))
+        composeRule.onNode(hasClickAction() and hasText("全部")).performClick()
         composeRule.onNodeWithContentDescription("新建合集").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }

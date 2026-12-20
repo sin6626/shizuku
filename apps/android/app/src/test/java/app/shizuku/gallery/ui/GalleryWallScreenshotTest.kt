@@ -2,7 +2,9 @@ package app.shizuku.gallery.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -59,10 +61,9 @@ class GalleryWallScreenshotTest {
         show(SampleWall.state)
         composeRule.onNodeWithText("shizuku").assertIsDisplayed()
         composeRule.onNodeWithText("全部").assertIsDisplayed()
-        composeRule.onNodeWithText("浮世绘", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("粘贴图片").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("收图").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -118,7 +119,6 @@ class GalleryWallScreenshotTest {
         )
         composeRule.onNodeWithText("花").assertIsDisplayed()
         composeRule.onNodeWithText("搜到 2 张").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("设置").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -236,7 +236,6 @@ class GalleryWallScreenshotTest {
                 },
             ),
         )
-        composeRule.onNodeWithText("新建合集").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("已公开").assertDoesNotExist()
         composeRule.onRoot().captureRoboImage()
     }
@@ -359,7 +358,7 @@ class GalleryWallScreenshotTest {
     }
 
     @Test
-    fun collectionNamesInTheDockSwitchTheWall() {
+    fun collectionsInTheContentsSwitchTheWall() {
         val opened = mutableListOf<String>()
         composeRule.setContent {
             ShizukuTheme {
@@ -370,8 +369,12 @@ class GalleryWallScreenshotTest {
                 )
             }
         }
-        composeRule.onNodeWithText("浮世绘", substring = true).performClick()
-        composeRule.onNodeWithText("全部").performClick()
+        val place = composeRule.onNode(hasClickAction() and hasText("花与静物"))
+        place.performClick()
+        composeRule.onNode(hasClickAction() and hasText("浮世绘")).performClick()
+        composeRule.waitForIdle()
+        place.performClick()
+        composeRule.onNode(hasClickAction() and hasText("全部")).performClick()
         assertEquals(listOf("浮世绘", "全部"), opened)
     }
 }
