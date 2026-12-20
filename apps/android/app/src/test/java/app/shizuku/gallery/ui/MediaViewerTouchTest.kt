@@ -128,12 +128,17 @@ class MediaViewerTouchTest {
     }
 
     /** The semantics tree cannot tell: it reported the right place while the picture was drawn somewhere else. */
-    private fun redOnScreen(): Rect {
+    private fun redOnScreen(skipStrip: Boolean = true): Rect {
         System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
         composeRule.waitForIdle()
         val screen = composeRule.onRoot().fetchSemanticsNode().fetchImage(RoborazziOptions.RecordOptions())!!
-        // The film strip shows the same picture in small: only the one on the table counts.
-        val strip = composeRule.onAllNodesWithTag(FILM_STRIP_TEST_TAG).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        // The film strip shows the same picture in small: only the one on the table counts. (Pulled down, the words
+        // and the strip have faded, and the picture may pass over where the strip was.)
+        val strip = if (skipStrip) {
+            composeRule.onAllNodesWithTag(FILM_STRIP_TEST_TAG).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        } else {
+            null
+        }
         val found = Rect(screen.width, screen.height, 0, 0)
         for (y in 0 until screen.height step 3) {
             if (strip != null && y >= strip.top && y <= strip.bottom) continue
@@ -189,7 +194,7 @@ class MediaViewerTouchTest {
             down(center)
             repeat(10) { moveBy(Offset(0f, 45f)) }
         }
-        val pulled = redOnScreen()
+        val pulled = redOnScreen(skipStrip = false)
         assertEquals("Pulled 450px", 450f, (pulled.exactCenterY() - resting.exactCenterY()), 8f)
         assertTrue("And stands back a little: $resting -> $pulled", pulled.width() < resting.width())
     }
