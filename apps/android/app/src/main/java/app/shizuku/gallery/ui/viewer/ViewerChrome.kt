@@ -1,5 +1,6 @@
 package app.shizuku.gallery.ui.viewer
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -137,6 +139,7 @@ internal fun FilmStrip(
     items: List<AdminMediaDto>,
     current: Int,
     serverBaseUrl: String,
+    previewBitmaps: Map<String, ImageBitmap>,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -188,14 +191,20 @@ internal fun FilmStrip(
                         .clip(RoundedCornerShape(2.dp))
                         .background(colors.cyan),
                 ) {
-                    AsyncImage(
-                        model = remember(context, serverBaseUrl, media.id) { thumbRequest(context, serverBaseUrl, media) },
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .cyanotype { if (onTable) 1f else 0f },
-                    )
+                    val tone = Modifier
+                        .fillMaxSize()
+                        .cyanotype { if (onTable) 1f else 0f }
+                    val bitmap = previewBitmaps[media.id]
+                    if (bitmap != null) {
+                        Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = tone)
+                    } else {
+                        AsyncImage(
+                            model = remember(context, serverBaseUrl, media.id) { thumbRequest(context, serverBaseUrl, media) },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = tone,
+                        )
+                    }
                     if (media.title.isNullOrBlank()) {
                         Box(
                             modifier = Modifier

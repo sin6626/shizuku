@@ -89,7 +89,7 @@ internal fun ViewerPage(
     val wordsHeight by rememberUpdatedState(panelHeight)
 
     fun stage(size: Size = room, under: Float = wordsHeight) = with(density) {
-        PrintStage(size, top = PrintTop.toPx(), bottom = ShizukuTokens.Space12.toPx() + under, ratio = media.ratio)
+        PrintStage(size, top = PrintTop.toPx(), bottom = TableMargin.toPx() + under, ratio = media.ratio, side = TableMargin.toPx())
     }
 
     fun moveTo(end: PrintView) {
@@ -199,8 +199,11 @@ internal fun ViewerPage(
 
 private val ShadowLength = 64.dp
 
-/** Below the back button. */
-private val PrintTop = ShizukuTokens.TouchTarget + 4.dp
+/** Below the glass drops, with room for the crop marks. */
+private val PrintTop = 52.dp + 20.dp
+
+/** Around a print at rest on the light table: room for its crop marks to stand clear. */
+private val TableMargin = 32.dp
 
 @Composable
 private fun Picture(media: AdminMediaDto, serverBaseUrl: String, previewBitmap: ImageBitmap?) {

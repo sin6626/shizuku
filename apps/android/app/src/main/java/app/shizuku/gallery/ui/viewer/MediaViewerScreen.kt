@@ -299,6 +299,7 @@ fun MediaViewerScreen(
                     items = items,
                     current = currentIndex,
                     serverBaseUrl = serverBaseUrl,
+                    previewBitmaps = previewBitmaps,
                     onPick = { index -> whenDraftIsSettled { scope.launch { pagerState.animateScrollToPage(index) } } },
                 )
             },
