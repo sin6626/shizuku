@@ -129,6 +129,9 @@ class ViewerExportActionsTest {
         0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     )
 
+    /** The display print in the app's cache: written locally, the server is never asked. */
+    private val displayPrint: suspend (AdminMediaDto, File) -> Unit = { _, file -> file.writeBytes(pngBytes) }
+
     @Before
     fun setUp() {
         clearRobolectricFileProviderCache()
@@ -193,6 +196,7 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> forwardManager.buildContentUri(context, prepared) },
             onSelfImageCopied = { selfCopiedMeta = it },
+            copyDisplayTo = displayPrint,
             sdkIntProvider = { Build.VERSION_CODES.UPSIDE_DOWN_CAKE },
             copiedIndicatorDurationMs = 80L,
         )
@@ -225,6 +229,7 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> forwardManager.buildContentUri(context, prepared) },
             onSelfImageCopied = {},
+            copyDisplayTo = displayPrint,
             sdkIntProvider = { Build.VERSION_CODES.S_V2 },
             copiedIndicatorDurationMs = 80L,
         )
@@ -283,6 +288,7 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> Uri.parse("content://${context.packageName}.fileprovider/shared_forward/${prepared.file.name}") },
             onSelfImageCopied = {},
+            copyDisplayTo = displayPrint,
         )
 
         actions.onViewerMediaChanged(mediaA.id)
@@ -341,11 +347,6 @@ class ViewerExportActionsTest {
     @Test
     fun copyImageSurfacesChineseErrorOnDownloadOrClipboardFailureAndRecoversButtonState(): Unit = runBlocking {
         val media = sampleMedia(id = "01JCOPYERR00000000000001", mimeType = "image/png")
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(500)
-                .setBody("""{"error":{"code":"INTERNAL_ERROR","message":"签发原图链接失败"}}"""),
-        )
 
         val forwardManager = ForwardShareManager(tempFolder.newFolder("shared_forward_err"))
         val recorder = RecordingClipboardGateway()
@@ -365,13 +366,14 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> Uri.parse("content://${context.packageName}.fileprovider/shared_forward/${prepared.file.name}") },
             onSelfImageCopied = {},
+            copyDisplayTo = { _, _ -> throw IllegalStateException("没取到这张图，复制不了") },
         )
 
         actions.onViewerMediaChanged(media.id)
         actions.copyImage(media)
         awaitCondition { galleryState.value.feedback != null }
         assertTrue(galleryState.value.feedback!!.isError)
-        assertEquals("签发原图链接失败", galleryState.value.feedback!!.message)
+        assertEquals("没取到这张图，复制不了", galleryState.value.feedback!!.message)
         assertEquals(CopyImageStatus.Idle, actions.copyImageStatus.value)
         assertEquals(0, recorder.writes.size)
 
@@ -387,6 +389,7 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> Uri.parse("content://${context.packageName}.fileprovider/shared_forward/${prepared.file.name}") },
             onSelfImageCopied = {},
+            copyDisplayTo = displayPrint,
         )
         failingActions.onViewerMediaChanged(media.id)
         failingActions.copyImage(media)
@@ -433,6 +436,7 @@ class ViewerExportActionsTest {
             galleryState = galleryState,
             scope = actionScope,
             onSelfImageCopied = ingestActions::markSelfCopiedImage,
+            copyDisplayTo = displayPrint,
         )
 
         try {
@@ -491,6 +495,7 @@ class ViewerExportActionsTest {
                 Uri.parse("content://0@app.shizuku.gallery.fileprovider/shared_forward/${prepared.file.name}")
             },
             onSelfImageCopied = strippedIngest::markSelfCopiedImage,
+            copyDisplayTo = displayPrint,
         )
 
         enqueueOriginalSuccess(media.id, "image/png", pngBytes)
@@ -516,6 +521,44 @@ class ViewerExportActionsTest {
         strippedIngest.onWallForegroundEligibleChanged(true)
         awaitCondition { strippedIngest.bannerVisible.value }
         assertEquals(0, strippedGateway.readCalls.get())
+    }
+
+    @Test
+    fun copyingTakesThePictureOnScreenAndNeverAsksTheServer(): Unit = runBlocking {
+        val media = sampleMedia(id = "01JCOPYLOCAL000000000001", mimeType = "image/jpeg")
+        val forwardManager = ForwardShareManager(tempFolder.newFolder("shared_forward_local"))
+        val recorder = RecordingClipboardGateway()
+        val galleryState = MutableStateFlow(
+            GalleryUiState(
+                config = configStore.currentConfig(),
+                configLoaded = true,
+                mediaItems = listOf(media),
+                viewerMediaId = media.id,
+            ),
+        )
+        val asked = mutableListOf<String>()
+        val actions = ViewerExportActions(
+            apiClient = apiClient,
+            forwardShareManager = forwardManager,
+            clipboardGateway = recorder,
+            galleryState = galleryState,
+            scope = actionScope,
+            buildContentUri = { prepared -> Uri.parse("content://${context.packageName}.fileprovider/shared_forward/${prepared.file.name}") },
+            onSelfImageCopied = {},
+            copyDisplayTo = { picture, file ->
+                asked += picture.id
+                displayPrint(picture, file)
+            },
+        )
+        val requestsBefore = server.requestCount
+
+        actions.onViewerMediaChanged(media.id)
+        actions.copyImage(media)
+        awaitCondition { actions.copyImageStatus.value == CopyImageStatus.Copied(media.id) }
+
+        assertEquals("Copying asks nothing of the server", requestsBefore, server.requestCount)
+        assertEquals(listOf(media.id), asked)
+        assertEquals("The bytes say PNG, whatever the original was", "image/png", recorder.writes.single().mimeType)
     }
 
     private fun enqueueOriginalSuccess(mediaId: String, mimeType: String, bytes: ByteArray) {

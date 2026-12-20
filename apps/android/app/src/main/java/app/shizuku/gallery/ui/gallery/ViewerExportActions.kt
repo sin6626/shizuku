@@ -9,6 +9,9 @@ import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ClipboardMetadata
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.PreparedForwardMedia
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ErrorResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Per-picture copy state for the fullscreen viewer action row. */
 sealed interface CopyImageStatus {
@@ -44,6 +48,8 @@ class ViewerExportActions internal constructor(
     private val scope: CoroutineScope,
     private val buildContentUri: (PreparedForwardMedia) -> Uri,
     private val onSelfImageCopied: (ClipboardMetadata?) -> Unit,
+    /** Writes the display print of a picture, the one on screen, into the given file. */
+    private val copyDisplayTo: suspend (AdminMediaDto, File) -> Unit,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val copiedIndicatorDurationMs: Long = DEFAULT_COPIED_INDICATOR_MS,
@@ -64,6 +70,9 @@ class ViewerExportActions internal constructor(
         scope = scope,
         buildContentUri = { prepared -> forwardShareManager.buildContentUri(appContext, prepared) },
         onSelfImageCopied = onSelfImageCopied,
+        copyDisplayTo = { media, file ->
+            copyDisplayPrint(appContext, galleryState.value.config.serverBaseUrl, media, file)
+        },
     )
 
     private val lock = Any()
@@ -133,8 +142,8 @@ class ViewerExportActions internal constructor(
             val myJob = coroutineContext[Job]
             try {
                 val prepared = withContext(ioDispatcher) {
-                    // Always request a fresh signed original URL so long viewer sessions never hit expired links.
-                    forwardShareManager.prepareForwardFile(media.copy(originalUrl = null), apiClient)
+                    // The picture as it is on screen, from the app's own cache: copying never waits for the original.
+                    forwardShareManager.prepareCopyFile(media) { file -> copyDisplayTo(media, file) }
                 }
                 ensureActive()
 
@@ -296,4 +305,26 @@ class ViewerExportActions internal constructor(
     companion object {
         const val DEFAULT_COPIED_INDICATOR_MS = 1800L
     }
+}
+
+/**
+ * Copies the display print Coil keeps on disk (the same key the viewer loads it under) into [target]. A picture not
+ * looked at closely yet is fetched once under that key, display print only, never the original.
+ */
+internal suspend fun copyDisplayPrint(context: Context, serverBaseUrl: String, media: AdminMediaDto, target: File) {
+    val loader = SingletonImageLoader.get(context)
+    val cache = loader.diskCache ?: throw IllegalStateException("图片缓存不可用，复制不了")
+    val key = displayCacheKey(media.id, serverBaseUrl)
+    fun copied(): Boolean = cache.openSnapshot(key)?.use { snapshot ->
+        cache.fileSystem.read(snapshot.data) { target.outputStream().use { out -> inputStream().copyTo(out) } }
+        true
+    } ?: false
+    if (copied()) return
+    val fetched = loader.execute(
+        displayRequest(context, serverBaseUrl, media).newBuilder(context)
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .build(),
+    )
+    if (fetched is ErrorResult) throw fetched.throwable
+    if (!copied()) throw IllegalStateException("没取到这张图，复制不了")
 }

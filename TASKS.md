@@ -319,4 +319,5 @@
   - **会改到的现有防线**（做的时候同步改 `Agent.md` 第 6 节，别当回归修回去）：
     - 「Android 看图器复制图片污染相册…」那一行写的是复制走 `ForwardShareManager` 下载无损原图，改完后复制改读展示图。
     - 「Android 无污染原图转发…」那一行的「获取原图失败直接抛错绝不静默降级 `displayUrl`」**仍然成立**，它只管转发原图。复制用展示图是有意的另一条规则，不是降级。
+  - **进度（2026-12-21）**：代码已改（`copyDisplayPrint` 读 Coil 磁盘缓存、`ForwardShareManager.prepareCopyFile`、`ViewerExportActionsTest` 的「复制零请求」），Agent.md 第 6 节已同步；还差真机往微信、QQ、相册里贴，WebP 不认再补转 JPEG。
   - **验收**：看过的图点复制，抓包零新请求、`≤ 300ms` 出蓝勾；没看过的图只下展示图、不下原图；转发原图仍是原图字节（sha256 对得上）；`ViewerExportActionsTest` 覆盖「缓存命中不联网」「缓存未命中只取 displayUrl」「转发仍取原图」；真机往微信、QQ、系统相册里贴得出来。

@@ -137,16 +137,38 @@ class ForwardShareManager(
                 message = "未能获取原图下载地址，请稍后重试",
             )
 
-        val declaredMime = StagedIngestStorage.specificImageMime(resolvedMedia.mimeType) ?: "image/jpeg"
+        return prepare(resolvedMedia) { file -> apiClient.downloadMediaToFile(downloadUrl, file) }
+    }
+
+    /**
+     * The picture as it is on screen, for copying: [fill] writes the display print the app already holds (a 1920w
+     * WebP or the GIF itself). Deliberately not the original: forwarding is the way to hand that over.
+     */
+    suspend fun prepareCopyFile(
+        media: AdminMediaDto,
+        fill: suspend (File) -> Unit,
+    ): PreparedForwardMedia {
+        withContext(Dispatchers.IO) {
+            cleanupExpired()
+            if (!forwardCacheDir.exists()) {
+                forwardCacheDir.mkdirs()
+            }
+        }
+        return prepare(media, fill)
+    }
+
+    /** Names a fresh file, lets [fill] write it, then makes its extension match its real bytes. */
+    private suspend fun prepare(media: AdminMediaDto, fill: suspend (File) -> Unit): PreparedForwardMedia {
+        val declaredMime = StagedIngestStorage.specificImageMime(media.mimeType) ?: "image/jpeg"
         val declaredExt = StagedIngestStorage.extensionForMime(declaredMime)
-        val safeId = resolvedMedia.id.replace(Regex("""[^A-Za-z0-9_-]"""), "").take(24).ifEmpty { "img" }
+        val safeId = media.id.replace(Regex("""[^A-Za-z0-9_-]"""), "").take(24).ifEmpty { "img" }
         val token = UUID.randomUUID().toString().take(8)
         val initialFile = File(
             forwardCacheDir,
             "shizuku_${safeId}_$token.$declaredExt",
         )
 
-        apiClient.downloadMediaToFile(downloadUrl, initialFile)
+        fill(initialFile)
 
         return withContext(Dispatchers.IO) {
             val sniffedMime = StagedIngestStorage.sniffImageMime(initialFile)
