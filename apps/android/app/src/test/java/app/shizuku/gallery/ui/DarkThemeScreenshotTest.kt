@@ -148,7 +148,8 @@ class DarkThemeScreenshotTest {
         )
     }
 
-    private fun assertCanvasPixelIsDarkSlate() {
+    /** The viewer's light table at night is the mist a step above the wall. */
+    private fun assertCanvasPixelIsDarkSlate(expected: Int = 0x0F1318) {
         System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
         composeRule.waitForIdle()
         val screen = composeRule.onRoot().fetchSemanticsNode().fetchImage(RoborazziOptions.RecordOptions())
@@ -158,8 +159,8 @@ class DarkThemeScreenshotTest {
         val g = AndroidColor.green(pixel)
         val b = AndroidColor.blue(pixel)
         assertTrue(
-            "Expected restrained dark slate canvas #0F1318 at (4,4), got rgb($r, $g, $b)",
-            abs(r - 0x0F) <= 6 && abs(g - 0x13) <= 6 && abs(b - 0x18) <= 6,
+            "Expected restrained dark slate canvas #${Integer.toHexString(expected)} at (4,4), got rgb($r, $g, $b)",
+            abs(r - (expected shr 16 and 0xFF)) <= 6 && abs(g - (expected shr 8 and 0xFF)) <= 6 && abs(b - (expected and 0xFF)) <= 6,
         )
     }
 
@@ -364,7 +365,7 @@ class DarkThemeScreenshotTest {
         composeRule.onNodeWithText("公开").assertIsSelected()
         composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
-        assertCanvasPixelIsDarkSlate()
+        assertCanvasPixelIsDarkSlate(TABLE_AT_NIGHT)
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -376,7 +377,7 @@ class DarkThemeScreenshotTest {
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
-        assertCanvasPixelIsDarkSlate()
+        assertCanvasPixelIsDarkSlate(TABLE_AT_NIGHT)
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -620,3 +621,5 @@ private fun DarkSpecimen() {
         }
     }
 }
+
+private const val TABLE_AT_NIGHT = 0x141920
