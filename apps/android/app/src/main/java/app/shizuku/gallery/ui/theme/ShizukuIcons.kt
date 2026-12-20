@@ -28,6 +28,11 @@ object ShizukuIcons {
         "M19 12H5",
     )
     val Right = line("m9 18 6-6-6-6")
+    val ChevronUp = line("m18 15-6-6-6 6")
+    val ArrowUpRight = line(
+        "M7 7h10v10",
+        "M7 17 17 7",
+    )
     val Close = line(
         "M18 6 6 18",
         "m6 6 12 12",

@@ -14,8 +14,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -104,7 +104,7 @@ class ClipboardPasteUiTest {
 
     private fun control(label: String) = composeRule.onNodeWithContentDescription(label)
 
-    private fun tab(name: String) = composeRule.onNode(isSelectable() and hasText(name))
+    private fun place() = composeRule.onNode(hasClickAction() and hasText("全部"))
 
     private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().boundsInRoot
 
@@ -129,17 +129,17 @@ class ClipboardPasteUiTest {
         bannerVisible = false
         show()
         banner().assertDoesNotExist()
-        val before = dockControls.map { control(it).bounds() } + tab("全部").bounds()
+        val before = dockControls.map { control(it).bounds() } + place().bounds()
 
         set { bannerVisible = true }
         banner().assertIsDisplayed()
-        assertEquals(before, dockControls.map { control(it).bounds() } + tab("全部").bounds())
+        assertEquals(before, dockControls.map { control(it).bounds() } + place().bounds())
 
         val row = banner().assertHeightIsAtLeast(48.dp).bounds()
         val close = control("关闭粘贴提示").assertWholeAndInReach().bounds()
         val plus = control("收图").bounds()
-        assertEquals("The cross stands over the plus", plus.center.x, close.center.x, 1f)
-        assertEquals("One 56dp row above the dock's own", tab("全部").bounds().center.y - px(56), row.center.y, 1f)
+        assertEquals("The cross stands over the blue drop", plus.center.x, close.center.x, 1f)
+        assertEquals("One 56dp drop 8dp above the dock", place().bounds().center.y - px(64), row.center.y, 1f)
         composeRule.assertTouchTargetsAtLeast44dp()
     }
 
@@ -164,7 +164,7 @@ class ClipboardPasteUiTest {
         val paste = control("粘贴图片").assertWholeAndInReach().bounds()
         val plus = control("收图").assertWholeAndInReach().bounds()
         assertEquals(search.right, paste.left, 1f)
-        assertEquals("Only the plus's own 4dp margin between them", paste.right + px(4), plus.left, 1f)
+        assertEquals("The capsule's 4dp inner edge and the 12dp between the two drops", paste.right + px(16), plus.left, 1f)
 
         control("粘贴图片").performClick()
         assertEquals(listOf("pasteManually"), calls)
@@ -289,10 +289,9 @@ class ClipboardPasteUiTest {
     fun aNarrowPhoneKeepsTheDockAndTheBannerWhole() {
         show()
         (dockControls + "关闭粘贴提示").forEach { control(it).assertWholeAndInReach() }
-        tab("全部").assertIsDisplayed()
+        place().assertIsDisplayed()
         composeRule.assertTextWhole("刚复制的图片", useUnmergedTree = true)
         composeRule.assertTextWhole("粘贴", useUnmergedTree = true)
-        composeRule.assertTextWhole("花与静物", useUnmergedTree = true)
         composeRule.assertTouchTargetsAtLeast44dp()
     }
 }

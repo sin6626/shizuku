@@ -8,10 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +34,9 @@ import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.glass
+import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedRectangle
 
 /**
  * The row the dock grows when a picture was just copied. The whole row pastes except the cross.
@@ -83,8 +88,8 @@ internal fun UpdateBanner(
 }
 
 /**
- * A row the dock grows. The dock's bottom edge and every control in it stay where they are: only its top
- * moves up, uncovering the row in place.
+ * A drop of glass that rises over the dock. The dock and every control in it stay where they are; the cross
+ * stands over the blue drop.
  */
 @Composable
 private fun DockBanner(
@@ -119,20 +124,20 @@ private fun DockBanner(
     ) {
         Row(
             modifier = Modifier
+                .padding(bottom = ShizukuTokens.Space8)
                 .fillMaxWidth()
                 .height(BannerHeight)
-                .padding(horizontal = ShizukuTokens.Space4),
+                .glass(RoundedRectangle(DockCorner))
+                .padding(start = ShizukuTokens.Space4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(ShizukuTokens.TouchTarget)
-                    // 4dp inside the dock's 16dp corner, so the pressed shape runs parallel to it.
-                    .clip(ShizukuTokens.ShapeMenu)
+                    .clip(Capsule())
                     .clickable(role = Role.Button, onClick = onAction)
-                    // The glyph's ink, not its 24dp box, starts on the line where "全部" starts below.
-                    .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space12),
+                    .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space12),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
             ) {
@@ -156,13 +161,15 @@ private fun DockBanner(
                     maxLines = 1,
                 )
             }
-            // Same column as the plus below it.
-            IconAction(
-                icon = ShizukuIcons.Close,
-                label = closeLabel,
-                tint = colors.inkTertiary,
-                onClick = onDismiss,
-            )
+            // Same column as the blue drop below it.
+            Box(modifier = Modifier.width(DockRowHeight), contentAlignment = Alignment.Center) {
+                IconAction(
+                    icon = ShizukuIcons.Close,
+                    label = closeLabel,
+                    tint = colors.inkTertiary,
+                    onClick = onDismiss,
+                )
+            }
         }
     }
 }

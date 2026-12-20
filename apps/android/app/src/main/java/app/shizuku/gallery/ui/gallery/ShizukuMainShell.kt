@@ -25,9 +25,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ShizukuContainer
+import app.shizuku.gallery.core.config.ServerUrlNormalizer
 import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
@@ -153,6 +156,7 @@ fun ShizukuMainShell(
         onBatchTrash = { controller.trash.throwAway(state.selectedMediaIds) },
         onUndoTrash = controller.trash::undo,
         onOpenTrash = controller.trash::open,
+        onOpenPublicWall = { openPublicWall(context, state.config.serverBaseUrl, controller) },
         onCloseTrash = controller.trash::close,
         onReloadTrash = controller.trash::load,
         onRestoreFromTrash = controller.trash::restore,
@@ -244,6 +248,7 @@ fun ShizukuMainContent(
     onBatchTrash: () -> Unit = {},
     onUndoTrash: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
+    onOpenPublicWall: () -> Unit = {},
     onCloseTrash: () -> Unit = {},
     onReloadTrash: () -> Unit = {},
     onRestoreFromTrash: (Set<String>) -> Unit = {},
@@ -313,7 +318,9 @@ fun ShizukuMainContent(
     val peekEligible = LocalWindowInfo.current.isWindowFocused && wallUncovered
     LaunchedEffect(peekEligible) { onWallForegroundEligibleChanged(peekEligible) }
 
-    val barHeightPx = with(LocalDensity.current) { WallBarHeight.roundToPx() }
+    // The wall runs under the status bar and the bar: a picture brought into view stops below both.
+    val density = LocalDensity.current
+    val barHeightPx = with(density) { WallBarHeight.roundToPx() } + WindowInsets.statusBars.getTop(density)
     val ensureMediaVisibleInGrid: (String) -> Unit = { mediaId ->
         val index = state.wallIndexOf(mediaId)
         if (index >= 0 && gridState.layoutInfo.visibleItemsInfo.none { it.key == mediaId }) {
@@ -431,6 +438,8 @@ fun ShizukuMainContent(
                         onCloseSearch = onCloseSearch,
                         onSearchQueryChange = onSearchQueryChange,
                         onOpenSettings = onOpenSettings,
+                        onOpenTrash = onOpenTrash,
+                        onOpenPublicWall = onOpenPublicWall,
                         onOpenQueueSheet = onOpenQueueSheet,
                         onClearCollectionFilter = onClearCollectionFilter,
                         onOpenCollection = onOpenCollection,
@@ -671,6 +680,14 @@ private fun copyPublicMediaLink(
         controller.showMessage("已复制公开链接")
     } catch (err: Exception) {
         controller.showMessage(err.message ?: "复制公开链接失败", isError = true)
+    }
+}
+
+private fun openPublicWall(context: Context, serverBaseUrl: String, controller: GalleryController) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ServerUrlNormalizer.normalize(serverBaseUrl)}/")))
+    } catch (_: ActivityNotFoundException) {
+        controller.showMessage("没有能打开网页的应用", isError = true)
     }
 }
 

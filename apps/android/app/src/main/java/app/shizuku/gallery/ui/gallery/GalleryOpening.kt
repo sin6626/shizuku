@@ -1,41 +1,58 @@
 package app.shizuku.gallery.ui.gallery
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import app.shizuku.gallery.R
+import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 
 internal val WallBarHeight = 56.dp
 
-/** First item of the wall: room under the bar, and the name of the collection on show. */
+/** Below the bar the blur fades out over this much more wall, so the bar has no hard edge. */
+private val WallBarFade = 24.dp
+
+/** First item of the wall: room under the status bar and the bar, and the name of the collection on show. */
 @Composable
 internal fun WallOpening(state: GalleryUiState) {
     Column {
+        Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
         Spacer(modifier = Modifier.height(WallBarHeight))
         if (state.selectedCollection != null && state.searchQuery.isBlank()) {
             CollectionOpening(state.selectedCollection)
@@ -43,61 +60,97 @@ internal fun WallOpening(state: GalleryUiState) {
     }
 }
 
-/** Always as tall, whatever it says, so the wall below never jumps. */
+/**
+ * The wall runs on under the bar, blurred (Haze) and fading out below it with no hard edge. The bar says the name,
+ * or what a search found, and what is on its way; the water line under it fills as the wall is seen. Always as tall,
+ * whatever it says, so the wall never jumps.
+ */
 @Composable
 internal fun WallBar(
     state: GalleryUiState,
+    haze: HazeState,
+    level: () -> Float,
     onOpenSettings: () -> Unit,
     onOpenQueueSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = ShizukuTheme.colors
-    Row(
+    val display = MaterialTheme.typography.displayLarge.fontFamily
+    val style = remember(colors.wall) {
+        HazeBlurStyle {
+            blurRadius(18.dp)
+            backgroundColor(colors.wall)
+            colorEffects(listOf(HazeColorEffect.tint(colors.wall.copy(alpha = 0.58f))))
+            fallbackColorEffect(HazeColorEffect.tint(colors.wall.copy(alpha = 0.92f)))
+            mask(Brush.verticalGradient(0f to Color.Black, 0.64f to Color.Black, 1f to Color.Transparent))
+        }
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(WallBarHeight)
-            .background(colors.wall)
-            // Same edges as the pictures, and the words start with the collection names.
-            .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.WallGap),
-        verticalAlignment = Alignment.CenterVertically,
+            .hazeBlur(input = HazeInput.Sources(haze), style = style),
     ) {
-        val searching = state.searchQuery.isNotBlank()
-        if (!searching) {
-            Image(
-                // The night mark is drawn for the dark wall, not a dimmed copy of the day one.
-                painter = painterResource(
-                    id = if (colors.isDark) R.drawable.ic_shizuku_brand_dark else R.drawable.ic_shizuku_brand_light,
-                ),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Text(
-            text = when {
-                searching -> state.searchSummary
-                state.selectedCollection != null -> ""
-                else -> "Shizuku"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = ShizukuTokens.Space8),
-        )
-        when {
-            state.failedUploadCount > 0 -> TextAction(
-                label = "${state.failedUploadCount} 张上传失败",
-                color = colors.danger,
-                onClick = onOpenQueueSheet,
-            )
+        Column {
+            Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WallBarHeight)
+                    .padding(start = ShizukuTokens.Space16, end = ShizukuTokens.Space8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.searchQuery.isNotBlank()) {
+                    Text(
+                        text = state.searchSummary,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                        Text(text = "雫", fontFamily = display, fontSize = 23.sp, lineHeight = 28.sp, color = colors.ink)
+                        Text(
+                            text = "shizuku",
+                            fontFamily = display,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            color = colors.inkSecondary,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
+                when {
+                    state.failedUploadCount > 0 -> TextAction(
+                        label = "${state.failedUploadCount} 张上传失败",
+                        color = colors.danger,
+                        onClick = onOpenQueueSheet,
+                    )
 
-            state.activeUploadCount > 0 -> TextAction(
-                label = "${state.activeUploadCount} 张待同步",
-                onClick = onOpenQueueSheet,
+                    state.activeUploadCount > 0 -> TextAction(
+                        label = "↑ ${state.activeUploadCount} 张在路上",
+                        color = colors.inkSecondary,
+                        onClick = onOpenQueueSheet,
+                    )
+                }
+                // Settings live in the table of contents; without a server there is no dock to open it from.
+                if (!state.config.isConfigured) {
+                    IconAction(icon = ShizukuIcons.Settings, label = "设置", onClick = onOpenSettings)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .offset(y = (-2).dp)
+                    .graphicsLayer {
+                        scaleX = level().coerceIn(0f, 1f)
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    }
+                    .background(colors.accent),
             )
+            Spacer(modifier = Modifier.height(WallBarFade))
         }
-        IconAction(icon = ShizukuIcons.Settings, label = "设置", onClick = onOpenSettings)
     }
 }
 

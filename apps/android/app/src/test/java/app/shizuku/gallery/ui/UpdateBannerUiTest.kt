@@ -8,8 +8,8 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -72,7 +72,7 @@ class UpdateBannerUiTest {
 
     private fun control(label: String) = composeRule.onNodeWithContentDescription(label)
 
-    private fun tab(name: String) = composeRule.onNode(isSelectable() and hasText(name))
+    private fun place() = composeRule.onNode(hasClickAction() and hasText("全部"))
 
     private fun SemanticsNodeInteraction.bounds(): Rect = fetchSemanticsNode().boundsInRoot
 
@@ -92,14 +92,14 @@ class UpdateBannerUiTest {
         version = null
         show()
         banner().assertDoesNotExist()
-        val before = dockControls.map { control(it).bounds() } + tab("全部").bounds()
+        val before = dockControls.map { control(it).bounds() } + place().bounds()
 
         set { version = "0.1.5" }
-        assertEquals(before, dockControls.map { control(it).bounds() } + tab("全部").bounds())
+        assertEquals(before, dockControls.map { control(it).bounds() } + place().bounds())
         val row = banner().assertIsDisplayed().assertHeightIsAtLeast(48.dp).bounds()
         val close = control("关闭更新提示").assertWholeAndInReach().bounds()
-        assertEquals("The cross stands over the plus", control("收图").bounds().center.x, close.center.x, 1f)
-        assertEquals("One 56dp row above the dock's own", tab("全部").bounds().center.y - px(56), row.center.y, 1f)
+        assertEquals("The cross stands over the blue drop", control("收图").bounds().center.x, close.center.x, 1f)
+        assertEquals("One 56dp drop 8dp above the dock", place().bounds().center.y - px(64), row.center.y, 1f)
         composeRule.assertTouchTargetsAtLeast44dp()
         composeRule.onRoot().captureRoboImage()
     }
@@ -124,7 +124,7 @@ class UpdateBannerUiTest {
         composeRule.onNodeWithText("刚复制的图片").assertIsDisplayed()
         banner().assertDoesNotExist()
         val row = composeRule.onNodeWithText("刚复制的图片").bounds()
-        assertEquals("Only one row above the dock", tab("全部").bounds().center.y - px(56), row.center.y, 1f)
+        assertEquals("Only one drop above the dock", place().bounds().center.y - px(64), row.center.y, 1f)
         composeRule.onRoot().captureRoboImage()
 
         control("关闭粘贴提示").performClick()
@@ -157,7 +157,7 @@ class UpdateBannerUiTest {
     fun aNarrowPhoneKeepsTheDockAndTheRowWhole() {
         show()
         (dockControls + "关闭更新提示").forEach { control(it).assertWholeAndInReach() }
-        tab("全部").assertIsDisplayed()
+        place().assertIsDisplayed()
         composeRule.assertTextWhole("有新版本 0.1.5", useUnmergedTree = true)
         composeRule.assertTextWhole("下载", useUnmergedTree = true)
         composeRule.assertTouchTargetsAtLeast44dp()

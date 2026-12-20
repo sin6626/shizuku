@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -28,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** A new collection can be started from the dock at any time, and left again the way a person expects. */
+/** A new collection can be started from the table of contents at any time, and left again the way a person expects. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w390dp-h844dp-xxhdpi")
@@ -64,6 +66,11 @@ class DockNewCollectionTest {
     /** One name, so the plus after it is in view without scrolling the shelf. */
     private val oneCollection = SampleWall.state.copy(collections = SampleWall.collections.take(1))
 
+    private fun openContents() {
+        composeRule.onNode(hasClickAction() and hasText("全部")).performClick()
+        composeRule.waitForIdle()
+    }
+
     private fun pressBack() {
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
@@ -72,6 +79,7 @@ class DockNewCollectionTest {
     @Test
     fun aShelfWithCollectionsStillEndsInAPlus() {
         show(oneCollection)
+        openContents()
         composeRule.onNodeWithContentDescription("新建合集")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
@@ -82,6 +90,7 @@ class DockNewCollectionTest {
     @Test
     fun backLeavesTheNameUnwritten() {
         show(oneCollection)
+        openContents()
         composeRule.onNodeWithContentDescription("新建合集").performClick()
         composeRule.onNodeWithContentDescription("合集名").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
@@ -94,6 +103,7 @@ class DockNewCollectionTest {
     @Test
     fun anEmptyShelfStillSaysWhatThePlusIsFor() {
         show(SampleWall.state.copy(collections = emptyList()))
+        openContents()
         composeRule.onNodeWithContentDescription("新建合集").assertDoesNotExist()
         composeRule.onNodeWithText("新建合集").assertIsDisplayed()
     }

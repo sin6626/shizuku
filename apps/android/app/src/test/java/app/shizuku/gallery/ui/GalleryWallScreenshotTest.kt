@@ -57,8 +57,8 @@ class GalleryWallScreenshotTest {
     @Test
     fun wall() {
         show(SampleWall.state)
-        composeRule.onNodeWithText("Shizuku").assertIsDisplayed()
-        composeRule.onNodeWithText("全部").assertIsSelected()
+        composeRule.onNodeWithText("shizuku").assertIsDisplayed()
+        composeRule.onNodeWithText("全部").assertIsDisplayed()
         composeRule.onNodeWithText("浮世绘", substring = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("搜索").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("收图").assertIsDisplayed()
@@ -81,7 +81,7 @@ class GalleryWallScreenshotTest {
                 mediaItems = state.mediaItems.filterNot { it.id in setOf("bouquet", "bridge") },
             ),
         )
-        composeRule.onNodeWithText("2 张待同步").assertIsDisplayed()
+        composeRule.onNodeWithText("↑ 2 张在路上").assertIsDisplayed()
         composeRule.onNodeWithText("上传中").assertIsDisplayed()
         composeRule.onNodeWithText("待同步").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()

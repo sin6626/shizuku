@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,11 @@ object ShizukuTokens {
     const val MOTION_PILL_MS = 420
     const val MOTION_DEVELOP_MS = 400
     const val MOTION_REDUCED_MS = 150
+
+    /** The three springs of the Android design (artboard `shizuku-android`, 甲): settle, ease in, grow with a give. */
+    fun <T> snap() = spring<T>(dampingRatio = 0.83f, stiffness = 420f)
+    fun <T> soft() = spring<T>(dampingRatio = 0.81f, stiffness = 260f)
+    fun <T> bounce() = spring<T>(dampingRatio = 0.62f, stiffness = 320f)
 
     fun motion(durationMs: Int, reducedMotion: Boolean): Int =
         if (reducedMotion) MOTION_REDUCED_MS else durationMs

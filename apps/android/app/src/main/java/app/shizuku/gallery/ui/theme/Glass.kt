@@ -1,0 +1,61 @@
+package app.shizuku.gallery.ui.theme
+
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.shadow.Shadow
+
+/** What lies under the controls floating over the pictures, for their glass to bend and blur. */
+val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+enum class GlassTint { Clear, Blue }
+
+/**
+ * A drop of liquid glass lying on the prints (Backdrop): what is under its rim bends in towards the middle, with a
+ * touch of blur, more colour and a bright edge. Only for the few controls that float over pictures; anything that
+ * carries reading stays solid paper. Android 12 has the blur without the bend, and Android 11 and below a surface
+ * that is nearly solid, so the words on it still read.
+ */
+@Composable
+fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
+    val colors = ShizukuTheme.colors
+    val backdrop = LocalPrintsBackdrop.current ?: emptyBackdrop()
+    val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val surface = when (tint) {
+        GlassTint.Clear -> if (colors.isDark) Color(0xFF121820) else Color.White
+        GlassTint.Blue -> colors.accent
+    }.copy(
+        alpha = when {
+            !blurs -> 0.94f
+            tint == GlassTint.Blue -> if (colors.isDark) 0.82f else 0.78f
+            else -> if (colors.isDark) 0.55f else 0.5f
+        },
+    )
+    val shadow = Shadow(
+        radius = 22.dp,
+        offset = DpOffset(0.dp, 8.dp),
+        color = colors.shadow.copy(alpha = if (colors.isDark) 0.5f else 0.22f),
+    )
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(6.dp.toPx())
+            lens(16.dp.toPx(), 26.dp.toPx())
+        },
+        shadow = { shadow },
+        onDrawSurface = { drawRect(surface) },
+    )
+}

@@ -178,8 +178,8 @@ class DarkThemeScreenshotTest {
     fun darkWallFollowsSystemNightMode() {
         // Explicit ThemeMode.SYSTEM under -night qualifier must resolve to restrained dark slate.
         showMain(SampleWall.state, themeMode = ThemeMode.SYSTEM)
-        composeRule.onNodeWithText("Shizuku").assertIsDisplayed()
-        composeRule.onNodeWithText("全部").assertIsSelected()
+        composeRule.onNodeWithText("shizuku").assertIsDisplayed()
+        composeRule.onNodeWithText("全部").assertIsDisplayed()
         assertCanvasPixelIsDarkSlate()
         composeRule.onRoot().captureRoboImage()
     }
@@ -198,7 +198,7 @@ class DarkThemeScreenshotTest {
                 mediaItems = state.mediaItems.filterNot { it.id in setOf("bouquet", "bridge") },
             ),
         )
-        composeRule.onNodeWithText("2 张待同步").assertIsDisplayed()
+        composeRule.onNodeWithText("↑ 2 张在路上").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
