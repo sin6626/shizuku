@@ -82,8 +82,8 @@ allowBuilds:
 
 | 领域 | 选型 | 版本策略 | 选型说明 |
 | --- | --- | --- | --- |
-| 语言与 SDK | Kotlin `2.1.x`, AGP `8.8.x`, Gradle `8.11.x` | `minSdk 28`, `targetSdk 35`, `compileSdk 35` | API 28+ 原生支持 `ImageDecoder` 硬件解码 HEIC，零第三方编解码包体积 |
-| UI 与图片 | Jetpack Compose BOM `2025.02.x`, Material 3（蓝白纯浅色主题）, Navigation Compose, `coil3` (`coil-compose`, `coil-network-okhttp`, `coil-gif`) | Version Catalog 锁定 | 2 列无裁切原比例瀑布流（`12dp` 缝隙圆角）、底部单手悬浮纯白胶囊、圆角 `28dp` 纯白半屏 Share Sheet、`SharedTransitionLayout` + Predictive Back |
+| 语言与 SDK | Kotlin `2.3.x`（AGP 内置 Kotlin，不再用 `kotlin-android` 插件）, AGP `9.5.x`, Gradle `9.6.x`, KSP `2.3.x`, Room `2.8.x` | `minSdk 28`, `targetSdk 35`, `compileSdk 37.1`（Compose 1.13 / Material3 1.5 的要求） | API 28+ 原生支持 `ImageDecoder` 硬件解码 HEIC，零第三方编解码包体积 |
+| UI 与图片 | Jetpack Compose BOM `2026.12.x`（Compose 1.13、Material3 1.5）, Material 3（蓝白纯浅色主题）, Navigation Compose, `coil3` (`coil-compose`, `coil-network-okhttp`, `coil-gif`) | Version Catalog 锁定 | 2 列无裁切原比例瀑布流（`12dp` 缝隙圆角）、底部单手悬浮纯白胶囊、圆角 `28dp` 纯白半屏 Share Sheet、`SharedTransitionLayout` + Predictive Back |
 | 网络与存储 | `okhttp 4.12`, `kotlinx-serialization-json`, `androidx.room` (KSP), `androidx.datastore` | Version Catalog 锁定 | 轻量 HTTP 直传 R2（带精确 `Content-Length`）、持久化离线入库队列、Token 安全存储 |
 | 后台与 OCR | `androidx.work:work-runtime-ktx`, `com.google.android.gms:play-services-mlkit-text-recognition-chinese` | Version Catalog 锁定 | `WorkManager` 断网重试上传；ML Kit unbundled 动态模块离线提字（不增 APK 体积） |
 | CI、截图测试与条件签名 | JUnit, MockK, Coroutines Test, Robolectric, **Roborazzi**（纯 JVM Compose 截图测试）, R8（`isMinifyEnabled = true`, `isShrinkResources = true`）, GitHub Actions（JDK 17 + `gradle/actions/setup-gradle`） | Version Catalog 锁定 | 自 `T13` 起经 `ci/android-*` 临时分支与 `main` / `pull_request` 触发 CI 实跑 `testDebugUnitTest lintDebug assembleDebug` 与 Roborazzi 截图测试（上传 PNG Artifact 供 UI 打磨与 Reviewer 目检）；Gradle 仅当签名 Secrets 全部齐全时绑定 `signingConfig`，否则产出 unsigned APK 不让构建失败 |
