@@ -24,10 +24,13 @@ shizuku/
 ├── packages/
 │   └── shared/          # Web 与 Server 共用的 Zod Schema、API 契约与类型
 ├── assets/icon/         # 定稿图标（方案 M：叠影相片一雫）全套 SVG / PNG / Android Adaptive 资产
+├── assets/showcase/     # README 的 Web 实机展板（亮暗各一套 WebP，名画来自大都会博物馆 CC0）与 1280×640 社交预览图
 ├── docs/
 │   ├── specs/           # 终审设计文档（唯一需求真相源）
+│   ├── deployment.md    # 部署手册（英文）：R2 双桶与 CORS、环境变量、反代、第三方登录、备份、本地开发与隔离验证
 │   └── workflow.md      # 多模型串行开发、UI/UX 打磨与验证工作流手册
 ├── .claude/skills/verify/ # Web + Android 实机验证技能与用户视角功能卡
+├── README.md            # 英文门面（README.zh-CN.md 是完整中文版）
 ├── PRD.md               # V1 产品需求、视觉规范与可证伪验收标准（AC-1..AC-N）
 ├── TechStack.md         # 技术栈选型、API 契约、SQLite/FTS5 与 R2 双桶架构
 ├── TASKS.md             # 串行执行任务清单（T01..Tn）
