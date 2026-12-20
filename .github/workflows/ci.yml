@@ -104,7 +104,7 @@ jobs:
           set -euo pipefail
           sdk_dir="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -n "${sdk_dir}" ] && [ -w "${sdk_dir}" ]; then
-            echo "platform_dir=${sdk_dir}/platforms/android-35" >> "${GITHUB_OUTPUT}"
+            echo "platform_dir=${sdk_dir}/platforms/android-37*" >> "${GITHUB_OUTPUT}"
           else
             echo "platform_dir=" >> "${GITHUB_OUTPUT}"
           fi
@@ -115,9 +115,9 @@ jobs:
           path: |
             ~/.android/build-cache
             ${{ steps.android-sdk.outputs.platform_dir }}
-          key: ${{ runner.os }}-android-sdk-35-${{ hashFiles('apps/android/gradle/libs.versions.toml', 'apps/android/app/build.gradle.kts') }}
+          key: ${{ runner.os }}-android-sdk-37-${{ hashFiles('apps/android/gradle/libs.versions.toml', 'apps/android/app/build.gradle.kts') }}
           restore-keys: |
-            ${{ runner.os }}-android-sdk-35-
+            ${{ runner.os }}-android-sdk-37-
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v5
