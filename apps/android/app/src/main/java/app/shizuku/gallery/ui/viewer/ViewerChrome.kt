@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -157,47 +157,55 @@ internal fun FilmStrip(
             .background(colors.wall)
             .drawBehind { drawRect(colors.separator, size = Size(size.width, 1.dp.toPx())) },
         contentPadding = PaddingValues(horizontal = ShizukuTokens.Space12),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         itemsIndexed(items, key = { _, media -> media.id }) { index, media ->
             val onTable = index == current
+            // The frame is 40dp tall; the place a thumb can tap is the strip's whole height and at least 44dp wide.
             Box(
                 modifier = Modifier
-                    .height(FrameHeight)
-                    .aspectRatio(media.ratio.coerceIn(0.3f, 3f))
-                    .then(
-                        if (onTable) {
-                            Modifier
-                                .border(3.5.dp, colors.accent, RoundedCornerShape(3.dp))
-                                .padding(1.5.dp)
-                                .border(2.dp, colors.wall, RoundedCornerShape(2.dp))
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.cyan)
+                    .height(FilmHeight)
+                    .widthIn(min = ShizukuTokens.TouchTarget)
                     .semantics { contentDescription = "第 ${index + 1} 张" }
                     .clickable(role = Role.Button) { onPick(index) },
+                contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = remember(context, serverBaseUrl, media.id) { thumbRequest(context, serverBaseUrl, media) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .cyanotype { if (onTable) 1f else 0f },
-                )
-                if (media.title.isNullOrBlank()) {
-                    Box(
+                        .height(FrameHeight)
+                        .aspectRatio(media.ratio.coerceIn(0.3f, 3f))
+                        .then(
+                            if (onTable) {
+                                Modifier
+                                    .border(3.5.dp, colors.accent, RoundedCornerShape(3.dp))
+                                    .padding(1.5.dp)
+                                    .border(2.dp, colors.wall, RoundedCornerShape(2.dp))
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.cyan),
+                ) {
+                    AsyncImage(
+                        model = remember(context, serverBaseUrl, media.id) { thumbRequest(context, serverBaseUrl, media) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(3.dp)
-                            .size(6.dp)
-                            .border(1.5.dp, colors.wall, CircleShape)
-                            .background(colors.accent, CircleShape),
+                            .fillMaxSize()
+                            .cyanotype { if (onTable) 1f else 0f },
                     )
+                    if (media.title.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                                .size(6.dp)
+                                .border(1.5.dp, colors.wall, CircleShape)
+                                .background(colors.accent, CircleShape),
+                        )
+                    }
                 }
             }
         }

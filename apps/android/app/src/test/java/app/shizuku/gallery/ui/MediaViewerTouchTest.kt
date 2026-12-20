@@ -74,7 +74,7 @@ class MediaViewerTouchTest {
     }
 
     private fun assertViewing(number: Int) {
-        composeRule.onNodeWithText("$number / 9").assertIsDisplayed()
+        composeRule.onNodeWithText("№ " + (10 - number).toString().padStart(3, '0')).assertIsDisplayed()
         composeRule.onAllNodesWithText(SampleWall.media[number - 1].title!!).onFirst().assertIsDisplayed()
         assertEquals(SampleWall.media[number - 1].id, state.viewerMediaId)
     }

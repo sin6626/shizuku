@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -247,27 +248,16 @@ class ViewerExportActionsTest {
         val mediaA = sampleMedia(id = "01JCOPYA0000000000000001", mimeType = "image/png")
         val mediaB = sampleMedia(id = "01JCOPYB0000000000000002", mimeType = "image/png")
 
-        val enteredDownload = CountDownLatch(1)
-        val releaseDownload = CountDownLatch(1)
-        val detailRequests = AtomicInteger(0)
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty()
-                return when {
-                    path.startsWith("/api/v1/media/") -> {
-                        detailRequests.incrementAndGet()
-                        MockResponse().setResponseCode(200).setBody(detailBody(mediaA.id, "image/png", pngBytes.size))
-                    }
-
-                    path.startsWith("/_mock-s3/private/") -> {
-                        enteredDownload.countDown()
-                        releaseDownload.await(10, TimeUnit.SECONDS)
-                        MockResponse().setResponseCode(200).setBody(Buffer().write(pngBytes))
-                    }
-
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
+        // The display print is slow to come out of the cache: each copy waits at its own gate.
+        var entered = CountDownLatch(1)
+        var release = CountDownLatch(1)
+        val displayCalls = AtomicInteger(0)
+        val slowDisplayPrint: suspend (AdminMediaDto, File) -> Unit = { _, file ->
+            displayCalls.incrementAndGet()
+            val (inside, gate) = entered to release
+            inside.countDown()
+            withContext(Dispatchers.IO) { gate.await(10, TimeUnit.SECONDS) }
+            file.writeBytes(pngBytes)
         }
 
         val forwardManager = ForwardShareManager(tempFolder.newFolder("shared_forward_race"))
@@ -288,56 +278,38 @@ class ViewerExportActionsTest {
             scope = actionScope,
             buildContentUri = { prepared -> Uri.parse("content://${context.packageName}.fileprovider/shared_forward/${prepared.file.name}") },
             onSelfImageCopied = {},
-            copyDisplayTo = displayPrint,
+            copyDisplayTo = slowDisplayPrint,
         )
 
         actions.onViewerMediaChanged(mediaA.id)
         actions.copyImage(mediaA)
         assertEquals(CopyImageStatus.Copying(mediaA.id), actions.copyImageStatus.value)
-        assertTrue("Download should start on IO", enteredDownload.await(5, TimeUnit.SECONDS))
+        assertTrue("Copying should start off the main thread", entered.await(5, TimeUnit.SECONDS))
 
         // Rapid double taps while copying must be ignored.
         actions.copyImage(mediaA)
         actions.copyImage(mediaA)
-        assertEquals(1, detailRequests.get())
+        assertEquals(1, displayCalls.get())
 
-        // User swipes to media B while media A is still downloading -> cancels A and never writes A to clipboard.
+        // User swipes to media B while media A is still being copied -> cancels A and never writes A to clipboard.
         galleryState.value = galleryState.value.copy(viewerMediaId = mediaB.id)
         actions.onViewerMediaChanged(mediaB.id)
         assertEquals(CopyImageStatus.Idle, actions.copyImageStatus.value)
-        releaseDownload.countDown()
+        release.countDown()
         Thread.sleep(150)
 
         assertEquals("Swiping away must never write stale picture A to clipboard", 0, recorder.writes.size)
         assertEquals(CopyImageStatus.Idle, actions.copyImageStatus.value)
         assertNull(galleryState.value.feedback)
 
-        // Repeat with closing the viewer mid-download.
-        val enteredClose = CountDownLatch(1)
-        val releaseClose = CountDownLatch(1)
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val path = request.path.orEmpty()
-                return when {
-                    path.startsWith("/api/v1/media/") ->
-                        MockResponse().setResponseCode(200).setBody(detailBody(mediaB.id, "image/png", pngBytes.size))
-
-                    path.startsWith("/_mock-s3/private/") -> {
-                        enteredClose.countDown()
-                        releaseClose.await(10, TimeUnit.SECONDS)
-                        MockResponse().setResponseCode(200).setBody(Buffer().write(pngBytes))
-                    }
-
-                    else -> MockResponse().setResponseCode(404)
-                }
-            }
-        }
-
+        // Repeat with closing the viewer mid-copy.
+        entered = CountDownLatch(1)
+        release = CountDownLatch(1)
         actions.copyImage(mediaB)
-        assertTrue(enteredClose.await(5, TimeUnit.SECONDS))
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
         galleryState.value = galleryState.value.copy(viewerMediaId = null)
         actions.onViewerMediaChanged(null)
-        releaseClose.countDown()
+        release.countDown()
         Thread.sleep(150)
 
         assertEquals("Closing viewer must never write stale picture B to clipboard", 0, recorder.writes.size)
