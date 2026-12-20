@@ -82,7 +82,7 @@ allowBuilds:
 
 | 领域 | 选型 | 版本策略 | 选型说明 |
 | --- | --- | --- | --- |
-| 语言与 SDK | Kotlin `2.3.x`（AGP 内置 Kotlin，不再用 `kotlin-android` 插件）, AGP `9.5.x`, Gradle `9.6.x`, KSP `2.3.x`, Room `2.8.x` | `minSdk 28`, `targetSdk 35`, `compileSdk 37.1`（Compose 1.13 / Material3 1.5 的要求） | API 28+ 原生支持 `ImageDecoder` 硬件解码 HEIC，零第三方编解码包体积 |
+| 语言与 SDK | Kotlin `2.3.x`（AGP 内置 Kotlin，不再用 `kotlin-android` 插件）, AGP `9.5.x`, Gradle `9.6.x`, KSP `2.3.x`, Room `2.8.x` | `minSdk 28`, `targetSdk 35`, `compileSdk 37.2`（Compose 1.13 / Material3 1.5 要 37.1，Backdrop 2.0 要 37.2） | API 28+ 原生支持 `ImageDecoder` 硬件解码 HEIC，零第三方编解码包体积 |
 | UI 与图片 | Jetpack Compose BOM `2026.12.x`（Compose 1.13、Material3 1.5）, Material 3（蓝白纯浅色主题）, Navigation Compose, `coil3` (`coil-compose`, `coil-network-okhttp`, `coil-gif`) | Version Catalog 锁定 | 2 列无裁切原比例瀑布流（`12dp` 缝隙圆角）、底部单手悬浮纯白胶囊、圆角 `28dp` 纯白半屏 Share Sheet、`SharedTransitionLayout` + Predictive Back |
 | 网络与存储 | `okhttp 4.12`, `kotlinx-serialization-json`, `androidx.room` (KSP), `androidx.datastore` | Version Catalog 锁定 | 轻量 HTTP 直传 R2（带精确 `Content-Length`）、持久化离线入库队列、Token 安全存储 |
 | 后台与 OCR | `androidx.work:work-runtime-ktx`, `com.google.android.gms:play-services-mlkit-text-recognition-chinese` | Version Catalog 锁定 | `WorkManager` 断网重试上传；ML Kit unbundled 动态模块离线提字（不增 APK 体积） |

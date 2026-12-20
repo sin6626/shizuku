@@ -4,7 +4,7 @@
 验证原生 Kotlin + Jetpack Compose（蓝白纯浅色 Material 3）Android App 的可构建性、前置 GitHub Actions CI、系统分享半屏秒收、HEIC 前置转码、ML Kit 端侧离线 OCR 及降级路径、底部单手控件、`FileProvider` 无污染转发与条件签名 Release APK 打包链路。
 
 ## Entry points
-- `apps/android/` Gradle 工程（`minSdk 28` / `targetSdk 35` / `compileSdk 37.1`）
+- `apps/android/` Gradle 工程（`minSdk 28` / `targetSdk 35` / `compileSdk 37.2`）
 - Android 系统 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`（`image/*`）分享入口
 - App 内 2 列原比例图墙、底部控件（合集名 / 搜索 / 收图）、共享元素看图与「转发原图」
 - GitHub Actions Android CI（自 `T13` 前置接入）与 Release 自动发布工作流

@@ -40,10 +40,10 @@ val resolvedVersionCode =
 
 android {
     namespace = "app.shizuku.gallery"
-    // Compose 1.13 and Material3 1.5 are built against API 37.1
+    // Compose 1.13 and Material3 1.5 need API 37.1, Backdrop 2.0 needs 37.2
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 
