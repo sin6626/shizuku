@@ -22,6 +22,12 @@ val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 enum class GlassTint { Clear, Blue }
 
 /**
+ * Robolectric's Skia is older than Android 13's and cannot compile the lens's AGSL, so screenshot tests draw the
+ * glass with its blur and rim but without the bend.
+ */
+private val BENDS = Build.FINGERPRINT != "robolectric"
+
+/**
  * A drop of liquid glass lying on the prints (Backdrop): what is under its rim bends in towards the middle, with a
  * touch of blur, more colour and a bright edge. Only for the few controls that float over pictures; anything that
  * carries reading stays solid paper. Android 12 has the blur without the bend, and Android 11 and below a surface
@@ -53,7 +59,7 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
         effects = {
             vibrancy()
             blur(6.dp.toPx())
-            lens(16.dp.toPx(), 26.dp.toPx())
+            if (BENDS) lens(16.dp.toPx(), 26.dp.toPx())
         },
         shadow = { shadow },
         onDrawSurface = { drawRect(surface) },
