@@ -302,6 +302,132 @@ async function checkHallFloor(ctx, size, theme, { reduced = false, webgl2 = fals
   }
 }
 
+/**
+ * Opens the hall while one thumbnail's host answers without CORS: the browser's cache is off, and every response for
+ * that thumbnail is held (CDP Fetch) and given back without its Access-Control-* headers. The wall's own <img> does not
+ * ask for CORS and is not hurt by that; the floor's off-screen copy is refused. Returns once the page has loaded and
+ * the paused responses have been answered for a while.
+ */
+async function openHallWithoutCorsFor(page, cfg, thumb) {
+  const key = new URL(thumb).pathname.split('/').pop();
+  await page.cdp('Network.enable');
+  await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
+  await page.cdp('Fetch.enable', { patterns: [{ urlPattern: `*${key}*`, requestStage: 'Response' }] });
+  await page.events();
+  let loaded = false;
+  const held = [];
+  const navigation = page.goto(`${cfg.webUrl}/`).finally(() => {
+    loaded = true;
+  });
+  const since = Date.now();
+  try {
+    while (!loaded || Date.now() - since < 4_000) {
+      for (const event of await page.events()) {
+        if (event.method !== 'Fetch.requestPaused') {
+          continue;
+        }
+        const { requestId, request, responseStatusCode, responseHeaders = [] } = event.params;
+        const answer = await page.cdp('Fetch.getResponseBody', { requestId });
+        await page.cdp('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: responseStatusCode,
+          responseHeaders: responseHeaders.filter((header) => !/^access-control-/i.test(header.name)),
+          body: answer.base64Encoded ? answer.body : Buffer.from(answer.body).toString('base64'),
+        });
+        held.push({ cors: Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'origin') });
+      }
+      await page.waitForTimeout(30);
+    }
+    await navigation;
+  } finally {
+    await page.cdp('Fetch.disable');
+    await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });
+  }
+  return held;
+}
+
+/** In the page: which works hang a plain reflection, and whether every work's own picture is whole. */
+function lookAtTheFallback() {
+  const horizonY = innerHeight - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--horizon'));
+  return {
+    renderer: document.querySelector('.sz-water[data-kind="floor"] canvas')?.dataset.renderer ?? null,
+    mirrors: [...document.querySelectorAll('.sz-work-mirror')].map((mirror) => ({
+      of: mirror.closest('.sz-work')?.dataset.reflect ?? null,
+      top: mirror.getBoundingClientRect().top - horizonY,
+      shown: getComputedStyle(mirror).display !== 'none',
+      img: mirror.querySelector('img')?.crossOrigin ?? null,
+    })),
+    // A picture still waiting on lazy loading off screen is not broken; one that finished loading with no pixels is
+    prints: [...document.querySelectorAll('.sz-work .sz-print img')].map((img) => {
+      const box = img.getBoundingClientRect();
+      return {
+        onScreen: box.right > 0 && box.left < innerWidth && box.width > 0,
+        whole: img.complete && img.naturalWidth > 0,
+        broken: img.complete && img.naturalWidth === 0,
+        cors: img.crossOrigin,
+      };
+    }),
+  };
+}
+
+/**
+ * A bucket whose CORS rule leaves out this site keeps a work's thumbnail from the GPU (2026-12-20, found on a local
+ * site against the public R2 bucket): that one work hangs a plain CSS reflection instead, and every other work keeps
+ * the floor's own. With CORS, no work hangs one (no work is reflected twice). Either way each work has exactly one
+ * reflection right under it, and no work's own picture is broken.
+ */
+async function checkReflectionWithoutCors(ctx) {
+  const { page, cfg, checks, screenshots, dir } = ctx;
+  await setViewport(page, DESK);
+  await openWall(page, cfg, 'hall', { theme: 'dark' });
+  await page.waitForFunction(() => document.querySelector('.sz-water[data-kind="floor"] canvas')?.dataset.renderer !== undefined, undefined, { timeout: 10_000 });
+  await page.waitForTimeout(1_800);
+  const withCors = await page.evaluate(lookAtTheFallback);
+  const seen = await page.evaluate(lookAtTheFloor);
+  const corsFile = await capturePng(page, path.join(dir, 'desktop-1440-dark-water-hall-with-cors.png'));
+  screenshots.push(corsFile);
+  const corsShot = decodePng(await readFile(corsFile));
+  const corsLines = reflectionsUnderWorks(corsShot, corsShot.width / DESK.width, seen, 'dark');
+
+  const thumb = await page.evaluate(() => document.querySelector('.sz-work')?.dataset.reflect);
+  const held = await openHallWithoutCorsFor(page, cfg, thumb);
+  await page.waitForFunction(() => document.querySelectorAll('.sz-work-mirror').length > 0, undefined, { timeout: 5_000 });
+  await page.waitForTimeout(1_200);
+  const without = await page.evaluate(lookAtTheFallback);
+  const after = await page.evaluate(lookAtTheFloor);
+  const file = await capturePng(page, path.join(dir, 'desktop-1440-dark-water-hall-one-host-without-cors.png'));
+  screenshots.push(file);
+  const shot = decodePng(await readFile(file));
+  const lines = reflectionsUnderWorks(shot, shot.width / DESK.width, after, 'dark');
+  recordCheck(
+    checks,
+    'water-desktop-1440-dark-hall-hangs-a-plain-reflection-only-for-a-work-its-host-refuses-cors',
+    ['webgpu', 'webgl2'].includes(withCors.renderer) &&
+      withCors.mirrors.length === 0 &&
+      corsLines.aligned &&
+      held.some((one) => one.cors) &&
+      without.renderer === withCors.renderer &&
+      without.mirrors.length === 1 &&
+      without.mirrors[0].of === thumb &&
+      without.mirrors[0].shown &&
+      without.mirrors[0].img === null &&
+      Math.abs(without.mirrors[0].top) <= 2 &&
+      without.prints.filter((print) => print.onScreen).length >= 2 &&
+      without.prints.every((print) => !print.broken && print.cors === null && (print.whole || !print.onScreen)) &&
+      lines.aligned &&
+      lines.pairs.length >= 2,
+    {
+      thumb,
+      held,
+      withCors: { renderer: withCors.renderer, mirrors: withCors.mirrors },
+      corsLines,
+      without: { ...without, prints: without.prints.filter((print) => print.onScreen || print.broken) },
+      lines,
+      shots: [path.basename(corsFile), path.basename(file)],
+    },
+  );
+}
+
 /** The hall's floor in both themes and both GPU languages, on a phone, and with reduced motion. */
 export async function checkHallFloors(ctx) {
   const { page } = ctx;
@@ -312,6 +438,7 @@ export async function checkHallFloors(ctx) {
     await checkHallFloor(ctx, DESK, 'dark', { webgl2: true });
     await checkHallFloor(ctx, PHONE, 'light');
     await checkHallFloor(ctx, DESK, 'light', { reduced: true });
+    await checkReflectionWithoutCors(ctx);
   } finally {
     await page.cdp('Emulation.setEmulatedMedia', { features: [SYSTEM('light')] });
     await page.evaluate(({ key }) => localStorage.setItem(key, 'wall'), { key: VIEW });
