@@ -77,6 +77,8 @@ class GalleryController(
     private val fetchLatest: (suspend () -> LatestRelease)? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
     buildExportContentUri: (PreparedForwardMedia) -> Uri = { prepared -> Uri.fromFile(prepared.file) },
+    /** Writes a picture's display print, as the app holds it for this server, into a file to copy. */
+    copyDisplayPrintTo: suspend (serverBaseUrl: String, AdminMediaDto, File) -> Unit = { _, _, _ -> error("没有图片缓存") },
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
     private val _state = MutableStateFlow(
@@ -129,6 +131,7 @@ class GalleryController(
         scope = scope,
         buildContentUri = buildExportContentUri,
         onSelfImageCopied = clipboard::markSelfCopiedImage,
+        copyDisplayTo = { media, file -> copyDisplayPrintTo(_state.value.config.serverBaseUrl, media, file) },
     )
 
     val update = UpdateReminder(configStore, scope)
@@ -968,6 +971,7 @@ class GalleryController(
                     buildExportContentUri = { prepared ->
                         container.forwardShareManager.buildContentUri(container.appContext, prepared)
                     },
+                    copyDisplayPrintTo = { server, media, file -> copyDisplayPrint(container.appContext, server, media, file) },
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
