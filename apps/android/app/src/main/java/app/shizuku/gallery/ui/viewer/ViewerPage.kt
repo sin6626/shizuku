@@ -154,7 +154,7 @@ internal fun ViewerPage(
             val onItsWay = with(animatedVisibilityScope.transition) { currentState != targetState }
             with(sharedTransitionScope) {
                 Modifier.sharedElement(
-                    state = rememberSharedContentState(key = sharedMediaElementKey(media.id)),
+                    sharedContentState = rememberSharedContentState(key = sharedMediaElementKey(media.id)),
                     animatedVisibilityScope = animatedVisibilityScope,
                     boundsTransform = { _, _ ->
                         tween(
