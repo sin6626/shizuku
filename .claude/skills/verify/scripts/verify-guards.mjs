@@ -752,11 +752,13 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkWater(context);
-    await checkHallFloors(context);
     await checkPageTurns(context);
     await checkBrandHome(context);
     await checkLibrary(context);
     await checkPhoneLibrary(context);
+    // Last: right after the hall's GPU floor and its screenshots, ego's off-screen window can starve the next page
+    // turn of frames (the turn alone passes); nothing after this measures frames
+    await checkHallFloors(context);
   } finally {
     await page.evaluate(() => localStorage.clear());
     await page.fetch('/api/v1/auth/logout', { method: 'POST' });
