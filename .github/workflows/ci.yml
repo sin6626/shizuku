@@ -222,3 +222,55 @@ jobs:
           path: apps/android/app/build/reports/lint-results-*.html
           if-no-files-found: ignore
           retention-days: 7
+
+  android-release-smoke:
+    name: Open the R8 Release APK on an emulator
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download unsigned R8 Release APK artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: android-release-unsigned-apk
+          path: release
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # A throwaway key: the emulator only needs the APK to be signed, not signed by us.
+      - name: Sign the Release APK with a throwaway key
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_tools="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)"
+          keytool -genkeypair -keystore "${RUNNER_TEMP}/smoke.jks" -storepass smokesmoke -keypass smokesmoke \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname "CN=smoke"
+          "${build_tools}/zipalign" -f 4 release/app-release-unsigned.apk "${RUNNER_TEMP}/aligned.apk"
+          "${build_tools}/apksigner" sign --ks "${RUNNER_TEMP}/smoke.jks" --ks-pass pass:smokesmoke \
+            --out "${RUNNER_TEMP}/smoke.apk" "${RUNNER_TEMP}/aligned.apk"
+
+      - name: Open the Release APK and keep it open
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/android-release-smoke.sh "${RUNNER_TEMP}/smoke.apk"
+
+      - name: Upload what the emulator showed
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-smoke
+          path: ${{ runner.temp }}/release-smoke
+          if-no-files-found: ignore
+          retention-days: 7
