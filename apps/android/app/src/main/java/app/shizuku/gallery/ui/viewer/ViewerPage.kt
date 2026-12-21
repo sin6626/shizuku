@@ -66,7 +66,7 @@ internal fun ViewerPage(
     previewBitmap: ImageBitmap?,
     isCurrentPage: Boolean,
     isPulled: Boolean,
-    panelHeight: Float,
+    panelHeight: () -> Float,
     distance: () -> Float,
     pulled: () -> Float,
     pullScale: () -> Float,
@@ -84,11 +84,9 @@ internal fun ViewerPage(
     var moving by remember { mutableStateOf<Job?>(null) }
     // The gesture outlives many recompositions, and letting go has to know about words written meanwhile.
     val endPull by rememberUpdatedState(onPullDragEnd)
-    // So does the height of the words below: a double tap has to zoom around today's resting place.
-    // Layout reads the parameter itself instead, so the picture moves in the same frame as the words.
-    val wordsHeight by rememberUpdatedState(panelHeight)
-
-    fun stage(size: Size = room, under: Float = wordsHeight) = with(density) {
+    // The height of the words below is read where it is used (layout, drawing, a gesture), never in composition:
+    // while the panel grows or shrinks, the picture moves in the same frame as the words.
+    fun stage(size: Size = room, under: Float = panelHeight()) = with(density) {
         PrintStage(size, top = PrintTop.toPx(), bottom = TableMargin.toPx() + under, ratio = media.ratio, side = TableMargin.toPx())
     }
 
@@ -147,7 +145,7 @@ internal fun ViewerPage(
         )
         // Cut off by the words below, a shadow would read as an edge: less floor, less shadow.
         val floor = {
-            val below = room.height - panelHeight - stage(under = panelHeight).bounds(view).bottom
+            val below = room.height - panelHeight() - stage().bounds(view).bottom
             (below / with(density) { ShadowLength.toPx() }).coerceIn(0f, 1f).pow(2)
         }
         // A matched shared element is drawn on top of everything for as long as its slot on the wall exists.
@@ -179,13 +177,13 @@ internal fun ViewerPage(
                 .drawBehind {
                     val shown = lift.value
                     if (shown > 0f) {
-                        cropMarks(stage(size, panelHeight).bounds(view, pulled(), pullScale()), marks.copy(alpha = shown))
+                        cropMarks(stage(size).bounds(view, pulled(), pullScale()), marks.copy(alpha = shown))
                     }
                 },
         )
         Box(
             modifier = Modifier
-                .standingAt { size -> stage(size, panelHeight).bounds(view, pulled(), pullScale()) }
+                .standingAt { size -> stage(size).bounds(view, pulled(), pullScale()) }
                 .then(shared)
                 .printShadow { lift.value * floor() }
                 .clip(ShizukuTokens.ShapePrint)

@@ -71,6 +71,17 @@ import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import kotlinx.coroutines.launch
+import kotlin.math.tanh
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.animate
 
 /** Where the dock lies over the foot of the screen, for the table of contents to grow out of it. */
 internal class DockPlace(val start: Dp, val end: Dp, val bottom: Dp)
@@ -96,8 +107,43 @@ internal fun WallContents(
 ) {
     val grown = remember { Animatable(0f) }
     var present by remember { mutableStateOf(false) }
+    // How far a thumb has pulled the sheet down; let go far or fast enough, it closes, otherwise it springs back.
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismiss by rememberUpdatedState(onDismiss)
+    val pullDown = remember(scope, density) {
+        val closeAt = with(density) { PullToClose.toPx() }
+        fun letGo(velocity: Float) {
+            if (pulled > closeAt || velocity > PULL_CLOSE_VELOCITY) dismiss()
+            scope.launch { animate(pulled, 0f, animationSpec = ShizukuTokens.snap()) { value, _ -> pulled = value } }
+        }
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f || pulled <= 0f) return Offset.Zero
+                val back = maxOf(available.y, -pulled)
+                pulled += back
+                return Offset(0f, back)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                pulled += available.y
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled <= 0f) return Velocity.Zero
+                letGo(available.y)
+                return available
+            }
+        }
+    }
     LaunchedEffect(shown) {
-        if (shown) present = true
+        if (shown) {
+            present = true
+            pulled = 0f
+        }
         grown.animateTo(
             targetValue = if (shown) 1f else 0f,
             animationSpec = when {
@@ -125,13 +171,18 @@ internal fun WallContents(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .nestedScroll(pullDown)
                 .graphicsLayer {
+                    translationY = pulled
                     clip = true
-                    shape = if (reducedMotion) SheetShape else GrowingShape(grown.value, dock)
-                    alpha = if (reducedMotion) grown.value else 1f
+                    shape = if (reducedMotion) SheetShape else GrowingShape(grown.value, dock, Reach.toPx())
+                    // The paper comes and goes over the dock's glass, which stays where it is underneath: the
+                    // capsule the sheet grows out of and shrinks back into is glass, never a blank white one.
+                    alpha = if (reducedMotion) grown.value else (grown.value / PAPER_SETTLES).coerceIn(0f, 1f)
                 }
                 .background(colors.surface)
-                .heightIn(max = 640.dp),
+                .heightIn(max = 640.dp)
+                .padding(top = Reach),
         ) {
             Column(
                 modifier = Modifier
@@ -313,8 +364,22 @@ private fun Cover(cover: Pair<String?, String>?, serverBaseUrl: String, inColour
 
 private val SheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
-/** The dock's capsule at 0, the whole sheet at 1; past 1 on the spring's give it reaches a little higher. */
-private class GrowingShape(private val grown: Float, private val dock: DockPlace) : Shape {
+/** Room above the sheet for its top edge to rise into on the spring's give. */
+private val Reach = 12.dp
+
+/** How far into growing the paper is fully there; before that the dock's glass shows through it. */
+private const val PAPER_SETTLES = 0.3f
+
+/** Pulled down this far, or flung down faster than [PULL_CLOSE_VELOCITY] px/s, the sheet closes. */
+private val PullToClose = 96.dp
+private const val PULL_CLOSE_VELOCITY = 1200f
+
+/**
+ * The dock's capsule at 0, the whole sheet at 1. Past 1, on the spring's give, only the top edge goes on rising into
+ * the [reach] above the sheet, easing off before it gets there; the width and the corners stay as they are, so the
+ * corners never meet the edges of the screen.
+ */
+private class GrowingShape(private val grown: Float, private val dock: DockPlace, private val reach: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
         val capsule = Rect(
             left = dock.start.toPx(),
@@ -322,9 +387,14 @@ private class GrowingShape(private val grown: Float, private val dock: DockPlace
             right = size.width - dock.end.toPx(),
             bottom = size.height - dock.bottom.toPx(),
         )
-        val box = lerp(capsule, Rect(0f, 0f, size.width, size.height), grown)
-        val top = CornerRadius(lerp(DockCorner.toPx(), 20.dp.toPx(), grown.coerceIn(0f, 1f)))
-        val bottom = CornerRadius(lerp(DockCorner.toPx(), 0f, grown.coerceIn(0f, 1f)))
-        Outline.Generic(Path().apply { addRoundRect(RoundRect(box, top, top, bottom, bottom)) })
+        val within = grown.coerceIn(0f, 1f)
+        val box = lerp(capsule, Rect(0f, reach, size.width, size.height), within)
+        val give = reach * tanh((grown - 1f).coerceAtLeast(0f) * GIVE_STIFFNESS)
+        val top = CornerRadius(lerp(DockCorner.toPx(), 20.dp.toPx(), within))
+        val bottom = CornerRadius(lerp(DockCorner.toPx(), 0f, within))
+        Outline.Generic(Path().apply { addRoundRect(RoundRect(box.copy(top = box.top - give), top, top, bottom, bottom)) })
     }
 }
+
+/** How quickly the overshoot of the spring uses up the reach: about all of it at 10% over. */
+private const val GIVE_STIFFNESS = 12f

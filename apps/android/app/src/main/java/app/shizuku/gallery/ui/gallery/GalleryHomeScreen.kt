@@ -23,7 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,11 @@ fun GalleryHomeScreen(
         if (state.searchActive || state.isSelectionMode) contentsShown = false
     }
     val haze = rememberHazeState()
+    val onWall = animateFloatAsState(
+        targetValue = if (isViewerOpen) 0f else 1f,
+        animationSpec = tween(ShizukuTokens.motion(ShizukuTokens.MOTION_FULLSCREEN_MS, reducedMotion), easing = ShizukuTokens.ContinuityEasing),
+        label = "dockOnWall",
+    )
     val prints = rememberLayerBackdrop()
     val dockBottom = bottomSafeInsets.asPaddingValues().calculateBottomPadding() + DockLift
     val dock = DockPlace(start = ShizukuTokens.Space12, end = ShizukuTokens.Space12 + DockRowHeight + DockDropGap, bottom = dockBottom)
@@ -196,8 +203,11 @@ fun GalleryHomeScreen(
                         .bottomSafePadding()
                         .imePadding()
                         .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space12, bottom = DockLift)
-                        // The dock becomes the table of contents while it is open.
-                        .alpha(if (contentsShown) 0f else 1f)
+                        // A picture flying to or from the viewer passes under the dock, not over it; on the way the
+                        // dock fades with the wall it floats on.
+                        .then(with(sharedTransitionScope) { Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f) })
+                        .graphicsLayer { alpha = onWall.value }
+                        // Under the table of contents the dock's glass stays, for the sheet to grow out of.
                         .then(if (contentsShown) Modifier.clearAndSetSemantics {} else Modifier),
                 )
             }

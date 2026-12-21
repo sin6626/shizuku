@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -205,7 +206,10 @@ fun MediaViewerScreen(
         label = "wordsShown",
     )
 
-    val stage: @Composable (panelHeight: Int) -> Unit = { panelHeight ->
+    // Written while laying out, read by the pictures while they lay out: never a recomposition per frame, and the
+    // height they stand above is the one the panel has on screen, not the one it is growing towards.
+    val panelRoom = remember { mutableFloatStateOf(0f) }
+    val stage: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
@@ -227,7 +231,7 @@ fun MediaViewerScreen(
                     previewBitmap = previewBitmaps[pageMedia.id],
                     isCurrentPage = isCurrentPage,
                     isPulled = isCurrentPage && isPulled,
-                    panelHeight = panelHeight.toFloat(),
+                    panelHeight = { panelRoom.floatValue },
                     distance = {
                         (pageIndex - pagerState.currentPage - pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
                     },
@@ -342,8 +346,8 @@ fun MediaViewerScreen(
             // The panel is measured first, so the picture rests above it in the very same frame.
             val words = subcompose(ViewerSlot.Panel, panel)
                 .map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
-            val panelHeight = words.maxOfOrNull { it.height } ?: 0
-            val pictures = subcompose(ViewerSlot.Stage) { stage(panelHeight) }
+            if (!isLookingAhead) panelRoom.floatValue = (words.maxOfOrNull { it.height } ?: 0).toFloat()
+            val pictures = subcompose(ViewerSlot.Stage, stage)
                 .map { it.measure(Constraints.fixed(width, height)) }
             layout(width, height) {
                 pictures.forEach { it.place(0, 0) }

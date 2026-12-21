@@ -61,6 +61,10 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.glass
+import app.shizuku.gallery.ui.theme.glassLab
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
@@ -145,7 +149,8 @@ internal fun GalleryDock(
                 transitionSpec = {
                     fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
                         fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
-                        SizeTransform { _, _ -> tween(motion, easing = ShizukuTokens.ContinuityEasing) }
+                        // GLASS-LAB 1: the glass takes its new size at once. Remove after.
+                        SizeTransform { _, _ -> if (glassLab == 1) snap() else tween(motion, easing = ShizukuTokens.ContinuityEasing) }
                 },
                 contentAlignment = Alignment.BottomCenter,
                 label = "dock",
@@ -189,10 +194,18 @@ internal fun GalleryDock(
             }
             AnimatedVisibility(
                 visible = mode == DockMode.PLACE,
-                enter = expandHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
-                    scaleIn(ShizukuTokens.bounce(), initialScale = 0.5f) + fadeIn(tween(motion / 2)),
-                exit = shrinkHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
-                    scaleOut(tween(motion / 2), targetScale = 0.5f) + fadeOut(tween(motion / 2)),
+                enter = if (glassLab == 1) {
+                    EnterTransition.None
+                } else {
+                    expandHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
+                        scaleIn(ShizukuTokens.bounce(), initialScale = 0.5f) + fadeIn(tween(motion / 2))
+                },
+                exit = if (glassLab == 1) {
+                    ExitTransition.None
+                } else {
+                    shrinkHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
+                        scaleOut(tween(motion / 2), targetScale = 0.5f) + fadeOut(tween(motion / 2))
+                },
                 label = "dockDrop",
             ) {
                 Row {

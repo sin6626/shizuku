@@ -59,6 +59,16 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import java.io.Serializable
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Animatable
 
 /** What the user is writing about one picture. Serializable so that it survives a rotation. */
 internal data class MediaDraft(
@@ -105,9 +115,19 @@ internal fun ViewerDetailPanel(
     strip: @Composable () -> Unit = {},
 ) {
     val colors = ShizukuTheme.colors
-    val toggleThresholdPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val density = LocalDensity.current
+    val toggleThresholdPx = with(density) { 32.dp.toPx() }
+    val reachPx = with(density) { PanelReach.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
+    // The panel follows the thumb: taller while it is pulled up, shorter while it is pushed down. Let go, this
+    // eases back to nothing over the same time the panel takes to change, so the two together never jump.
+    var follow by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     val motion = ShizukuTokens.motion(ShizukuTokens.MOTION_MENU_MS, reducedMotion)
+    val drag by rememberUpdatedState { delta: Float ->
+        dragged += delta
+        follow = if (expanded) (-dragged).coerceIn(-reachPx, 0f) else (-dragged).coerceIn(0f, reachPx)
+    }
     val settle by rememberUpdatedState { velocityY: Float ->
         onSetExpanded(
             resolveViewerPanelDragTarget(
@@ -118,13 +138,28 @@ internal fun ViewerDetailPanel(
             ),
         )
         dragged = 0f
+        scope.launch {
+            animate(follow, 0f, animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing)) { value, _ ->
+                follow = value
+            }
+        }
+    }
+    // What changes inside the panel comes in over its change of height instead of in one frame.
+    val reveal = remember { Animatable(1f) }
+    var shownExpanded by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded) {
+        if (shownExpanded != expanded) {
+            shownExpanded = expanded
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, tween(motion, easing = ShizukuTokens.ContinuityEasing))
+        }
     }
     // The details scroll first; what they cannot take (pulling down at the top) moves the panel itself.
     val handOver = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) {
-                    dragged += available.y
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    drag(available.y)
                 }
                 return Offset.Zero
             }
@@ -146,15 +181,22 @@ internal fun ViewerDetailPanel(
             .nestedScroll(handOver)
             .draggable(
                 orientation = Orientation.Vertical,
-                state = rememberDraggableState { dragged += it },
+                state = rememberDraggableState { drag(it) },
                 onDragStarted = { dragged = 0f },
                 onDragStopped = { velocity -> settle(velocity) },
             )
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val words = measurable.measure(constraints)
+                val height = (words.height + follow).roundToInt().coerceIn(0, constraints.maxHeight)
+                layout(words.width, height) { words.place(0, 0) }
+            }
             .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing)),
     ) {
         strip()
         Column(
             modifier = Modifier
+                .graphicsLayer { alpha = reveal.value }
                 .bottomSafePadding()
                 .imePadding()
                 .padding(horizontal = ShizukuTokens.Space20)
@@ -401,3 +443,6 @@ private fun DetailLabel(text: String) {
         modifier = Modifier.padding(top = ShizukuTokens.Space20, bottom = ShizukuTokens.Space8),
     )
 }
+
+/** As far as the panel follows a thumb before it is let go. */
+private val PanelReach = 480.dp

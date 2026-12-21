@@ -2,6 +2,9 @@ package app.shizuku.gallery.ui.theme
 
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,6 +25,10 @@ import com.kyant.backdrop.shadow.Shadow
 val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 enum class GlassTint { Clear, Blue }
+
+// GLASS-LAB: a throwaway switch for one experiment on the phone, on why the dock turns milky while it changes:
+// 0 as shipped, 1 the dock changes size at once, 2 blur without the bend, 3 the bend without blur. Remove after.
+var glassLab by mutableIntStateOf(0)
 
 /**
  * Robolectric's Skia is older than Android 13's and cannot compile Backdrop's AGSL (the lens, the angled rim), so
@@ -60,8 +67,8 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
         shape = { shape },
         effects = {
             vibrancy()
-            blur(6.dp.toPx())
-            if (SHADERS) lens(16.dp.toPx(), 26.dp.toPx())
+            if (glassLab != 3) blur(6.dp.toPx())
+            if (SHADERS && glassLab != 2) lens(16.dp.toPx(), 26.dp.toPx())
         },
         highlight = { if (SHADERS) Highlight.Default else Highlight.Default.copy(style = HighlightStyle.Plain()) },
         shadow = { shadow },
