@@ -11,6 +11,7 @@ import {
   computeShiftSelectionRange,
   formatTimestampLabel,
   libraryViewerState,
+  newerRecord,
   parseTagInput,
   shownByCollections,
   trashDaysLeft,
@@ -186,5 +187,37 @@ describe('Drop numbers in the library', () => {
       expect(inViewer).toBe(expected);
       expect(chosenDropNumbers(items, new Set([opened.id]), 60)).toEqual([inViewer]);
     }
+  });
+});
+
+describe("The owner's record in the library viewer", () => {
+  it('reaches the viewer with the pictures, so the sheet is filled before the viewer asks for it', () => {
+    const items = [libraryPicture('m1'), { ...libraryPicture('m2'), note: 'a note', visibility: 'public' as const }];
+    const state = libraryViewerState({
+      items,
+      total: 2,
+      opened: items[1]!,
+      originRect: null,
+      backgroundLocation: { pathname: '/library' } as Location,
+    });
+    const listed = state.owned?.find((entry) => entry.id === state.triggerMediaId);
+    expect(listed?.note).toBe('a note');
+    expect(listed?.visibility).toBe('public');
+    // One list for both: history holds each record once
+    expect(state.items).toBe(state.owned);
+  });
+
+  it('keeps a save over the viewer fetch that answers after it, and the original address over the save', () => {
+    const fetched = { ...libraryPicture('m1'), title: 'old', updatedAt: 10, originalUrl: 'http://x/original.png' };
+    const saved = { ...libraryPicture('m1'), title: 'new', updatedAt: 20 };
+    // The save answers first, the fetch made before it answers last
+    const afterSave = newerRecord(undefined, saved);
+    const afterFetch = newerRecord(afterSave, fetched);
+    expect(afterFetch.title).toBe('new');
+    expect(afterFetch.originalUrl).toBe('http://x/original.png');
+    // The fetch first, then the save
+    const thenSaved = newerRecord(newerRecord(undefined, fetched), saved);
+    expect(thenSaved.title).toBe('new');
+    expect(thenSaved.originalUrl).toBe('http://x/original.png');
   });
 });

@@ -879,6 +879,7 @@ export function MediaLightbox({
           )}
           <LibrarySheet
             media={owner?.media?.id === media.id ? owner.media : null}
+            picture={media}
             drop={drop}
             wall={wall}
             metaError={metaError}

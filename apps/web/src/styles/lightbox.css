@@ -475,6 +475,29 @@
   font-size: 13px;
 }
 
+/* Not known yet: a quiet bar as tall as what will stand there, breathing slowly while it waits */
+.sz-spec-wait {
+  display: block;
+  border-radius: 4px;
+  background: var(--color-fill);
+}
+
+.sz-spec-head > .sz-spec-wait {
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sz-spec-wait {
+    animation: sz-spec-wait 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes sz-spec-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
 .sz-spec-dim a {
   color: var(--color-accent-ink);
 }

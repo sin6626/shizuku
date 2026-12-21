@@ -3,6 +3,7 @@ import type {
   AdminMediaDTO,
   AdminMediaDetailResponse,
   MediaUpdateInput,
+  PublicMediaDTO,
   Visibility,
 } from '@shizuku/shared';
 import { Check, Copy, Trash } from 'kubai-icons-react/line';
@@ -26,11 +27,15 @@ const VISIBILITY_OPTIONS = [
 
 const OCR_SAID = { done: '认完了', pending: '还在认', skipped: '不认字' } as const;
 
-/** Collections are asked for once per visit to the viewer, not once per picture. */
+/**
+ * Collections are asked for once per visit to the viewer, not once per picture. Once answered, the answer is there for
+ * the first frame of the next sheet.
+ */
 let collectionsAsked: Promise<readonly AdminCollectionDTO[]> | null = null;
+let collectionsKnown: readonly AdminCollectionDTO[] | null = null;
 function askCollections(): Promise<readonly AdminCollectionDTO[]> {
   collectionsAsked ??= apiClient.library.collections().then(
-    ({ items }) => items,
+    ({ items }) => (collectionsKnown = items),
     (err: unknown) => {
       collectionsAsked = null;
       throw err;
@@ -60,9 +65,18 @@ function Saved({ at, label }: { readonly at: number; readonly label: string }) {
   );
 }
 
+/** Not known yet: a quiet bar where the words will stand, as tall as they will be, so nothing moves when they come. */
+function Pending({ height = 22, width = '40%' }: { readonly height?: number; readonly width?: string }) {
+  return <span aria-hidden="true" className="sz-spec-wait" style={{ height, width }} />;
+}
+
+const sameTags = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((t, i) => t === b[i]);
+
 export interface LibrarySheetProps {
   /** The owner's record of the picture; null while it is on its way. */
   readonly media: AdminMediaDTO | null;
+  /** The picture on show, known from the first frame: its title, tags, source and file fill the sheet meanwhile. */
+  readonly picture: PublicMediaDTO;
   readonly drop: number | null;
   readonly wall: number;
   readonly metaError?: string | null;
@@ -80,6 +94,7 @@ export interface LibrarySheetProps {
  */
 export function LibrarySheet({
   media,
+  picture,
   drop,
   wall,
   metaError,
@@ -91,11 +106,12 @@ export function LibrarySheet({
 }: LibrarySheetProps) {
   const reduced = useReducedMotionFlag();
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [collections, setCollections] = useState<readonly AdminCollectionDTO[] | null>(null);
+  const [collections, setCollections] = useState(collectionsKnown);
   const [saved, setSaved] = useState<Readonly<Record<string, number>>>({});
-  const [tags, setTags] = useState<readonly string[]>(media?.tags ?? []);
+  const known: PublicMediaDTO = media ?? picture;
+  const [tags, setTags] = useState<readonly string[]>(known.tags);
   const [draft, setDraft] = useState('');
-  const shownIdRef = useRef<string | null>(null);
+  const shownRef = useRef<PublicMediaDTO | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -110,12 +126,15 @@ export function LibrarySheet({
 
   // A new picture: its tags, the sheet back at its top, and what is written coming in section by section
   useLayoutEffect(() => {
-    if (!media || shownIdRef.current === media.id) {
+    const before = shownRef.current;
+    shownRef.current = known;
+    if (before?.id === known.id) {
+      // A later word on the same picture (the viewer's own fetch, or a save): tags nobody has touched follow it
+      setTags((now) => (sameTags(now, before.tags) ? known.tags : now));
       return;
     }
-    const first = shownIdRef.current === null;
-    shownIdRef.current = media.id;
-    setTags(media.tags);
+    const first = before === null;
+    setTags(known.tags);
     setDraft('');
     setSaved({});
     const body = bodyRef.current;
@@ -136,15 +155,12 @@ export function LibrarySheet({
         { delay: section * 35, duration: 320, easing: MOTION_CURVE_CSS, fill: 'backwards' },
       );
     });
-  }, [media, reduced]);
+  }, [known, reduced]);
 
   const mark = (key: string) => setSaved((prev) => ({ ...prev, [key]: performance.now() }));
 
   const save = async (key: string, patch: MediaUpdateInput) => {
-    if (!media) {
-      return;
-    }
-    onUpdated(await apiClient.library.updateMedia(media.id, patch));
+    onUpdated(await apiClient.library.updateMedia(known.id, patch));
     mark(key);
   };
 
@@ -161,7 +177,7 @@ export function LibrarySheet({
   const changeTags = (next: string[], nextDraft: string) => {
     setDraft(nextDraft);
     const before = tags;
-    if (next.length === before.length && next.every((t, i) => t === before[i])) {
+    if (sameTags(next, before)) {
       return;
     }
     setTags(next);
@@ -188,13 +204,15 @@ export function LibrarySheet({
     void saveOrSay('visibility', { visibility }, () => undefined);
   };
 
-  const source = sanitizeExternalUrl(media?.sourceUrl);
+  const source = sanitizeExternalUrl(known.sourceUrl);
+  // The original's address comes with the viewer's own fetch, not with the library's list
+  const canCopy = Boolean(media?.originalUrl);
 
   return (
     <aside data-chrome data-testid="library-sheet" aria-label="这张图" className="sz-spec">
       <header className="sz-spec-head">
         {drop !== null && <DropNo n={drop} said={`第 ${drop} 滴，共 ${wall} 滴`} testId="lightbox-count" />}
-        {media && (
+        {media ? (
           <Segmented
             className="sz-seg-words"
             label="谁看得到"
@@ -202,138 +220,150 @@ export function LibrarySheet({
             onChange={setVisibility}
             options={VISIBILITY_OPTIONS}
           />
+        ) : (
+          <Pending width="88px" />
         )}
         <Saved at={saved.visibility ?? 0} label="公开与否" />
       </header>
 
       <div ref={bodyRef} data-own-wheel className="sz-spec-body no-scrollbar">
         {metaError && onRetryMeta && <ErrorState compact message={metaError} onRetry={onRetryMeta} />}
-        {media && (
-          <>
-            {media.title && (
-              <h1 className="sr-only" data-testid="lightbox-title">
-                {media.title}
-              </h1>
+        {known.title && (
+          <h1 className="sr-only" data-testid="lightbox-title">
+            {known.title}
+          </h1>
+        )}
+        <section data-section={0} className="sz-spec-sec">
+          <h2>标题</h2>
+          <div data-fill>
+            <Words
+              key={`title-${known.id}`}
+              singleLine
+              value={known.title ?? ''}
+              label="标题"
+              placeholder="无题"
+              testId="admin-title-input"
+              onSave={(title) => save('title', { title: title || null })}
+            />
+          </div>
+        </section>
+        <section data-section={1} className="sz-spec-sec" aria-busy={!media}>
+          <h2>
+            备注<small>只有你看得到</small>
+          </h2>
+          {media ? (
+            <div data-fill>
+              <Words
+                key={`note-${media.id}`}
+                value={media.note ?? ''}
+                label="备注"
+                placeholder="写一句"
+                testId="admin-note-input"
+                onSave={(note) => save('note', { note: note || null })}
+              />
+            </div>
+          ) : (
+            <Pending height={52} width="72%" />
+          )}
+        </section>
+        <section data-section={2} className="sz-spec-sec">
+          <h2>标签</h2>
+          <Saved at={saved.tags ?? 0} label="标签" />
+          <div data-fill>
+            <TagInput
+              tags={tags}
+              draft={draft}
+              onChange={changeTags}
+              placeholder="加标签 ↵"
+              label="加标签"
+              testId="admin-tags-input"
+            />
+          </div>
+        </section>
+        <section data-section={3} className="sz-spec-sec" aria-busy={!media || collections === null}>
+          <h2>合集</h2>
+          <Saved at={saved.collections ?? 0} label="合集" />
+          <div data-fill className="sz-spec-cols" data-testid="admin-collections">
+            {!media || collections === null ? (
+              <Pending height={32} width="56%" />
+            ) : collections.length === 0 ? (
+              <p className="sz-spec-dim">还没有合集</p>
+            ) : (
+              collections.map((c) => (
+                <label key={c.id} className="sz-spec-col">
+                  <input
+                    type="checkbox"
+                    checked={media.collectionIds.includes(c.id)}
+                    onChange={() => toggleCollection(c.id)}
+                  />
+                  <span className="sz-spec-col-name">{c.name}</span>
+                  {c.visibility === 'private' && <span className="sz-spec-dim">私密合集</span>}
+                  <span className="sz-spec-col-n">{c.mediaCount}</span>
+                </label>
+              ))
             )}
-            <section data-section={0} className="sz-spec-sec">
-              <h2>标题</h2>
-              <div data-fill>
-                <Words
-                  key={`title-${media.id}`}
-                  singleLine
-                  value={media.title ?? ''}
-                  label="标题"
-                  placeholder="无题"
-                  testId="admin-title-input"
-                  onSave={(title) => save('title', { title: title || null })}
-                />
-              </div>
-            </section>
-            <section data-section={1} className="sz-spec-sec">
-              <h2>
-                备注<small>只有你看得到</small>
-              </h2>
-              <div data-fill>
-                <Words
-                  key={`note-${media.id}`}
-                  value={media.note ?? ''}
-                  label="备注"
-                  placeholder="写一句"
-                  testId="admin-note-input"
-                  onSave={(note) => save('note', { note: note || null })}
-                />
-              </div>
-            </section>
-            <section data-section={2} className="sz-spec-sec">
-              <h2>标签</h2>
-              <Saved at={saved.tags ?? 0} label="标签" />
-              <div data-fill>
-                <TagInput
-                  tags={tags}
-                  draft={draft}
-                  onChange={changeTags}
-                  placeholder="加标签 ↵"
-                  label="加标签"
-                  testId="admin-tags-input"
-                />
-              </div>
-            </section>
-            <section data-section={3} className="sz-spec-sec">
-              <h2>合集</h2>
-              <Saved at={saved.collections ?? 0} label="合集" />
-              <div data-fill className="sz-spec-cols" data-testid="admin-collections">
-                {collections === null ? null : collections.length === 0 ? (
-                  <p className="sz-spec-dim">还没有合集</p>
-                ) : (
-                  collections.map((c) => (
-                    <label key={c.id} className="sz-spec-col">
-                      <input
-                        type="checkbox"
-                        checked={media.collectionIds.includes(c.id)}
-                        onChange={() => toggleCollection(c.id)}
-                      />
-                      <span className="sz-spec-col-name">{c.name}</span>
-                      {c.visibility === 'private' && <span className="sz-spec-dim">私密合集</span>}
-                      <span className="sz-spec-col-n">{c.mediaCount}</span>
-                    </label>
-                  ))
-                )}
-              </div>
-            </section>
-            <section data-section={4} className="sz-spec-sec">
-              <h2>来源</h2>
-              <div data-fill>
-                <Words
-                  key={`source-${media.id}`}
-                  singleLine
-                  value={media.sourceUrl ?? ''}
-                  label="来源"
-                  placeholder="贴一个网址"
-                  testId="admin-source-input"
-                  onSave={(url) => save('source', { sourceUrl: url || null })}
-                />
-                <p className="sz-spec-dim">
+          </div>
+        </section>
+        <section data-section={4} className="sz-spec-sec">
+          <h2>来源</h2>
+          <div data-fill>
+            <Words
+              key={`source-${known.id}`}
+              singleLine
+              value={known.sourceUrl ?? ''}
+              label="来源"
+              placeholder="贴一个网址"
+              testId="admin-source-input"
+              onSave={(url) => save('source', { sourceUrl: url || null })}
+            />
+            <p className="sz-spec-dim">
+              {media && (
+                <>
                   {media.sourceApp ? `从 ${media.sourceApp} ` : ''}
                   {media.ingestSource === 'url' ? '按网址收进来' : '传上来'}
-                  {source && (
-                    <>
-                      {' · '}
-                      <a href={source} target="_blank" rel="noopener noreferrer">
-                        打开
-                      </a>
-                    </>
-                  )}
-                </p>
-              </div>
-            </section>
-            <section data-section={5} className="sz-spec-sec">
-              <details className="sz-spec-ocr">
-                <summary>
-                  <h2>认出的字</h2>
-                  <span className="sz-spec-dim" data-fill>
-                    {media.ocrStatus === 'done' && !media.ocrText ? '没有字' : OCR_SAID[media.ocrStatus]}
-                  </span>
-                </summary>
-                {media.ocrText && <p data-fill>{media.ocrText}</p>}
-              </details>
-            </section>
-            <section data-section={6} className="sz-spec-sec">
-              <h2>档案</h2>
-              <dl data-fill className="sz-spec-file">
-                <dt>收进来</dt>
-                <dd>{keptAt(media.createdAt)}</dd>
-                <dt>尺寸</dt>
-                <dd>
-                  {media.width} × {media.height}
-                </dd>
-                <dt>原图</dt>
-                <dd>
-                  {media.mimeType.replace('image/', '').toUpperCase()} · {formatFileSize(media.sizeBytes)}
-                </dd>
-              </dl>
-            </section>
-          </>
-        )}
+                </>
+              )}
+              {source && (
+                <>
+                  {media && ' · '}
+                  <a href={source} target="_blank" rel="noopener noreferrer">
+                    打开
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
+        </section>
+        <section data-section={5} className="sz-spec-sec" aria-busy={!media}>
+          <details className="sz-spec-ocr">
+            <summary>
+              <h2>认出的字</h2>
+              {media ? (
+                <span className="sz-spec-dim" data-fill>
+                  {media.ocrStatus === 'done' && !media.ocrText ? '没有字' : OCR_SAID[media.ocrStatus]}
+                </span>
+              ) : (
+                <Pending width="48px" />
+              )}
+            </summary>
+            {media?.ocrText && <p data-fill>{media.ocrText}</p>}
+          </details>
+        </section>
+        <section data-section={6} className="sz-spec-sec">
+          <h2>档案</h2>
+          <dl data-fill className="sz-spec-file">
+            <dt>收进来</dt>
+            <dd>{keptAt(known.createdAt)}</dd>
+            <dt>尺寸</dt>
+            <dd>
+              {known.width} × {known.height}
+            </dd>
+            <dt>原图</dt>
+            <dd>
+              {known.mimeType.replace('image/', '').toUpperCase()} · {formatFileSize(known.sizeBytes)}
+            </dd>
+          </dl>
+        </section>
       </div>
 
       <footer className="sz-spec-foot">
@@ -341,7 +371,7 @@ export function LibrarySheet({
           type="button"
           className="sz-btn"
           onClick={onCopy}
-          disabled={copyState === 'busy'}
+          disabled={copyState === 'busy' || !canCopy}
           data-testid="lightbox-copy-image-btn"
           data-copy-state={copyState}
         >

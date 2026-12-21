@@ -1,4 +1,4 @@
-import type { PublicMediaDTO } from '@shizuku/shared';
+import type { AdminMediaDTO, PublicMediaDTO } from '@shizuku/shared';
 import type { Location } from 'react-router';
 
 export interface RectBox {
@@ -26,6 +26,8 @@ export interface LightboxRouteState {
   readonly items?: readonly PublicMediaDTO[];
   /** Every picture the page behind holds; `items` may be only the ones it has loaded so far. Drop numbers count from it. */
   readonly total: number;
+  /** The library's own records of `items`, which carry everything the owner's sheet shows but the original's address. */
+  readonly owned?: readonly AdminMediaDTO[];
   readonly initialIndex?: number;
   readonly originRect?: RectBox;
   readonly triggerMediaId?: string;

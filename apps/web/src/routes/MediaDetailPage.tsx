@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { MediaLightbox } from '../components/MediaLightbox';
+import { newerRecord } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { useLightboxFeed } from '../lib/lightbox-context';
@@ -139,7 +140,7 @@ export function MediaDetailPage() {
   }, [id, reloadTick]);
 
   const handleOwnerUpdated = useCallback((detail: AdminMediaDetailResponse) => {
-    setOwned(detail.media);
+    setOwned((had) => newerRecord(had, detail.media));
     setMedia(projectAdminMediaForLightbox(detail.media));
     dispatchLibraryMutated();
   }, []);
@@ -213,6 +214,8 @@ export function MediaLightboxModalRoute() {
   const [reloadTick, setReloadTick] = useState(0);
 
   const owned = ownedById[id] ?? null;
+  // The library's list already holds the owner's record, all but the original's address: the sheet starts from it
+  const listed = routeState?.owned?.find((entry) => entry.id === id) ?? null;
   const activeMedia = owned
     ? projectAdminMediaForLightbox(owned)
     : (itemFromList ?? (fetchedMedia?.id === id ? fetchedMedia : null));
@@ -226,7 +229,7 @@ export function MediaLightboxModalRoute() {
       try {
         const { media } = await apiClient.library.mediaDetail(id, controller.signal);
         if (!controller.signal.aborted) {
-          setOwnedById((prev) => ({ ...prev, [media.id]: media }));
+          setOwnedById((prev) => ({ ...prev, [media.id]: newerRecord(prev[media.id], media) }));
         }
       } catch (err: unknown) {
         if (controller.signal.aborted) {
@@ -288,6 +291,7 @@ export function MediaLightboxModalRoute() {
         backgroundLocation: routeState?.backgroundLocation,
         items,
         total: total ?? items.length,
+        owned: routeState?.owned,
         initialIndex: nextIndex,
         triggerMediaId: target.id,
         isAdminContext,
@@ -297,7 +301,7 @@ export function MediaLightboxModalRoute() {
         state: nextState,
       });
     },
-    [isAdminContext, items, navigate, routeState?.backgroundLocation, total],
+    [isAdminContext, items, navigate, routeState?.backgroundLocation, routeState?.owned, total],
   );
 
   const handleClose = useCallback(() => {
@@ -311,7 +315,7 @@ export function MediaLightboxModalRoute() {
   }, [navigate, routeState?.backgroundLocation]);
 
   const handleOwnerUpdated = useCallback(({ media }: AdminMediaDetailResponse) => {
-    setOwnedById((prev) => ({ ...prev, [media.id]: media }));
+    setOwnedById((prev) => ({ ...prev, [media.id]: newerRecord(prev[media.id], media) }));
     dispatchLibraryMutated();
   }, []);
 
@@ -349,7 +353,7 @@ export function MediaLightboxModalRoute() {
       metaError={metaError}
       onRetryMeta={() => setReloadTick((prev) => prev + 1)}
       copyUrl={owned?.originalUrl ?? undefined}
-      owner={isAdminContext ? { media: owned, onUpdated: handleOwnerUpdated } : undefined}
+      owner={isAdminContext ? { media: owned ?? listed, onUpdated: handleOwnerUpdated } : undefined}
       onTrash={(picture) => {
         // Move on first, to the next picture or else the one before; with none left, back to the library
         const next = items[activeIndex + 1] ? activeIndex + 1 : items[activeIndex - 1] ? activeIndex - 1 : -1;

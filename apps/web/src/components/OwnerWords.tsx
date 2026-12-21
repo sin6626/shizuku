@@ -48,6 +48,18 @@ export function Words({ value, label, placeholder, testId, singleLine = false, o
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  // A later word on the same picture (the library's list first, then the viewer's own fetch) replaces what is shown,
+  // unless someone is writing here or has written something else
+  const shownValueRef = useRef(value);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (value !== shownValueRef.current && el !== document.activeElement && el.value === shownValueRef.current) {
+      el.value = value;
+      savedRef.current = value;
+    }
+    shownValueRef.current = value;
+  }, [value]);
+
   // Neither removing a focused field nor leaving the page fires a blur.
   useLayoutEffect(() => {
     const el = ref.current!;

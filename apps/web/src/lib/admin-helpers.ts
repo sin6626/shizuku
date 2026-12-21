@@ -1,4 +1,4 @@
-import { TRASH_RETENTION_DAYS, type AdminMediaDTO, type PublicMediaDTO } from '@shizuku/shared';
+import { TRASH_RETENTION_DAYS, type AdminMediaDTO } from '@shizuku/shared';
 import type { Location } from 'react-router';
 
 import type { LightboxRouteState, RectBox } from './lightbox-math';
@@ -87,29 +87,10 @@ export function shownByCollections(
   return `随公开合集「${carriers[0]!.name}」${more}对外可见`;
 }
 
-function projectToLightboxMedia(item: AdminMediaDTO): PublicMediaDTO {
-  return {
-    id: item.id,
-    mediaType: item.mediaType,
-    mimeType: item.mimeType,
-    sizeBytes: item.sizeBytes,
-    width: item.width,
-    height: item.height,
-    durationMs: item.durationMs,
-    thumbUrl: item.thumbUrl,
-    displayUrl: item.displayUrl,
-    thumbhash: item.thumbhash,
-    dominantColor: item.dominantColor,
-    title: item.title,
-    sourceUrl: item.sourceUrl,
-    tags: item.tags,
-    createdAt: item.createdAt,
-  };
-}
-
 /**
  * What a library page hands the viewer: the pictures it has loaded, how many its list holds in all (so the viewer
- * numbers drops the same way the batch bar does), and which one was opened.
+ * numbers drops the same way the batch bar does), and which one was opened. The pictures are the library's own
+ * records, so the owner's sheet is filled from the first frame; one list serves as both, and history keeps it once.
  */
 export function libraryViewerState({
   items,
@@ -126,11 +107,21 @@ export function libraryViewerState({
 }): LightboxRouteState {
   return {
     backgroundLocation,
-    items: items.map(projectToLightboxMedia),
+    items,
     total,
+    owned: items,
     initialIndex: Math.max(0, items.findIndex((entry) => entry.id === opened.id)),
     originRect: originRect ?? undefined,
     triggerMediaId: opened.id,
     isAdminContext: true,
   };
+}
+
+/**
+ * The owner's later record of a picture. The viewer's own fetch can answer after a save made in the meantime, and only
+ * that fetch carries the original's address, which a save's answer leaves out.
+ */
+export function newerRecord(had: AdminMediaDTO | null | undefined, got: AdminMediaDTO): AdminMediaDTO {
+  const later = had && had.updatedAt > got.updatedAt ? had : got;
+  return { ...later, originalUrl: later.originalUrl ?? had?.originalUrl ?? got.originalUrl };
 }
