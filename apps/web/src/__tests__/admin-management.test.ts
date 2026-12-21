@@ -13,6 +13,7 @@ import {
   libraryViewerState,
   newerRecord,
   parseTagInput,
+  searchTotalFor,
   shownByCollections,
   trashDaysLeft,
   viewerAfterTrash,
@@ -261,5 +262,24 @@ describe('The library viewer after a picture goes to the trash', () => {
     const state = { ...opened(48, 0), total: 60 };
     expect(viewerAfterTrash(state, 'm0')!.total).toBe(59);
     expect(viewerAfterTrash(state, 'gone')!.total).toBe(60);
+  });
+});
+
+describe('The library search box', () => {
+  const allPictures = { key: 'all', query: '', total: 18 };
+
+  it('says nothing while it waits to ask, or while the question is on its way', () => {
+    // Typed, not asked yet: the answer on screen is still the whole library's
+    expect(searchTotalFor(allPictures, 'all', 'Cobalt')).toBeUndefined();
+    // Asked: the view moved on to the new words, the old answer is not theirs
+    expect(searchTotalFor(allPictures, 'q=Cobalt', 'Cobalt')).toBeUndefined();
+  });
+
+  it('says how many it found once the answer is to the words in the box', () => {
+    const cobalt = { key: 'q=Cobalt', query: 'Cobalt', total: 4 };
+    expect(searchTotalFor(cobalt, 'q=Cobalt', 'Cobalt ')).toBe(4);
+    // One more letter typed: that answer is no longer to what is in the box
+    expect(searchTotalFor(cobalt, 'q=Cobalt', 'Cobalts')).toBeUndefined();
+    expect(searchTotalFor(null, 'q=Cobalt', 'Cobalt')).toBeUndefined();
   });
 });

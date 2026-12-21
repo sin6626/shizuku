@@ -20,7 +20,7 @@ import { NoMatchNotice } from '../components/Notice';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../components/ui/menu';
 import { Switch } from '../components/ui/switch';
 import { Tip } from '../components/ui/tooltip';
-import { computeShiftSelectionRange, libraryViewerState } from '../lib/admin-helpers';
+import { computeShiftSelectionRange, libraryViewerState, searchTotalFor } from '../lib/admin-helpers';
 import { apiClient, formatApiErrorMessage } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { useLibraryFeed } from '../lib/use-library-feed';
@@ -445,8 +445,7 @@ export function LibraryCollectionPage() {
   };
 
   const isPublic = current?.visibility === 'public';
-  const currentSearchTotal =
-    snapshot && snapshot.key === feed.activeKey ? snapshot.total : undefined;
+  const currentSearchTotal = searchTotalFor(snapshot, feed.activeKey, searchInput);
   const activeFilters = [
     filter.mediaType && {
       key: 'mediaType',

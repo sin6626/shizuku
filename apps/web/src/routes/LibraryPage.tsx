@@ -13,7 +13,7 @@ import { LibraryGrid } from '../components/LibraryGrid';
 import { LibraryNotice, type LibraryAnswer } from '../components/LibraryNotice';
 import { LibraryToolbar } from '../components/LibraryShell';
 import { LoadMore } from '../components/LoadMore';
-import { computeShiftSelectionRange, libraryViewerState } from '../lib/admin-helpers';
+import { computeShiftSelectionRange, libraryViewerState, searchTotalFor } from '../lib/admin-helpers';
 import { useLibraryFeed } from '../lib/use-library-feed';
 import { useLibraryWorkspace, type LibraryWait } from '../lib/library-workspace-context';
 import type { RectBox } from '../lib/lightbox-math';
@@ -404,8 +404,7 @@ export function LibraryPage() {
     filter.tag && { key: 'tag', label: `#${filter.tag}` },
   ].filter((entry) => typeof entry === 'object');
 
-  const currentSearchTotal =
-    snapshot && snapshot.key === feed.activeKey ? snapshot.total : undefined;
+  const currentSearchTotal = searchTotalFor(snapshot, feed.activeKey, searchInput);
   const answered: LibraryAnswer | null =
     snapshot && snapshot.key === feed.activeKey
       ? {

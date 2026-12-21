@@ -151,3 +151,15 @@ export function viewerAfterTrash(state: LightboxRouteState, trashedId: string): 
     triggerMediaId: next.id,
   };
 }
+
+/**
+ * How many pictures the search box may say it found: only an answer to the words in the box now. While the box waits
+ * to ask, or the question is on its way, the last answer was to other words and says nothing about these.
+ */
+export function searchTotalFor(
+  answer: { readonly key: string; readonly query: string; readonly total: number } | null,
+  activeKey: string,
+  typed: string,
+): number | undefined {
+  return answer && answer.key === activeKey && answer.query.trim() === typed.trim() ? answer.total : undefined;
+}
