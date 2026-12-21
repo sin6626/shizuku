@@ -3,7 +3,6 @@ import { X } from 'kubai-icons-react/line';
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -25,7 +24,6 @@ import {
   type Side,
 } from '../lib/lightbox-math';
 import { MOTION_CURVE_CSS, MOTION_DURATIONS, useReducedMotionFlag } from '../lib/motion';
-import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 import { useCopyImage } from '../lib/use-copy-image';
 import { useViewport } from '../lib/use-viewport';
 import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
@@ -37,6 +35,7 @@ import { Icon } from './Icon';
 import { LibrarySheet } from './LibrarySheet';
 import { LibraryStrip, LibraryTableBar } from './LibraryTable';
 import { notify } from './ui/toaster';
+import { lookOf, Plate, type Look } from './ViewerPlate';
 import { ViewerWords } from './ViewerWords';
 import { WaterCanvas } from './WaterCanvas';
 
@@ -71,16 +70,6 @@ export interface MediaLightboxProps {
 }
 
 type Phase = 'opening' | 'open' | 'closing';
-
-/** How a picture looks: its opacity, and how much blue and white lies over its colour. */
-interface Look {
-  readonly opacity: number;
-  readonly shade: number;
-}
-
-/** Only the picture on show has its colour; the ones around it are blue and white. */
-const lookOf = (side: Side): Look =>
-  side === 0 ? { opacity: 1, shade: 0 } : { opacity: 0.46, shade: 1 };
 
 /** Where a picture is on screen right now and how it looks, also halfway through a move, a drag or a closer look. */
 interface Pose extends Look {
@@ -121,72 +110,6 @@ function showOnPage(mediaId: string): HTMLElement | null {
 function coveredByBar(): string {
   const bar = readElementRect(document.querySelector('.sz-top, .sz-library-top'));
   return `inset(${bar ? Math.max(0, bar.top + bar.height) : 0}px 0px 0px)`;
-}
-
-interface PlateProps {
-  readonly item: PublicMediaDTO;
-  readonly rect: RectBox;
-  /** 0 is the picture on show. The ones next to it show a slice at the edges, the ones after wait off screen. */
-  readonly side: Side;
-  readonly zoom: number;
-  /** How far the picture on show is pulled down; the ones around it fade as it goes. */
-  readonly pull: number;
-  /** Public pictures load as CORS requests (lib/public-image.ts); the library's do not. */
-  readonly crossOrigin: typeof PUBLIC_IMAGE_CORS | undefined;
-}
-
-function Plate({ item, rect, side, zoom, pull, crossOrigin }: PlateProps) {
-  const onShow = side === 0;
-  const look = lookOf(side);
-  const displayRef = useRef<HTMLImageElement>(null);
-  const [sharp, setSharp] = useState(false);
-  const thumbhashUrl = useMemo(() => decodeThumbHashDataUrl(item.thumbhash), [item.thumbhash]);
-
-  // Already in the browser cache: the sharp picture is there from the first frame.
-  useLayoutEffect(() => {
-    if (displayRef.current?.complete && displayRef.current.naturalWidth > 0) {
-      setSharp(true);
-    }
-  }, []);
-
-  return (
-    <div
-      data-plate={item.id}
-      data-side={side}
-      data-testid={onShow ? 'lightbox-stage-frame' : `lightbox-neighbour-${item.id}`}
-      data-zoom={onShow ? zoom.toFixed(2) : undefined}
-      className="sz-near"
-      style={{
-        ...rect,
-        opacity: onShow ? look.opacity : look.opacity * (1 - pull),
-        backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
-      }}
-    >
-      <img src={item.thumbUrl} alt="" draggable={false} crossOrigin={crossOrigin} />
-      {/* The next still is fetched ahead, so it is sharp when its turn comes. GIFs are too heavy for that. */}
-      {(onShow || (Math.abs(side) === 1 && item.mediaType === 'image')) && (
-        <img
-          ref={displayRef}
-          src={item.displayUrl}
-          crossOrigin={crossOrigin}
-          alt={onShow ? (item.title ?? '') : ''}
-          data-testid={onShow ? 'lightbox-display-image' : undefined}
-          draggable={false}
-          decoding="async"
-          fetchPriority={onShow ? 'high' : 'low'}
-          onLoad={() => setSharp(true)}
-          style={{ opacity: sharp ? 1 : 0 }}
-        />
-      )}
-      {/* lightbox.css lays the shade over every picture but the one on show; the lift around it gives a slice pointed at
-          some colour back. Each has its own opacity, so a turn never fights the mouse. */}
-      <span className="sz-lift">
-        <span className="sz-shade sz-cyan">
-          <img src={item.thumbUrl} alt="" draggable={false} crossOrigin={crossOrigin} className="sz-mono" />
-        </span>
-      </span>
-    </div>
-  );
 }
 
 export function MediaLightbox({

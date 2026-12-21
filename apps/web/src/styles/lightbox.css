@@ -74,6 +74,29 @@
   opacity: 0;
 }
 
+/* The picture on show could not be had, CORS or not: a small solid card over its ThumbHash, never a broken mark. Its
+   own sky tokens, which the water's white words leave alone. */
+.sz-plate-failed {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  /* A long screenshot stands narrow: the words wrap inside it rather than being cut by its edges */
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 16px clamp(8px, 5%, 20px);
+  border-radius: var(--radius-control, 8px);
+  background: var(--color-surface);
+  color: var(--color-sky-900);
+  font-size: 14px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  cursor: default;
+}
+
 /* The slices at the edges are the way to the pictures before and after */
 .sz-peek {
   position: absolute;

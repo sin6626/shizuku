@@ -9,7 +9,7 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Components that show pictures from the public bucket (lib/public-image.ts). */
 const PUBLIC_PICTURES = [
   'components/MediaPrint.tsx',
-  'components/MediaLightbox.tsx',
+  'components/ViewerPlate.tsx',
   'components/HallView.tsx',
   'components/Colophon.tsx',
   'components/ui/toaster.tsx',

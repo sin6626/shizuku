@@ -172,6 +172,8 @@ export function MediaPrint({
     }
 
     let cancelled = false;
+    // Library pictures only (returned above for the public wall), which load without CORS like the <img> below. A
+    // public picture fetched here without CORS would be a second cached copy beside the CORS one (lib/public-image.ts).
     const preloader = new Image();
     preloader.decoding = 'async';
     preloader.src = targetSrc;
