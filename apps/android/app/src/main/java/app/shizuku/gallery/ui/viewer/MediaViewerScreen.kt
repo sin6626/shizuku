@@ -346,7 +346,7 @@ fun MediaViewerScreen(
             // The panel is measured first, so the picture rests above it in the very same frame.
             val words = subcompose(ViewerSlot.Panel, panel)
                 .map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
-            if (!isLookingAhead) panelRoom.floatValue = (words.maxOfOrNull { it.height } ?: 0).toFloat()
+            panelRoom.floatValue = (words.maxOfOrNull { it.height } ?: 0).toFloat()
             val pictures = subcompose(ViewerSlot.Stage, stage)
                 .map { it.measure(Constraints.fixed(width, height)) }
             layout(width, height) {

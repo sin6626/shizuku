@@ -1,6 +1,5 @@
 package app.shizuku.gallery.ui.viewer
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +58,10 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import java.io.Serializable
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.layout.layout
@@ -144,6 +147,22 @@ internal fun ViewerDetailPanel(
             }
         }
     }
+    // The panel's own height, animated here rather than with animateContentSize: that one is lookahead-aware and
+    // reports the height it is heading for to the lookahead pass, and the picture above (a shared element, sized
+    // by lookahead) would leap to its final size at once. This way both passes see the same height every frame.
+    var natural by remember { mutableIntStateOf(-1) }
+    val height = remember { Animatable(0f) }
+    var measured by remember { mutableStateOf(false) }
+    LaunchedEffect(motion) {
+        snapshotFlow { natural }.filter { it >= 0 }.collectLatest { target ->
+            if (!measured) {
+                height.snapTo(target.toFloat())
+                measured = true
+            } else {
+                height.animateTo(target.toFloat(), tween(motion, easing = ShizukuTokens.ContinuityEasing))
+            }
+        }
+    }
     // What changes inside the panel comes in over its change of height instead of in one frame.
     val reveal = remember { Animatable(1f) }
     var shownExpanded by remember { mutableStateOf(expanded) }
@@ -187,16 +206,17 @@ internal fun ViewerDetailPanel(
             )
             .clipToBounds()
             .layout { measurable, constraints ->
-                val words = measurable.measure(constraints)
-                val height = (words.height + follow).roundToInt().coerceIn(0, constraints.maxHeight)
-                layout(words.width, height) { words.place(0, 0) }
-            }
-            .animateContentSize(animationSpec = tween(motion, easing = ShizukuTokens.ContinuityEasing)),
+                val words = measurable.measure(constraints.copy(minHeight = 0))
+                natural = words.height
+                val shown = if (measured) height.value else words.height.toFloat()
+                val tall = (shown + follow).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+                layout(words.width, tall) { words.place(0, 0) }
+            },
     ) {
         strip()
         Column(
             modifier = Modifier
-                .graphicsLayer { alpha = reveal.value }
+                .graphicsLayer { alpha = if (shownExpanded != expanded) 0f else reveal.value }
                 .bottomSafePadding()
                 .imePadding()
                 .padding(horizontal = ShizukuTokens.Space20)
