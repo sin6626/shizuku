@@ -303,16 +303,28 @@ async function checkHallFloor(ctx, size, theme, { reduced = false, webgl2 = fals
 }
 
 /**
- * Opens the hall while one thumbnail's host answers without CORS: the browser's cache is off, and every response for
- * that thumbnail is held (CDP Fetch) and given back without its Access-Control-* headers. The wall's own <img> does not
- * ask for CORS and is not hurt by that; the floor's off-screen copy is refused. Returns once the page has loaded and
- * the paused responses have been answered for a while.
+ * Opens the hall while one thumbnail's host refuses the floor a CORS answer. Every public picture on the page asks for
+ * CORS (lib/public-image.ts), so the wall's own <img> and the floor's off-screen copy are the same request; to refuse
+ * only the copy, pictures made with `new Image()` (the floor's, lib/water/reflections.ts; the wall's <img> are made by
+ * React) ask for that thumbnail with a marker in its query, and every response for the marked address is held (CDP
+ * Fetch) and given back without its Access-Control-* headers. Returns once the page has loaded and the held
+ * responses have been answered for a while.
  */
 async function openHallWithoutCorsFor(page, cfg, thumb) {
   const key = new URL(thumb).pathname.split('/').pop();
-  await page.cdp('Network.enable');
-  await page.cdp('Network.setCacheDisabled', { cacheDisabled: true });
-  await page.cdp('Fetch.enable', { patterns: [{ urlPattern: `*${key}*`, requestStage: 'Response' }] });
+  const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const Native = window.Image;
+      window.Image = class extends Native {
+        get src() { return super.src; }
+        set src(value) {
+          const refused = this.crossOrigin === 'anonymous' && String(value).includes(${JSON.stringify(key)});
+          super.src = refused ? value + (String(value).includes('?') ? '&' : '?') + 'sz-refuse=1' : value;
+        }
+      };
+    })()`,
+  });
+  await page.cdp('Fetch.enable', { patterns: [{ urlPattern: '*sz-refuse=1*', requestStage: 'Response' }] });
   await page.events();
   let loaded = false;
   const held = [];
@@ -341,7 +353,7 @@ async function openHallWithoutCorsFor(page, cfg, thumb) {
     await navigation;
   } finally {
     await page.cdp('Fetch.disable');
-    await page.cdp('Network.setCacheDisabled', { cacheDisabled: false });
+    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
   return held;
 }
@@ -413,7 +425,8 @@ async function checkReflectionWithoutCors(ctx) {
       without.mirrors[0].img === null &&
       Math.abs(without.mirrors[0].top) <= 2 &&
       without.prints.filter((print) => print.onScreen).length >= 2 &&
-      without.prints.every((print) => !print.broken && print.cors === null && (print.whole || !print.onScreen)) &&
+      // The wall's own pictures still ask for CORS (lib/public-image.ts) and are whole; only the fallback's does not
+      without.prints.every((print) => !print.broken && print.cors === 'anonymous' && (print.whole || !print.onScreen)) &&
       lines.aligned &&
       lines.pairs.length >= 2,
     {

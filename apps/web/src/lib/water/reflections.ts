@@ -26,9 +26,10 @@ export interface Reflections extends StripImage {
 }
 
 /**
- * The works' reflections as one drawing the floor's shader samples. Each thumbnail is fetched again by its own
+ * The works' reflections as one drawing the floor's shader samples. Each thumbnail is asked for again by its own
  * off-screen picture with `crossOrigin = 'anonymous'`, so the GPU may read it: the public bucket answers that with
- * CORS (and `Vary: Origin`, so the wall's own no-CORS copy in the cache never stands in for it). A picture host that
+ * CORS, and the wall loads its public pictures the same way (lib/public-image.ts), so the browser's cached copy serves
+ * both. A picture host that
  * does not answer CORS (a bucket whose CORS rule leaves out this site's origin) gives an error here: that work gets no
  * reflection in the strip, and `refused` is told its thumbnail once, so the hall can hang a plain one for it instead.
  * The work itself, drawn by its own `<img>`, is never touched. `arrived` is told when a picture lands, so the strip
