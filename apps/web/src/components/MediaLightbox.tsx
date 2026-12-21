@@ -234,6 +234,13 @@ export function MediaLightbox({
   const stripRef = useRef<HTMLDivElement>(null);
 
   const phaseRef = useRef<Phase>(isModal ? 'opening' : 'open');
+  /** lightbox.css reads the phase too: the library keeps its table cut at the sheet's edge only while open. */
+  const enter = (phase: Phase) => {
+    phaseRef.current = phase;
+    if (rootRef.current) {
+      rootRef.current.dataset.phase = phase;
+    }
+  };
   const runningRef = useRef<Animation[]>([]);
   /** Set right before the picture or its place changes; the next matching commit flies from here. */
   const departureRef = useRef<{
@@ -347,7 +354,7 @@ export function MediaLightbox({
 
   const settle = () => {
     if (phaseRef.current !== 'closing') {
-      phaseRef.current = 'open';
+      enter('open');
       stopRunning();
     }
   };
@@ -527,7 +534,7 @@ export function MediaLightbox({
     if (!isModal || phaseRef.current === 'closing' || !root || !strip) {
       return;
     }
-    phaseRef.current = 'closing';
+    enter('closing');
     const home = readElementRect(showOnPage(media.id));
     const finish = () => {
       reachBehind();
@@ -732,6 +739,7 @@ export function MediaLightbox({
       data-lightbox-mode={mode}
       data-active-media-id={media.id}
       data-variant={variant}
+      data-phase={phaseRef.current}
       data-water={onWater}
       data-words={isPublic ? wordsOpen : undefined}
       data-zoomed={zoomed}

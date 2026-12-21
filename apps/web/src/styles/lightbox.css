@@ -125,6 +125,18 @@
   cursor: default;
 }
 
+/* The pictures before and after wait under the sheet or past the screen's edge. Open, the table is cut at the sheet's
+   edge (on a phone, at the sheet's top), so no turn, drag or closer look carries one onto the sheet. Opening and
+   closing, the sheet fades in and out above them and the picture on show flies to and from its place on the page,
+   which may be where the sheet stands: then the table is whole and only the picture on show is drawn. */
+.sz-lightbox[data-variant="library"][data-phase="open"] .sz-stage {
+  clip-path: inset(0 var(--spec-width) 0 0);
+}
+
+.sz-lightbox[data-variant="library"]:not([data-phase="open"]) .sz-near:not([data-side="0"]) {
+  visibility: hidden;
+}
+
 .sz-lightbox[data-variant="library"][data-zoomed="false"] .sz-near[data-side="0"] {
   cursor: zoom-in;
 }
@@ -568,6 +580,11 @@
   .sz-table-keys,
   .sz-table-strip {
     display: none;
+  }
+
+  /* tableFor ends the table where the sheet begins, 46% down */
+  .sz-lightbox[data-variant="library"][data-phase="open"] .sz-stage {
+    clip-path: inset(0 0 54% 0);
   }
 
   .sz-spec {
