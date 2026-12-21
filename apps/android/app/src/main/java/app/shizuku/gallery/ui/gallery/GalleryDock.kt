@@ -147,10 +147,15 @@ internal fun GalleryDock(
                     .weight(1f)
                     .glass(RoundedRectangle(DockCorner)),
                 transitionSpec = {
-                    fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
-                        fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
-                        // GLASS-LAB 1: the glass takes its new size at once. Remove after.
-                        SizeTransform { _, _ -> if (glassLab == 1) snap() else tween(motion, easing = ShizukuTokens.ContinuityEasing) }
+                    // GLASS-LAB 4: the contents swap at once, no crossfade. Remove after.
+                    if (glassLab == 4) {
+                        EnterTransition.None togetherWith ExitTransition.None using SizeTransform { _, _ -> snap() }
+                    } else {
+                        fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
+                            fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
+                            // GLASS-LAB 1: the glass takes its new size at once. Remove after.
+                            SizeTransform { _, _ -> if (glassLab == 1) snap() else tween(motion, easing = ShizukuTokens.ContinuityEasing) }
+                    }
                 },
                 contentAlignment = Alignment.BottomCenter,
                 label = "dock",

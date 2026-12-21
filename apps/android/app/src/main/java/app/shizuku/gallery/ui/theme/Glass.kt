@@ -27,7 +27,8 @@ val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 enum class GlassTint { Clear, Blue }
 
 // GLASS-LAB: a throwaway switch for one experiment on the phone, on why the dock turns milky while it changes:
-// 0 as shipped, 1 the dock changes size at once, 2 blur without the bend, 3 the bend without blur. Remove after.
+// 0 as shipped, 1 the dock changes size at once, 2 blur without the bend, 3 the bend without blur,
+// 4 the dock's contents swap without a crossfade. Remove after.
 var glassLab by mutableIntStateOf(0)
 
 /**

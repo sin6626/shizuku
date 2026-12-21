@@ -201,7 +201,7 @@ fun ShizukuSettingsScreen(
                 SettingRow(
                     label = "版本",
                     value = BuildConfig.VERSION_NAME + if (glassLab > 0) " · 玻璃 $glassLab" else "",
-                    onClick = { glassLab = (glassLab + 1) % 4 },
+                    onClick = { glassLab = (glassLab + 1) % 5 },
                 )
             }
         }
