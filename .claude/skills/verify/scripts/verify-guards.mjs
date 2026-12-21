@@ -14,6 +14,7 @@ import { checkHallFloors } from './verify-hall-floor.mjs';
 import { checkPopIn } from './verify-pop-in.mjs';
 import { runTopBarChecks } from './verify-top-bar.mjs';
 import { checkBrandHome, checkPageTurns } from './verify-turns.mjs';
+import { checkViewerFrames } from './verify-viewer-frames.mjs';
 import { checkWater } from './verify-water.mjs';
 
 /** Things people ran into once. Each check does what they did and looks at what they saw. */
@@ -749,6 +750,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
   await runTopBarChecks(context);
   await checkWaterRisesAsTheWallIsSeen(context);
   await checkPopIn(context);
+  await checkViewerFrames(context, { signedIn: false });
   await api(page, '/api/v1/auth/login', { password: cfg.seed.adminPassword });
   try {
     await checkWater(context);
@@ -756,6 +758,7 @@ export async function runGuardsSuite({ page, cfg, checks, screenshots }) {
     await checkBrandHome(context);
     await checkLibrary(context);
     await checkPhoneLibrary(context);
+    await checkViewerFrames(context, { signedIn: true });
     // Last: right after the hall's GPU floor and its screenshots, ego's off-screen window can starve the next page
     // turn of frames (the turn alone passes); nothing after this measures frames
     await checkHallFloors(context);
