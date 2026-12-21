@@ -13,6 +13,8 @@ import androidx.compose.ui.input.pointer.positionChanged
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.gallery.isGif
 import app.shizuku.gallery.ui.share.formatByteSize
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.abs
 
 /**
@@ -191,8 +193,9 @@ internal fun resolveViewerPanelDragTarget(
     else -> currentlyExpanded
 }
 
-internal fun formatViewerTechMeta(media: AdminMediaDto): String {
-    val parts = mutableListOf<String>()
+/** The day it was taken in, then its size, format and weight: the wall itself shows no dates. */
+internal fun formatViewerTechMeta(media: AdminMediaDto, zone: ZoneId = ZoneId.systemDefault()): String {
+    val parts = mutableListOf(Instant.ofEpochMilli(media.createdAt).atZone(zone).toLocalDate().toString())
     if (media.width > 0 && media.height > 0) {
         parts.add("${media.width} × ${media.height}")
     }

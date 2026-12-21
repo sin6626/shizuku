@@ -1,7 +1,6 @@
 package app.shizuku.gallery.ui.gallery
 
 import java.time.LocalDate
-import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,15 +40,6 @@ class WallHangingTest {
             val width = place.span / 360f * wall - (if (place.first) 0f else gap / 2) - (if (place.last) 0f else gap / 2)
             assertEquals("Shown at its own proportions", ratio, width / place.height, 0.03f)
         }
-    }
-
-    @Test
-    fun picturesOfOneDayShareAHeading() {
-        val day = { d: Int, h: Int -> LocalDate.of(2026, 12, d).atTime(h, 0).toInstant(ZoneOffset.UTC).toEpochMilli() }
-        val days = wallDays(listOf(day(20, 9), day(20, 8), day(19, 23), day(18, 1), day(18, 0)), ZoneOffset.UTC)
-        assertEquals(listOf(2, 1, 2), days.map { it.count })
-        assertEquals(listOf(0, 2, 3), days.map { it.start })
-        assertEquals(LocalDate.of(2026, 12, 19), days[1].date)
     }
 
     @Test

@@ -75,6 +75,7 @@ data class GalleryUiState(
     val forwardCacheBytes: Long = 0L,
     val isMutating: Boolean = false,
     val isForwarding: Boolean = false,
+    val isSavingToAlbum: Boolean = false,
     val isRecognizing: Boolean = false,
     val connectionTest: ConnectionTestState = ConnectionTestState.Idle,
     val feedback: UiFeedback? = null,
@@ -161,12 +162,10 @@ data class GalleryUiState(
             else -> "搜到 ${mediaItems.size} 张"
         }
 
-    /** Where a picture is among the wall's items: after the opening, the uploads and its day's heading. */
+    /** Where a picture is among the wall's items: after the opening and the uploads. */
     fun wallIndexOf(mediaId: String): Int {
         val index = mediaItems.indexOfFirst { it.id == mediaId }
-        if (index < 0) return -1
-        val headings = wallDays(mediaItems.map { it.createdAt }).count { it.start <= index }
-        return 1 + wallUploads.size + headings + index
+        return if (index < 0) -1 else 1 + wallUploads.size + index
     }
 }
 

@@ -125,17 +125,14 @@ internal fun GalleryWall(
         val gap = ShizukuTokens.WallGap
         val wall = (maxWidth - gap * 2).value
         val uploads = state.wallUploads
-        val days = remember(state.mediaItems) { wallDays(state.mediaItems.map { it.createdAt }) }
         // Pictures on their way in are shown square: their proportions are only known once they have arrived.
         val uploadPlaces = remember(uploads.size, wall, rowHeight) {
             val ratios = List(uploads.size) { 1f }
             placesOf(justifyRows(ratios, wall, rowHeight, gap.value), ratios, wall, gap.value, GRID_COLUMNS)
         }
-        val printPlaces = remember(state.mediaItems, days, wall, rowHeight) {
-            days.flatMap { day ->
-                val ratios = state.mediaItems.subList(day.start, day.start + day.count).map { it.ratio }
-                placesOf(justifyRows(ratios, wall, rowHeight, gap.value), ratios, wall, gap.value, GRID_COLUMNS)
-            }
+        val printPlaces = remember(state.mediaItems, wall, rowHeight) {
+            val ratios = state.mediaItems.map { it.ratio }
+            placesOf(justifyRows(ratios, wall, rowHeight, gap.value), ratios, wall, gap.value, GRID_COLUMNS)
         }
         val markedVisibility = remember(state.mediaItems) { state.markedVisibility }
         val hung: (WallPlace) -> Modifier = { place ->
@@ -172,31 +169,28 @@ internal fun GalleryWall(
                 )
             }
 
-            days.forEach { day ->
-                item(key = "day_${day.date}_${day.start}", span = { GridItemSpan(maxLineSpan) }) { DayHeading(day) }
-                items(
-                    count = day.count,
-                    key = { k -> state.mediaItems[day.start + k].id },
-                    span = { k -> GridItemSpan(printPlaces[day.start + k].span) },
-                ) { k ->
-                    val media = state.mediaItems[day.start + k]
-                    WallPrint(
-                        media = media,
-                        serverBaseUrl = state.config.serverBaseUrl,
-                        previewBitmap = state.previewBitmaps[media.id],
-                        marked = media.visibility == markedVisibility,
-                        selectionMode = state.isSelectionMode,
-                        selected = media.id in state.selectedMediaIds,
-                        sharedTransitionScope = sharedTransitionScope,
-                        isViewerOpen = isViewerOpen,
-                        reducedMotion = reducedMotion,
-                        onClick = { onMediaClick(media) },
-                        onLongClick = { onMediaLongPress(media) },
-                        modifier = Modifier
-                            .animateItem(placementSpec = placementSpec)
-                            .then(hung(printPlaces[day.start + k])),
-                    )
-                }
+            items(
+                count = state.mediaItems.size,
+                key = { index -> state.mediaItems[index].id },
+                span = { index -> GridItemSpan(printPlaces[index].span) },
+            ) { index ->
+                val media = state.mediaItems[index]
+                WallPrint(
+                    media = media,
+                    serverBaseUrl = state.config.serverBaseUrl,
+                    previewBitmap = state.previewBitmaps[media.id],
+                    marked = media.visibility == markedVisibility,
+                    selectionMode = state.isSelectionMode,
+                    selected = media.id in state.selectedMediaIds,
+                    sharedTransitionScope = sharedTransitionScope,
+                    isViewerOpen = isViewerOpen,
+                    reducedMotion = reducedMotion,
+                    onClick = { onMediaClick(media) },
+                    onLongClick = { onMediaLongPress(media) },
+                    modifier = Modifier
+                        .animateItem(placementSpec = placementSpec)
+                        .then(hung(printPlaces[index])),
+                )
             }
 
             if (state.isLoadingMore) {
