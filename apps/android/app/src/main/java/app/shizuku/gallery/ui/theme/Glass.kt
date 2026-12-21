@@ -1,14 +1,18 @@
 package app.shizuku.gallery.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -25,11 +29,6 @@ import com.kyant.backdrop.shadow.Shadow
 val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 enum class GlassTint { Clear, Blue }
-
-// GLASS-LAB: a throwaway switch for one experiment on the phone, on why the dock turns milky while it changes:
-// 0 as shipped, 1 the dock changes size at once, 2 blur without the bend, 3 the bend without blur,
-// 4 the dock's contents swap without a crossfade. Remove after.
-var glassLab by mutableIntStateOf(0)
 
 /**
  * Robolectric's Skia is older than Android 13's and cannot compile Backdrop's AGSL (the lens, the angled rim), so
@@ -68,11 +67,27 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
         shape = { shape },
         effects = {
             vibrancy()
-            if (glassLab != 3) blur(6.dp.toPx())
-            if (SHADERS && glassLab != 2) lens(16.dp.toPx(), 26.dp.toPx())
+            blur(6.dp.toPx())
+            if (SHADERS) lens(16.dp.toPx(), 26.dp.toPx())
         },
         highlight = { if (SHADERS) Highlight.Default else Highlight.Default.copy(style = HighlightStyle.Plain()) },
         shadow = { shadow },
         onDrawSurface = { drawRect(surface) },
     )
+}
+
+/**
+ * Fades glass that comes and goes, without the offscreen buffer a plain fade composites through: that buffer is cut to
+ * the glass's bounds and takes its shadow away, square, until the fade is over.
+ */
+@Composable
+fun AnimatedVisibilityScope.glassFade(enter: FiniteAnimationSpec<Float>, exit: FiniteAnimationSpec<Float>): Modifier {
+    val alpha by transition.animateFloat(
+        transitionSpec = { if (targetState == EnterExitState.Visible) enter else exit },
+        label = "glassFade",
+    ) { if (it == EnterExitState.Visible) 1f else 0f }
+    return Modifier.graphicsLayer {
+        this.alpha = alpha
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
 }

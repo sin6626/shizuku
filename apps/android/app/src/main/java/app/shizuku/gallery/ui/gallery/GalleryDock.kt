@@ -61,10 +61,7 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.glass
-import app.shizuku.gallery.ui.theme.glassLab
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.EnterTransition
+import app.shizuku.gallery.ui.theme.glassFade
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
@@ -141,79 +138,70 @@ internal fun GalleryDock(
             )
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            AnimatedContent(
-                targetState = mode,
-                modifier = Modifier
-                    .weight(1f)
-                    .glass(RoundedRectangle(DockCorner)),
-                transitionSpec = {
-                    // GLASS-LAB 4: the contents swap at once, no crossfade. Remove after.
-                    if (glassLab == 4) {
-                        EnterTransition.None togetherWith ExitTransition.None using SizeTransform { _, _ -> snap() }
-                    } else {
+            Box(modifier = Modifier.weight(1f)) {
+                // The glass is a plate under the words, not a modifier of the content that changes: the crossfade's
+                // layers and the clip AnimatedContent adds while it changes size would otherwise wrap the glass, and
+                // for that whole change it lost its bend and turned milky white.
+                Box(modifier = Modifier.matchParentSize().glass(RoundedRectangle(DockCorner)))
+                AnimatedContent(
+                    targetState = mode,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
                         fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
                             fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
-                            // GLASS-LAB 1: the glass takes its new size at once. Remove after.
-                            SizeTransform { _, _ -> if (glassLab == 1) snap() else tween(motion, easing = ShizukuTokens.ContinuityEasing) }
-                    }
-                },
-                contentAlignment = Alignment.BottomCenter,
-                label = "dock",
-            ) { shown ->
-                when (shown) {
-                    DockMode.PLACE -> Row(
-                        modifier = Modifier.height(DockRowHeight).padding(start = 4.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            Place(state = state, onClick = onOpenContents)
+                            SizeTransform { _, _ -> tween(motion, easing = ShizukuTokens.ContinuityEasing) }
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    label = "dock",
+                ) { shown ->
+                    when (shown) {
+                        DockMode.PLACE -> Row(
+                            modifier = Modifier.height(DockRowHeight).padding(start = 4.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                Place(state = state, onClick = onOpenContents)
+                            }
+                            IconAction(icon = ShizukuIcons.Search, label = "搜索", tint = ShizukuTheme.colors.ink, onClick = onOpenSearch)
+                            // Both ways in, one tap each: what was just copied here, and the photo picker in the drop.
+                            IconAction(
+                                icon = ShizukuIcons.ClipboardPaste,
+                                label = "粘贴图片",
+                                tint = ShizukuTheme.colors.ink,
+                                onClick = onPasteManually,
+                            )
                         }
-                        IconAction(icon = ShizukuIcons.Search, label = "搜索", tint = ShizukuTheme.colors.ink, onClick = onOpenSearch)
-                        // Both ways in, one tap each: what was just copied here, and the photo picker in the drop.
-                        IconAction(
-                            icon = ShizukuIcons.ClipboardPaste,
-                            label = "粘贴图片",
-                            tint = ShizukuTheme.colors.ink,
-                            onClick = onPasteManually,
+
+                        DockMode.SEARCH -> SearchRow(
+                            query = state.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            onClose = onCloseSearch,
                         )
-                    }
 
-                    DockMode.SEARCH -> SearchRow(
-                        query = state.searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        onClose = onCloseSearch,
-                    )
-
-                    // Choosing: the capsule stretches over the blue drop into the batch bar.
-                    DockMode.SELECTION -> Row(
-                        modifier = Modifier.height(BatchBarHeight).padding(horizontal = ShizukuTokens.Space4),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
-                        BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
-                        BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
-                        BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
-                        BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
+                        // Choosing: the capsule stretches over the blue drop into the batch bar.
+                        DockMode.SELECTION -> Row(
+                            modifier = Modifier.height(BatchBarHeight).padding(horizontal = ShizukuTokens.Space4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
+                            BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
+                            BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
+                            BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
+                            BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
+                        }
                     }
                 }
             }
             AnimatedVisibility(
                 visible = mode == DockMode.PLACE,
-                enter = if (glassLab == 1) {
-                    EnterTransition.None
-                } else {
-                    expandHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
-                        scaleIn(ShizukuTokens.bounce(), initialScale = 0.5f) + fadeIn(tween(motion / 2))
-                },
-                exit = if (glassLab == 1) {
-                    ExitTransition.None
-                } else {
-                    shrinkHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing)) +
-                        scaleOut(tween(motion / 2), targetScale = 0.5f) + fadeOut(tween(motion / 2))
-                },
+                // Unclipped, like its fade: a clip or an offscreen fade would cut its glass and shadow square.
+                enter = expandHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing), Alignment.Start, clip = false) +
+                    scaleIn(ShizukuTokens.bounce(), initialScale = 0.5f),
+                exit = shrinkHorizontally(tween(motion, easing = ShizukuTokens.ContinuityEasing), Alignment.Start, clip = false) +
+                    scaleOut(tween(motion / 2), targetScale = 0.5f),
                 label = "dockDrop",
             ) {
-                Row {
+                Row(modifier = glassFade(tween(motion / 2), tween(motion / 2))) {
                     Spacer(modifier = Modifier.size(DockDropGap))
                     Box(
                         modifier = Modifier

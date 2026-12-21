@@ -66,7 +66,6 @@ import app.shizuku.gallery.ui.gallery.uploadLevel
 import app.shizuku.gallery.ui.share.formatByteSize
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
-import app.shizuku.gallery.ui.theme.glassLab
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 
 @Composable
@@ -197,12 +196,7 @@ fun ShizukuSettingsScreen(
                         modifier = Modifier.offset(x = ShizukuTokens.Space12),
                     )
                 }
-                // GLASS-LAB: tapping the version cycles the glass experiment. Remove after.
-                SettingRow(
-                    label = "版本",
-                    value = BuildConfig.VERSION_NAME + if (glassLab > 0) " · 玻璃 $glassLab" else "",
-                    onClick = { glassLab = (glassLab + 1) % 5 },
-                )
+                SettingRow(label = "版本", value = BuildConfig.VERSION_NAME)
             }
         }
     }

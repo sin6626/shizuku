@@ -3,8 +3,8 @@ package app.shizuku.gallery.ui.gallery
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +35,7 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.glass
+import app.shizuku.gallery.ui.theme.glassFade
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
@@ -108,22 +109,23 @@ private fun DockBanner(
     val fade = tween<Float>(motion, easing = ease)
     AnimatedVisibility(
         visible = visible,
+        // Unclipped and faded per stroke (glassFade): a clip or an offscreen fade around the glass turns it milky and
+        // cuts its shadow off for the whole change.
         enter = if (reducedMotion) {
-            fadeIn(fade)
+            EnterTransition.None
         } else {
-            expandVertically(tween(motion, easing = ease), expandFrom = Alignment.Bottom) + fadeIn(fade)
+            expandVertically(tween(motion, easing = ease), expandFrom = Alignment.Bottom, clip = false)
         },
         // The words leave first, then the dock closes over the empty row.
         exit = if (reducedMotion) {
-            fadeOut(fade)
+            ExitTransition.None
         } else {
-            shrinkVertically(tween(motion, easing = ease), shrinkTowards = Alignment.Bottom) +
-                fadeOut(tween(motion / 2, easing = ease))
+            shrinkVertically(tween(motion, easing = ease), shrinkTowards = Alignment.Bottom, clip = false)
         },
         label = "dockBanner",
     ) {
         Row(
-            modifier = Modifier
+            modifier = glassFade(fade, if (reducedMotion) fade else tween(motion / 2, easing = ease))
                 .padding(bottom = ShizukuTokens.Space8)
                 .fillMaxWidth()
                 .height(BannerHeight)
