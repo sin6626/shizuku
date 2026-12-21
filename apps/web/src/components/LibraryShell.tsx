@@ -35,6 +35,9 @@ export type LibraryNav = 'all' | 'unorganized' | 'trash' | 'collection' | 'setti
 
 export const ROW_HEIGHT_RANGE = { min: 110, max: 340, fallback: 236 } as const;
 
+/** A phone's search box is narrow: a short phrase that fits whole, never a list cut off in the middle. */
+const PHONE_SEARCH_HINT = '搜索私库';
+
 export interface LibrarySelectionToolbar {
   readonly picking: boolean;
   readonly selectedCount: number;
@@ -167,7 +170,7 @@ export function LibraryToolbar({
               }
             }}
             data-testid="library-search-input"
-            placeholder={phone ? '标题、标签、备注' : '标题、标签、备注、图内文字'}
+            placeholder={phone ? PHONE_SEARCH_HINT : '标题、标签、备注、图内文字'}
             aria-label="搜索私库"
           />
           {hasSearchText && search.isFetching && (
