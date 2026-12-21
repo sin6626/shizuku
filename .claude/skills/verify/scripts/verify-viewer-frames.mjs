@@ -114,7 +114,9 @@ async function ghostPixels(page, view, place, file) {
       const at = (y * a.width + x) * a.channels;
       const d = Math.max(...[0, 1, 2].map((c) => Math.abs(a.pixels[at + c] - b.pixels[at + c])));
       most = Math.max(most, d);
-      if (d > 3) {
+      // A screen's own noise between two captures stays within a few levels; a picture at even a tenth of its opacity
+      // over the page moves a pixel by far more
+      if (d > 12) {
         differing += 1;
       }
     }
@@ -585,6 +587,280 @@ async function checkPublicViewerFallbacks({ page, cfg, checks, screenshots, dir 
   }
 }
 
+/**
+ * In the page: picks `ids` in the library, then ends the choosing with the batch bar's clear and records every frame
+ * for `watchMs`: for each picture on screen that was not chosen, whether its colour is still fading back in and
+ * whether its blue and white is there underneath. A colour short of whole with nothing under it is a bare tile.
+ */
+async function clearChoosingAndWatch(watchMs) {
+  const tiles = [...document.querySelectorAll('[data-testid^="library-card-"][data-selected="false"]')].filter((tile) => {
+    const r = tile.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  });
+  const frames = [];
+  const t0 = performance.now();
+  document.querySelector('[data-testid="batch-clear-btn"]').click();
+  while (performance.now() - t0 < watchMs) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    let fading = 0;
+    let bare = 0;
+    for (const tile of tiles) {
+      const print = tile.querySelector('.sz-print');
+      const colour = print?.querySelector(':scope > .sz-color');
+      const mono = print?.querySelector(':scope > .sz-mono');
+      if (!colour?.complete || colour.naturalWidth === 0) {
+        continue;
+      }
+      const opacity = Number(getComputedStyle(colour).opacity);
+      const under = Boolean(mono?.complete && mono.naturalWidth > 0);
+      fading += opacity < 0.95 ? 1 : 0;
+      bare += opacity < 0.95 && !under ? 1 : 0;
+    }
+    frames.push({ t: Math.round(performance.now() - t0), fading, bare });
+  }
+  return { tiles: tiles.length, frames };
+}
+
+async function chooseThree(page) {
+  const ids = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid^="library-card-"]')].slice(0, 3).map((el) => el.dataset.testid.slice(13)),
+  );
+  for (const id of ids) {
+    await page.hover(`[data-testid="library-card-${id}"]`, { label: `point at ${id}` });
+    await page.waitForTimeout(120);
+    await page.click(`[data-testid="library-select-btn-${id}"]`, { label: `choose ${id}` });
+  }
+  await page.waitForSelector('[data-testid="batch-selection-bar"]', { state: 'visible', timeout: 5_000 });
+  await page.mouse.move(4, 400);
+  // The rest have stepped back into blue and white
+  await page.waitForTimeout(500);
+  return ids;
+}
+
+/**
+ * Sweep Round 1, P1-1: ending the choosing, every picture not chosen fades its colour back in over its own blue and
+ * white, never over the tile's bare backing (a black frame at night, a grey-blue one by day).
+ */
+async function checkChoosingEndsWithoutBareTiles({ page, cfg, checks, screenshots, dir }) {
+  for (const theme of ['dark', 'light']) {
+    const tag = `desktop-1440-${theme}`;
+    await setViewport(page, DESKTOP);
+    await page.evaluate((t) => localStorage.setItem('shizuku-theme', t), theme);
+    await page.goto(`${cfg.webUrl}/library`);
+    await page.waitForSelector('[data-testid^="media-tile-"]', { state: 'visible', timeout: 10_000 });
+    await page.waitForTimeout(900);
+    const chosen = await chooseThree(page);
+    const watched = await page.evaluate(clearChoosingAndWatch, 320);
+    // Once more, held 60ms into the fade, for the eye
+    await chooseThree(page);
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="batch-clear-btn"]').click();
+      for (const animation of document.getAnimations()) {
+        if (animation.effect?.target?.classList?.contains('sz-color')) {
+          animation.pause();
+          animation.currentTime = 60;
+        }
+      }
+    });
+    screenshots.push(await capturePng(page, path.join(dir, `${tag}-library-choosing-ends-60ms-into-the-fade.png`)));
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        animation.play();
+      }
+    });
+    await page.waitForTimeout(700);
+    const fadingFrames = watched.frames.filter((f) => f.fading > 0).length;
+    recordCheck(
+      checks,
+      `${tag}-library-choosing-ends-without-a-bare-tile`,
+      watched.tiles >= 5 &&
+        watched.frames.length >= 10 &&
+        // The fade was caught in the act, so the frames say something
+        fadingFrames >= 3 &&
+        watched.frames.every((f) => f.bare === 0),
+      { chosen, tiles: watched.tiles, fadingFrames, frames: watched.frames.filter((f) => f.fading > 0 || f.bare > 0).slice(0, 24) },
+    );
+  }
+}
+
+/** In the page: a picture of the viewer hit anywhere in the given bands, and the stage's own clip. */
+function readTableBands(bands) {
+  const root = document.querySelector('[data-testid="media-lightbox"]');
+  const hits = [];
+  for (const band of bands) {
+    for (let x = band.left + 6; x < band.right; x += 24) {
+      for (let y = band.top + 4; y < band.bottom; y += 12) {
+        if (document.elementsFromPoint(x, y).some((el) => el.closest?.('[data-plate]'))) {
+          hits.push({ band: band.name, x, y });
+        }
+      }
+    }
+  }
+  const shown = root.querySelector('[data-plate][data-side="0"]').getBoundingClientRect();
+  return {
+    zoom: root.querySelector('[data-plate][data-side="0"]').dataset.zoom,
+    clip: getComputedStyle(root.querySelector('.sz-stage')).clipPath,
+    shown: { top: Math.round(shown.top), bottom: Math.round(shown.bottom), left: Math.round(shown.left), right: Math.round(shown.right) },
+    hits: hits.slice(0, 6),
+    hitCount: hits.length,
+  };
+}
+
+/**
+ * Sweep Round 1, P1-2: a closer look in the library viewer stays inside the light table's frame: nothing of the
+ * picture under the bar's words, nothing under the strip, nothing on the sheet.
+ */
+async function checkCloserLookStaysOnTheTable({ page, cfg, checks, screenshots, dir }) {
+  for (const theme of ['light', 'dark']) {
+    const tag = `desktop-1440-${theme}`;
+    await openLibrary(page, cfg, DESKTOP, theme);
+    const id = await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').dataset.testid.slice(11));
+    await page.evaluate(openFromLibrary, id);
+    await page.waitForFunction(() => document.querySelector('[data-testid="media-lightbox"]')?.dataset.phase === 'open', undefined, { timeout: 3_000 });
+    await page.waitForTimeout(700);
+    const table = await page.evaluate(() => {
+      const sheet = document.querySelector('[data-testid="library-sheet"]').getBoundingClientRect();
+      const frame = document.querySelector('[data-plate][data-side="0"]').getBoundingClientRect();
+      return { right: Math.round(sheet.left), height: innerHeight, frame: { left: frame.left, top: frame.top, width: frame.width, height: frame.height } };
+    });
+    // Closer, at a point near the top of the picture, so the picture grows past the table's top and bottom
+    const at = { x: Math.round(table.frame.left + table.frame.width / 2), y: Math.round(table.frame.top + table.frame.height * 0.2) };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector('[data-plate][data-side="0"]')?.dataset.zoom !== '1.00', undefined, { timeout: 3_000 });
+    await page.waitForTimeout(600);
+    await page.mouse.move(table.right - 4, 400);
+    const bands = [
+      { name: 'bar', left: 0, top: 0, right: table.right, bottom: 56 },
+      { name: 'strip', left: 0, top: table.height - 104, right: table.right, bottom: table.height },
+    ];
+    const zoomed = await page.evaluate(readTableBands, bands);
+    // The bar's band in two shots of the same frame, the second without the stage: any pixel that differs is picture
+    const shot = await capturePng(page, path.join(dir, `${tag}-library-viewer-closer-look-stays-on-the-table.png`));
+    await page.evaluate(() => {
+      const style = document.createElement('style');
+      style.id = 'sz-verify-no-stage';
+      style.textContent = '.sz-stage { visibility: hidden !important; }';
+      document.head.append(style);
+    });
+    const bare = await capturePng(page, path.join(dir, `${tag}-library-viewer-closer-look-without-the-stage.png`));
+    await page.evaluate(() => document.getElementById('sz-verify-no-stage')?.remove());
+    screenshots.push(shot);
+    const [a, b] = await Promise.all([shot, bare].map(async (f) => decodePng(await readFile(f))));
+    const scale = a.width / DESKTOP.width;
+    let differing = 0;
+    for (const band of bands) {
+      for (let y = Math.round(band.top * scale); y < Math.round(band.bottom * scale); y += 1) {
+        for (let x = 0; x < Math.round(band.right * scale); x += 1) {
+          const i = (y * a.width + x) * a.channels;
+          if (Math.max(...[0, 1, 2].map((c) => Math.abs(a.pixels[i + c] - b.pixels[i + c]))) > 3) {
+            differing += 1;
+          }
+        }
+      }
+    }
+    await page.press('body', 'Escape');
+    await page.waitForTimeout(500);
+    await page.press('body', 'Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="media-lightbox"]'), undefined, { timeout: 4_000 });
+    recordCheck(
+      checks,
+      `${tag}-library-viewer-closer-look-stays-on-the-table`,
+      zoomed.zoom !== '1.00' &&
+        // The picture really is larger than the table, past both its top and its foot
+        zoomed.shown.top < 56 &&
+        zoomed.shown.bottom > table.height - 104 &&
+        zoomed.clip === 'inset(56px 384px 104px 0px)' &&
+        zoomed.hitCount === 0 &&
+        differing === 0,
+      { id, table: { right: table.right, height: table.height }, ...zoomed, differing },
+    );
+  }
+}
+
+/**
+ * Sweep Round 1, P1-3: putting the second picture in the trash from the viewer takes it out of the viewer at once:
+ * `2 / N-1`, one frame fewer on the strip and none of its own, and the arrow left goes to the first picture, never
+ * back to the one in the trash. Taking it back from the trash breaks nothing.
+ */
+async function checkTrashLeavesTheViewer({ page, cfg, checks, screenshots, dir }) {
+  const tag = 'desktop-1440-light';
+  await openLibrary(page, cfg, DESKTOP, 'light');
+  const first = await page.evaluate(() => document.querySelector('[data-testid^="media-tile-"]').dataset.testid.slice(11));
+  await page.evaluate(openFromLibrary, first);
+  await page.waitForFunction(() => document.querySelector('[data-testid="media-lightbox"]')?.dataset.phase === 'open', undefined, { timeout: 3_000 });
+  const readViewer = () =>
+    page.evaluate(() => ({
+      id: document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId ?? null,
+      where: document.querySelector('[data-testid="library-viewer-position"]')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      frames: [...document.querySelectorAll('[data-testid="library-viewer-strip"] > button')].map((b) => b.dataset.testid.slice(21)),
+    }));
+  const opened = await readViewer();
+  await page.press('body', 'ArrowRight');
+  await page.waitForFunction((was) => document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId !== was, opened.id, { timeout: 3_000 });
+  await page.waitForTimeout(700);
+  const before = await readViewer();
+  const trashed = before.id;
+  let after;
+  let left;
+  let undoOffered;
+  let undone;
+  let record;
+  try {
+    await page.click('[data-testid="lightbox-trash-btn"]', { label: 'put the second picture in the trash' });
+    await page.waitForFunction((was) => document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId !== was, trashed, { timeout: 4_000 });
+    await page.waitForTimeout(800);
+    after = await readViewer();
+    screenshots.push(await capturePng(page, path.join(dir, `${tag}-library-viewer-after-trash.png`)));
+    await page.press('body', 'ArrowLeft');
+    await page.waitForTimeout(800);
+    left = await readViewer();
+    screenshots.push(await capturePng(page, path.join(dir, `${tag}-library-viewer-after-trash-arrow-left.png`)));
+    // Take it back from the trash with the toast's undo, then go on turning: nothing out of range, nothing stale. The
+    // viewer makes everything behind it inert, the toaster too, so the undo is pressed from the page (a person can press
+    // it once the viewer is closed, within its 6s)
+    undoOffered = await page.evaluate(() => {
+      const undo = document.querySelector('[data-testid="toast-action"]');
+      undo?.click();
+      return undo?.textContent ?? null;
+    });
+    await page.waitForTimeout(900);
+    await page.press('body', 'ArrowRight');
+    await page.waitForTimeout(700);
+    undone = await readViewer();
+    record = JSON.parse((await page.fetch(`/api/v1/media/${encodeURIComponent(trashed)}`)).body).media;
+    await page.press('body', 'Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="media-lightbox"]'), undefined, { timeout: 4_000 });
+  } finally {
+    // Whatever happened above, the picture leaves the trash, so no suite after this one finds the seed changed
+    await page.fetch('/api/v1/media/batch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [trashed], action: 'restore' }),
+    });
+  }
+  const [, n] = /\/ (\d+)/.exec(before.where) ?? [];
+  const wall = Number(n);
+  recordCheck(
+    checks,
+    `${tag}-library-viewer-lets-a-trashed-picture-go`,
+    before.where === `2 / ${wall}` &&
+      before.frames.includes(trashed) &&
+      after.where === `2 / ${wall - 1}` &&
+      after.id === before.frames[2] &&
+      after.frames.length === before.frames.length - 1 &&
+      !after.frames.includes(trashed) &&
+      left.id === before.frames[0] &&
+      left.where === `1 / ${wall - 1}` &&
+      undoOffered === '撤销' &&
+      undone.id === before.frames[2] &&
+      undone.where === `2 / ${wall - 1}` &&
+      record.deletedAt === null,
+    { trashed, before, after, left, undoOffered, undone, restored: record.deletedAt === null },
+  );
+}
+
 /** Public first (signed out), then the library (signed in by the caller). */
 export async function checkViewerFrames(context, { signedIn }) {
   if (!signedIn) {
@@ -593,4 +869,8 @@ export async function checkViewerFrames(context, { signedIn }) {
   }
   await checkLibraryViewerFrames(context);
   await checkSheetBeforeTheFetch(context);
+  await checkChoosingEndsWithoutBareTiles(context);
+  await checkCloserLookStaysOnTheTable(context);
+  await checkTrashLeavesTheViewer(context);
+  await context.page.evaluate(() => localStorage.removeItem('shizuku-theme'));
 }
