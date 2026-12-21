@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -206,7 +207,12 @@ fun GalleryHomeScreen(
                         // A picture flying to or from the viewer passes under the dock, not over it; on the way the
                         // dock fades with the wall it floats on.
                         .then(with(sharedTransitionScope) { Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f) })
-                        .graphicsLayer { alpha = onWall.value }
+                        // Faded without an offscreen buffer: one would be cut to the dock's bounds and take the
+                        // glass's shadow, which lies outside them, away until the fade is over.
+                        .graphicsLayer {
+                            alpha = onWall.value
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
                         // Under the table of contents the dock's glass stays, for the sheet to grow out of.
                         .then(if (contentsShown) Modifier.clearAndSetSemantics {} else Modifier),
                 )
