@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -140,14 +141,17 @@ class ViewerPanelTest {
             assertEquals(null, copiedLinkId)
         }
 
-        composeRule.onNodeWithContentDescription("复制公开链接").performClick()
-        composeRule.runOnIdle { assertEquals("flowers", copiedLinkId) }
-
         composeRule.runOnUiThread { copyState.value = CopyImageStatus.Copying("flowers") }
         composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
         composeRule.onNodeWithText("复制中…").assertIsNotEnabled()
 
         composeRule.runOnUiThread { copyState.value = CopyImageStatus.Copied("flowers") }
         composeRule.assertTextWhole("已复制", useUnmergedTree = true)
+
+        // The public link is one step further in, with the details.
+        composeRule.onAllNodesWithContentDescription("复制公开链接").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("详细").performClick()
+        composeRule.onNodeWithContentDescription("复制公开链接").performClick()
+        composeRule.runOnIdle { assertEquals("flowers", copiedLinkId) }
     }
 }

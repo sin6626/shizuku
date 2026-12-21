@@ -293,14 +293,18 @@ internal fun ViewerDetailPanel(
                         onClick = onSave,
                         modifier = Modifier.weight(1f),
                     )
-                    IconAction(
-                        icon = ShizukuIcons.Trash,
-                        label = "移入回收站",
-                        tint = colors.danger,
-                        enabled = !isMutating,
-                        onClick = onTrash,
-                        modifier = alignGlyph,
-                    )
+                    Row(modifier = alignGlyph, verticalAlignment = Alignment.CenterVertically) {
+                        if (media.visibility == "public") {
+                            IconAction(icon = ShizukuIcons.Link, label = "复制公开链接", onClick = onCopyPublicLink)
+                        }
+                        IconAction(
+                            icon = ShizukuIcons.Trash,
+                            label = "移入回收站",
+                            tint = colors.danger,
+                            enabled = !isMutating,
+                            onClick = onTrash,
+                        )
+                    }
                 } else {
                     ActionButton(
                         label = if (isForwarding) "准备中…" else "转发图片",
@@ -331,13 +335,7 @@ internal fun ViewerDetailPanel(
                             enabled = !isSavingToAlbum,
                             onClick = onSaveToAlbum,
                         )
-                        if (media.visibility == "public") {
-                            IconAction(
-                                icon = ShizukuIcons.Link,
-                                label = "复制公开链接",
-                                onClick = onCopyPublicLink,
-                            )
-                        }
+                        // The public link waits in the details: at 360dp the row holds two words and two icons.
                         IconAction(
                             icon = ShizukuIcons.Info,
                             label = "详细",

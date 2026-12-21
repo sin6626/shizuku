@@ -59,7 +59,7 @@ class MediaViewerScreenshotTest {
         composeRule.onNodeWithText("公开").assertIsSelected()
         composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
-        composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("原图存到相册").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
 
@@ -69,7 +69,7 @@ class MediaViewerScreenshotTest {
         show("flowers")
         composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
-        composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("原图存到相册").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
     }
