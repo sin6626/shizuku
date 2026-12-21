@@ -21,6 +21,10 @@
   <img src="./assets/showcase/hero-light.webp" alt="The public wall: a single top bar with the owner's byline on the left, the collections in the middle and the tools on the right, over paintings hung edge to edge on moving blue water." />
 </picture>
 
+## Demo
+
+https://github.com/user-attachments/assets/8df736d7-264a-498d-8e74-c58b8eada312
+
 ## Why
 
 Good pictures turn up everywhere: an illustration on X, a frame from a video, a screenshot worth keeping. They usually get sent to a friend and then sink in the chat. Shizuku is a place to put them. Everything you add is private. The few you want to show go on a public wall, and a shared link to one carries its own preview card.
