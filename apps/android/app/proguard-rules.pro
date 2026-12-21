@@ -66,3 +66,8 @@
 -keep class com.google.mlkit.vision.common.** { *; }
 -keep class com.google.mlkit.vision.text.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_text_** { *; }
+# MlKitInitProvider finds its component registrars by the names in the manifest's meta-data, which R8 under AGP 9
+# no longer keeps on its own: without them the text recognizer's dependencies go missing and the app dies on launch.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.mlkit.common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
