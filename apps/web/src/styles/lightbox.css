@@ -153,7 +153,9 @@
    closing, the sheet fades in and out above them and the picture on show flies to and from its place on the page,
    which may be where the sheet stands: then the table is whole and only the picture on show is drawn. */
 .sz-lightbox[data-variant="library"][data-phase="open"] .sz-stage {
-  clip-path: inset(0 var(--spec-width) 0 0);
+  /* tableFor: under the 56px bar, above the 104px strip, left of the sheet. A closer look or a pull stays inside the
+     table's frame, so the bar's words never sit on a bright picture and nothing slides under the strip. */
+  clip-path: inset(56px var(--spec-width) 104px 0);
 }
 
 .sz-lightbox[data-variant="library"]:not([data-phase="open"]) .sz-near:not([data-side="0"]) {
@@ -628,9 +630,9 @@
     display: none;
   }
 
-  /* tableFor ends the table where the sheet begins, 46% down */
+  /* tableFor: under the bar, down to where the sheet begins, 46% down */
   .sz-lightbox[data-variant="library"][data-phase="open"] .sz-stage {
-    clip-path: inset(0 0 54% 0);
+    clip-path: inset(56px 0 54% 0);
   }
 
   .sz-spec {
