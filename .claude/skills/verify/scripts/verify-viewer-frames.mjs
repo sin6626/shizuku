@@ -804,7 +804,7 @@ async function checkTrashLeavesTheViewer({ page, cfg, checks, screenshots, dir }
   const trashed = before.id;
   let after;
   let left;
-  let undoOffered;
+  let toast;
   let undone;
   let record;
   try {
@@ -812,19 +812,28 @@ async function checkTrashLeavesTheViewer({ page, cfg, checks, screenshots, dir }
     await page.waitForFunction((was) => document.querySelector('[data-testid="media-lightbox"]')?.dataset.activeMediaId !== was, trashed, { timeout: 4_000 });
     await page.waitForTimeout(800);
     after = await readViewer();
+    // The undo hangs at the top right of the light table, clear of the sheet, and the viewer leaves it reachable
+    toast = await page.evaluate(() => {
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+      };
+      const card = document.querySelector('[data-testid="toast"]');
+      return {
+        card: card ? box(card) : null,
+        sheet: box(document.querySelector('[data-testid="library-sheet"]')),
+        title: box(document.querySelector('[data-testid="admin-title-input"]')),
+        inert: Boolean(card?.closest('[inert]')),
+      };
+    });
     screenshots.push(await capturePng(page, path.join(dir, `${tag}-library-viewer-after-trash.png`)));
     await page.press('body', 'ArrowLeft');
     await page.waitForTimeout(800);
     left = await readViewer();
     screenshots.push(await capturePng(page, path.join(dir, `${tag}-library-viewer-after-trash-arrow-left.png`)));
-    // Take it back from the trash with the toast's undo, then go on turning: nothing out of range, nothing stale. The
-    // viewer makes everything behind it inert, the toaster too, so the undo is pressed from the page (a person can press
-    // it once the viewer is closed, within its 6s)
-    undoOffered = await page.evaluate(() => {
-      const undo = document.querySelector('[data-testid="toast-action"]');
-      undo?.click();
-      return undo?.textContent ?? null;
-    });
+    // Take it back from the trash with the toast's undo, pressed with the mouse while the viewer is open, then go on
+    // turning: nothing out of range, nothing stale
+    await page.click('[data-testid="toast-action"]', { label: 'take it back from the trash with the undo' });
     await page.waitForTimeout(900);
     await page.press('body', 'ArrowRight');
     await page.waitForTimeout(700);
@@ -853,12 +862,91 @@ async function checkTrashLeavesTheViewer({ page, cfg, checks, screenshots, dir }
       !after.frames.includes(trashed) &&
       left.id === before.frames[0] &&
       left.where === `1 / ${wall - 1}` &&
-      undoOffered === '撤销' &&
+      toast.card !== null &&
+      !toast.inert &&
+      toast.card.right <= toast.sheet.left - 8 &&
+      toast.card.top >= 56 &&
       undone.id === before.frames[2] &&
       undone.where === `2 / ${wall - 1}` &&
       record.deletedAt === null,
-    { trashed, before, after, left, undoOffered, undone, restored: record.deletedAt === null },
+    { trashed, before, after, left, toast, undone, restored: record.deletedAt === null },
   );
+}
+
+/**
+ * Sweep Round 1, P2-3 and P2-2: the library's search box says how many it found only for the words in it, never the
+ * last answer's count while it waits to ask; on a phone its hint fits the box whole.
+ */
+async function checkLibrarySearchBox({ page, cfg, checks, screenshots, dir }) {
+  const count = async (query) => {
+    const res = JSON.parse((await page.fetch(`/api/v1/media?limit=100${query ? `&q=${encodeURIComponent(query)}` : ''}`)).body);
+    return res.total ?? res.items.length;
+  };
+  await setViewport(page, DESKTOP);
+  await page.evaluate(() => localStorage.setItem('shizuku-theme', 'light'));
+  await page.goto(`${cfg.webUrl}/library`);
+  await page.waitForSelector('[data-testid^="media-tile-"]', { state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(900);
+  const [all, cobalt] = [await count(''), await count('Cobalt')];
+  await page.evaluate(() => {
+    window.__searchBox = [];
+    const t0 = performance.now();
+    const tick = () => {
+      window.__searchBox.push({
+        t: Math.round(performance.now() - t0),
+        value: document.querySelector('[data-testid="library-search-input"]').value,
+        count: document.querySelector('[data-testid="library-search-count"]')?.textContent.trim() ?? null,
+        asking: Boolean(document.querySelector('[data-testid="library-search-loading"]')),
+      });
+      if (performance.now() - t0 < 2200) {
+        requestAnimationFrame(tick);
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.fill('[data-testid="library-search-input"]', 'Cobalt');
+  await page.waitForFunction(() => (window.__searchBox.at(-1)?.t ?? 0) >= 2100, undefined, { timeout: 6_000 });
+  const frames = await page.evaluate(() => window.__searchBox);
+  screenshots.push(await capturePng(page, path.join(dir, 'desktop-1440-light-library-search-says-its-own-count.png')));
+  const typed = frames.filter((f) => f.value === 'Cobalt');
+  const said = [...new Set(typed.map((f) => f.count).filter(Boolean))];
+  const firstSaid = typed.find((f) => f.count)?.t ?? null;
+  await page.fill('[data-testid="library-search-input"]', '');
+  await page.waitForTimeout(600);
+  recordCheck(
+    checks,
+    'desktop-1440-light-library-search-says-only-its-own-count',
+    cobalt !== all &&
+      typed.length >= 10 &&
+      // Waiting to ask and asking, no count; then the count of what is in the box, and nothing else ever
+      said.length === 1 &&
+      said[0] === `${cobalt} 张` &&
+      typed.filter((f) => f.t < firstSaid).every((f) => f.count === null),
+    { all, cobalt, said, firstSaid, frames: typed.length, waited: typed.filter((f) => f.t < firstSaid).length },
+  );
+
+  await setViewport(page, PHONE);
+  await page.goto(`${cfg.webUrl}/library`);
+  await page.waitForSelector('[data-testid="library-search-input"]', { state: 'visible', timeout: 10_000 });
+  await page.waitForTimeout(700);
+  const hint = await page.evaluate(() => {
+    const input = document.querySelector('[data-testid="library-search-input"]');
+    const style = getComputedStyle(input);
+    const probe = document.createElement('span');
+    probe.textContent = input.placeholder;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', font: style.font, letterSpacing: style.letterSpacing });
+    document.body.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return {
+      placeholder: input.placeholder,
+      width: Math.round(width * 10) / 10,
+      room: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    };
+  });
+  screenshots.push(await capturePng(page, path.join(dir, 'mobile-390-light-library-search-hint-fits.png')));
+  recordCheck(checks, 'mobile-390-light-library-search-hint-fits-whole', hint.placeholder.length > 0 && hint.width <= hint.room, hint);
+  await setViewport(page, DESKTOP);
 }
 
 /** Public first (signed out), then the library (signed in by the caller). */
@@ -872,5 +960,6 @@ export async function checkViewerFrames(context, { signedIn }) {
   await checkChoosingEndsWithoutBareTiles(context);
   await checkCloserLookStaysOnTheTable(context);
   await checkTrashLeavesTheViewer(context);
+  await checkLibrarySearchBox(context);
   await context.page.evaluate(() => localStorage.removeItem('shizuku-theme'));
 }
