@@ -42,6 +42,11 @@ object ShizukuIcons {
         "M15 7h2a5 5 0 1 1 0 10h-2",
         "M8 12L16 12",
     )
+    val Download = line(
+        "M12 15V3",
+        "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+        "m7 10 5 5 5-5",
+    )
     val Info = line(
         "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
         "M12 16v-4",

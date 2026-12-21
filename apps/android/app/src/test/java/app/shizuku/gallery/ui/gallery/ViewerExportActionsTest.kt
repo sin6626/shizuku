@@ -533,6 +533,60 @@ class ViewerExportActionsTest {
         assertEquals("The bytes say PNG, whatever the original was", "image/png", recorder.writes.single().mimeType)
     }
 
+    @Test
+    fun forwardingHandsOverThePictureOnScreenWithoutAskingTheServer(): Unit = runBlocking {
+        val media = sampleMedia(id = "01JFORWARD00000000000001", mimeType = "image/webp")
+        val forwardManager = ForwardShareManager(tempFolder.newFolder("shared_forward_display"))
+        val galleryState = MutableStateFlow(GalleryUiState(config = configStore.currentConfig(), mediaItems = listOf(media)))
+        val actions = ViewerExportActions(
+            apiClient = apiClient,
+            forwardShareManager = forwardManager,
+            clipboardGateway = RecordingClipboardGateway(),
+            galleryState = galleryState,
+            scope = actionScope,
+            buildContentUri = { prepared -> Uri.fromFile(prepared.file) },
+            onSelfImageCopied = {},
+            copyDisplayTo = displayPrint,
+        )
+        var handedOver: File? = null
+
+        actions.prepareForwardShare(media) { handedOver = it.file }
+        awaitCondition { handedOver != null }
+
+        assertEquals("Forwarding asks nothing of the server", 0, server.requestCount)
+        assertTrue(handedOver!!.readBytes().contentEquals(pngBytes))
+        assertFalse(galleryState.value.isForwarding)
+    }
+
+    @Test
+    fun savingDownloadsTheOriginalPutsItInTheAlbumAndKeepsNoCopy(): Unit = runBlocking {
+        val media = sampleMedia(id = "01JSAVE00000000000000001", mimeType = "image/png")
+        enqueueOriginalSuccess(media.id, "image/png", pngBytes)
+        val forwardDir = tempFolder.newFolder("shared_forward_save")
+        val galleryState = MutableStateFlow(GalleryUiState(config = configStore.currentConfig(), mediaItems = listOf(media)))
+        val saved = CopyOnWriteArrayList<ByteArray>()
+        val actions = ViewerExportActions(
+            apiClient = apiClient,
+            forwardShareManager = ForwardShareManager(forwardDir),
+            clipboardGateway = RecordingClipboardGateway(),
+            galleryState = galleryState,
+            scope = actionScope,
+            buildContentUri = { prepared -> Uri.fromFile(prepared.file) },
+            onSelfImageCopied = {},
+            copyDisplayTo = { _, _ -> error("Saving never takes the display print") },
+            putInAlbum = { prepared -> saved += prepared.file.readBytes() },
+        )
+
+        actions.saveToAlbum(media)
+        awaitCondition { galleryState.value.feedback != null }
+
+        assertFalse(galleryState.value.feedback!!.isError)
+        assertTrue("The original from the server", saved.single().contentEquals(pngBytes))
+        assertEquals("Asked for a fresh original, then downloaded it", 2, server.requestCount)
+        assertEquals("No private copy is left behind", 0, forwardDir.listFiles()!!.size)
+        assertFalse(galleryState.value.isSavingToAlbum)
+    }
+
     private fun enqueueOriginalSuccess(mediaId: String, mimeType: String, bytes: ByteArray) {
         server.enqueue(
             MockResponse()

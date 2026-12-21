@@ -30,6 +30,7 @@ import app.shizuku.gallery.core.share.NoOpClipboardGateway
 import app.shizuku.gallery.core.share.PreparedForwardMedia
 import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedIngestStorage
+import app.shizuku.gallery.core.share.saveToAlbum
 import app.shizuku.gallery.core.update.LatestRelease
 import app.shizuku.gallery.core.update.UpdateReminder
 import app.shizuku.gallery.core.update.fetchLatestRelease
@@ -79,6 +80,7 @@ class GalleryController(
     buildExportContentUri: (PreparedForwardMedia) -> Uri = { prepared -> Uri.fromFile(prepared.file) },
     /** Writes a picture's display print, as the app holds it for this server, into a file to copy. */
     copyDisplayPrintTo: suspend (serverBaseUrl: String, AdminMediaDto, File) -> Unit = { _, _, _ -> error("没有图片缓存") },
+    putInAlbum: suspend (PreparedForwardMedia) -> Unit = { error("没有相册") },
 ) : ViewModel() {
     private val scope: CoroutineScope = scopeOverride ?: viewModelScope
     private val _state = MutableStateFlow(
@@ -132,6 +134,7 @@ class GalleryController(
         buildContentUri = buildExportContentUri,
         onSelfImageCopied = clipboard::markSelfCopiedImage,
         copyDisplayTo = { media, file -> copyDisplayPrintTo(_state.value.config.serverBaseUrl, media, file) },
+        putInAlbum = putInAlbum,
     )
 
     val update = UpdateReminder(configStore, scope)
@@ -620,11 +623,6 @@ class GalleryController(
         }
     }
 
-    fun prepareForwardShare(
-        media: AdminMediaDto,
-        onPrepared: (PreparedForwardMedia) -> Unit,
-    ) = viewerExport.prepareForwardShare(media, onPrepared)
-
     fun openQueueSheet() {
         _state.update { it.copy(showQueueSheet = true) }
     }
@@ -972,6 +970,7 @@ class GalleryController(
                         container.forwardShareManager.buildContentUri(container.appContext, prepared)
                     },
                     copyDisplayPrintTo = { server, media, file -> copyDisplayPrint(container.appContext, server, media, file) },
+                    putInAlbum = { prepared -> saveToAlbum(container.appContext, prepared) },
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

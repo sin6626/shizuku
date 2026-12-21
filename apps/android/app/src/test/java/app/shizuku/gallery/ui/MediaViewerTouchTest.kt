@@ -178,11 +178,11 @@ class MediaViewerTouchTest {
         assertTrue("Zoomed picture must reach the foot of the screen: $zoomed", zoomed.bottom >= screenHeight - 6)
         assertTrue(
             "The words must be out of the way",
-            composeRule.onAllNodesWithText("转发原图").fetchSemanticsNodes().none { it.layoutInfo.isPlaced },
+            composeRule.onAllNodesWithText("转发图片").fetchSemanticsNodes().none { it.layoutInfo.isPlaced },
         )
 
         composeRule.onNodeWithTag(VIEWER_PAGER_TEST_TAG).performTouchInput { doubleClick(center) }
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.onNodeWithText("转发图片").assertIsDisplayed()
         assertEquals(resting, redOnScreen())
     }
 
@@ -210,7 +210,7 @@ class MediaViewerTouchTest {
         composeRule.onNodeWithContentDescription("详细").performClick()
         composeRule.onNodeWithText("保存修改").assertIsNotEnabled()
         pressBack()
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.onNodeWithText("转发图片").assertIsDisplayed()
         assertEquals("venice", state.viewerMediaId)
         pressBack()
         assertEquals(null, state.viewerMediaId)

@@ -5,10 +5,12 @@ import android.net.Uri
 import android.os.Build
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.core.share.ALBUM_FOLDER
 import app.shizuku.gallery.core.share.ClipboardGateway
 import app.shizuku.gallery.core.share.ClipboardMetadata
 import app.shizuku.gallery.core.share.ForwardShareManager
 import app.shizuku.gallery.core.share.PreparedForwardMedia
+import app.shizuku.gallery.core.share.saveToAlbum
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
@@ -36,8 +38,8 @@ sealed interface CopyImageStatus {
 }
 
 /**
- * Collaborator for fullscreen viewer export actions: system ACTION_SEND forwarding and
- * one-tap copy-image-to-clipboard. Keeps [GalleryController] concise and isolates cancellation,
+ * Collaborator for fullscreen viewer export actions: forwarding and copying the picture on screen, and saving its
+ * original to the phone's album. Keeps [GalleryController] concise and isolates cancellation,
  * double-tap protection, cross-page race guards, and Android 13+ feedback convergence.
  */
 class ViewerExportActions internal constructor(
@@ -50,6 +52,8 @@ class ViewerExportActions internal constructor(
     private val onSelfImageCopied: (ClipboardMetadata?) -> Unit,
     /** Writes the display print of a picture, the one on screen, into the given file. */
     private val copyDisplayTo: suspend (AdminMediaDto, File) -> Unit,
+    /** Puts a downloaded original into the phone's album. */
+    private val putInAlbum: suspend (PreparedForwardMedia) -> Unit = { error("没有相册") },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
     private val copiedIndicatorDurationMs: Long = DEFAULT_COPIED_INDICATOR_MS,
@@ -73,6 +77,7 @@ class ViewerExportActions internal constructor(
         copyDisplayTo = { media, file ->
             copyDisplayPrint(appContext, galleryState.value.config.serverBaseUrl, media, file)
         },
+        putInAlbum = { prepared -> saveToAlbum(appContext, prepared) },
     )
 
     private val lock = Any()
@@ -103,6 +108,7 @@ class ViewerExportActions internal constructor(
         jobsToCancel.forEach { it.cancel() }
     }
 
+    /** Hands the picture as it is on screen to another app, from the app's own cache, like copying it. */
     fun prepareForwardShare(
         media: AdminMediaDto,
         onPrepared: (PreparedForwardMedia) -> Unit,
@@ -113,11 +119,13 @@ class ViewerExportActions internal constructor(
         scope.launch {
             galleryState.update { it.copy(isForwarding = true) }
             try {
-                // Looked at for a while, a picture outlives the address of its original: always ask for a new one.
-                val prepared = forwardShareManager.prepareForwardFile(media.copy(originalUrl = null), apiClient)
+                val prepared = withContext(ioDispatcher) {
+                    forwardShareManager.prepareCopyFile(media) { file -> copyDisplayTo(media, file) }
+                }
                 galleryState.update { it.copy(isForwarding = false) }
                 onPrepared(prepared)
             } catch (cancelled: CancellationException) {
+                galleryState.update { it.copy(isForwarding = false) }
                 throw cancelled
             } catch (err: Exception) {
                 galleryState.update {
@@ -130,9 +138,41 @@ class ViewerExportActions internal constructor(
         }
     }
 
+    /** Downloads the lossless original and puts it in the phone's album, then drops the private copy. */
+    fun saveToAlbum(media: AdminMediaDto) {
+        if (galleryState.value.isSavingToAlbum) {
+            return
+        }
+        scope.launch {
+            galleryState.update { it.copy(isSavingToAlbum = true) }
+            try {
+                // Looked at for a while, a picture outlives the address of its original: always ask for a new one.
+                val original = forwardShareManager.prepareForwardFile(media.copy(originalUrl = null), apiClient)
+                try {
+                    withContext(ioDispatcher) { putInAlbum(original) }
+                } finally {
+                    withContext(ioDispatcher) { original.file.delete() }
+                }
+                galleryState.update {
+                    it.copy(isSavingToAlbum = false, feedback = UiFeedback("原图已存到相册 · Pictures/$ALBUM_FOLDER"))
+                }
+            } catch (cancelled: CancellationException) {
+                galleryState.update { it.copy(isSavingToAlbum = false) }
+                throw cancelled
+            } catch (err: Exception) {
+                galleryState.update {
+                    it.copy(
+                        isSavingToAlbum = false,
+                        feedback = UiFeedback(err.message ?: "存到相册失败", isError = true),
+                    )
+                }
+            }
+        }
+    }
+
     /**
-     * Downloads the lossless original into private `cacheDir/shared_forward/` on [ioDispatcher]
-     * and writes a scoped FileProvider `content://` URI into the system clipboard.
+     * Writes the display print into private `cacheDir/shared_forward/` on [ioDispatcher]
+     * and puts a scoped FileProvider `content://` URI into the system clipboard.
      * Ignores rapid double taps while an export is in flight, aborts cleanly if the user swipes
      * away or closes the viewer, and suppresses redundant top banners on Android 13+.
      */

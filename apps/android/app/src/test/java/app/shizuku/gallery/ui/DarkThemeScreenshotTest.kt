@@ -363,7 +363,7 @@ class DarkThemeScreenshotTest {
         composeRule.onNodeWithContentDescription("返回").assertIsDisplayed()
         composeRule.onNodeWithText("№ 009").assertIsDisplayed()
         composeRule.onNodeWithText("公开").assertIsSelected()
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         assertCanvasPixelIsDarkSlate(TABLE_AT_NIGHT)
         composeRule.onRoot().captureRoboImage()
@@ -373,7 +373,7 @@ class DarkThemeScreenshotTest {
     @Config(sdk = [34], qualifiers = "w360dp-h740dp-night-xxhdpi")
     fun darkViewerNarrow360() {
         showMain(SampleWall.state.copy(viewerMediaId = "flowers"))
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
@@ -387,7 +387,7 @@ class DarkThemeScreenshotTest {
             SampleWall.state.copy(viewerMediaId = "flowers"),
             copyImageStatus = CopyImageStatus.Copying("flowers"),
         )
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }
@@ -398,7 +398,7 @@ class DarkThemeScreenshotTest {
             SampleWall.state.copy(viewerMediaId = "flowers"),
             copyImageStatus = CopyImageStatus.Copied("flowers"),
         )
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("已复制", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }

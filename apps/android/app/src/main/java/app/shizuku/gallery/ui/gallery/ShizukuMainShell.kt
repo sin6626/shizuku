@@ -1,5 +1,6 @@
 package app.shizuku.gallery.ui.gallery
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -63,6 +64,7 @@ import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
+import app.shizuku.gallery.core.share.needsStoragePermission
 import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.components.rememberReducedMotion
@@ -102,6 +104,18 @@ fun ShizukuMainShell(
     ) { uris ->
         if (uris.isNotEmpty()) {
             controller.clipboard.enqueuePickedPhotos(context, uris)
+        }
+    }
+
+    // Only Android 9 asks before the album can be written to.
+    var waitingToSave by remember { mutableStateOf<AdminMediaDto?>(null) }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val media = waitingToSave
+        waitingToSave = null
+        when {
+            media == null -> Unit
+            granted -> controller.viewerExport.saveToAlbum(media)
+            else -> controller.showMessage("没有存储权限，存不了相册", isError = true)
         }
     }
 
@@ -170,7 +184,7 @@ fun ShizukuMainShell(
         onViewerPageChanged = controller::selectViewerMedia,
         onCloseViewer = controller::closeViewer,
         onForwardShare = { media ->
-            controller.prepareForwardShare(media) { prepared ->
+            controller.viewerExport.prepareForwardShare(media) { prepared ->
                 try {
                     val chooser = container.forwardShareManager.buildShareChooserIntent(context, prepared)
                     context.startActivity(chooser)
@@ -181,6 +195,14 @@ fun ShizukuMainShell(
         },
         copyImageStatus = copyImageStatus,
         onCopyImage = controller.viewerExport::copyImage,
+        onSaveToAlbum = { media ->
+            if (needsStoragePermission(context)) {
+                waitingToSave = media
+                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            } else {
+                controller.viewerExport.saveToAlbum(media)
+            }
+        },
         onCopyPublicLink = { media ->
             copyPublicMediaLink(context, state.config.serverBaseUrl, media, controller)
         },
@@ -260,6 +282,7 @@ fun ShizukuMainContent(
     onForwardShare: (AdminMediaDto) -> Unit = {},
     copyImageStatus: CopyImageStatus = CopyImageStatus.Idle,
     onCopyImage: (AdminMediaDto) -> Unit = {},
+    onSaveToAlbum: (AdminMediaDto) -> Unit = {},
     onCopyPublicLink: (AdminMediaDto) -> Unit = {},
     onToggleVisibility: (AdminMediaDto) -> Unit = {},
     onRecognizeText: (AdminMediaDto) -> Unit = {},
@@ -487,6 +510,7 @@ fun ShizukuMainContent(
                         previewBitmaps = state.previewBitmaps,
                         isMutating = state.isMutating,
                         isForwarding = state.isForwarding,
+                        isSavingToAlbum = state.isSavingToAlbum,
                         copyImageStatus = copyImageStatus,
                         isRecognizing = state.isRecognizing,
                         predictiveBackProgress = { viewerBackProgress },
@@ -501,6 +525,7 @@ fun ShizukuMainContent(
                         onClose = closeViewerWithGridSync,
                         onForwardShare = onForwardShare,
                         onCopyImage = onCopyImage,
+                        onSaveToAlbum = onSaveToAlbum,
                         onCopyPublicLink = onCopyPublicLink,
                         onToggleVisibility = onToggleVisibility,
                         onRecognizeText = onRecognizeText,

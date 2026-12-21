@@ -84,7 +84,7 @@ class ViewerPanelTest {
             assertEquals(1, saved)
             assertTrue("The keyboard must be told to go", keyboardHides > before)
         }
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.onNodeWithText("转发图片").assertIsDisplayed()
         assertNothingFocused()
     }
 
@@ -95,7 +95,7 @@ class ViewerPanelTest {
         composeRule.onNodeWithText("静物 花").performClick()
         val before = keyboardHides
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.onNodeWithText("转发图片").assertIsDisplayed()
         composeRule.runOnIdle { assertTrue("The keyboard must be told to go", keyboardHides > before) }
         assertNothingFocused()
     }
@@ -104,7 +104,7 @@ class ViewerPanelTest {
     @Test
     fun pullingUpFromTheFootOfThePanelOpensTheDetails() {
         show()
-        composeRule.onNodeWithText("转发原图").performTouchInput { swipeUp(centerY, centerY - 400f) }
+        composeRule.onNodeWithText("转发图片").performTouchInput { swipeUp(centerY, centerY - 400f) }
         composeRule.onNodeWithText("保存修改").assertIsDisplayed()
     }
 
@@ -113,7 +113,7 @@ class ViewerPanelTest {
         show()
         composeRule.onNodeWithContentDescription("详细").performClick()
         composeRule.onNodeWithText("合集").performTouchInput { swipeDown(centerY, centerY + 400f) }
-        composeRule.onNodeWithText("转发原图").assertIsDisplayed()
+        composeRule.onNodeWithText("转发图片").assertIsDisplayed()
     }
 
     @Test

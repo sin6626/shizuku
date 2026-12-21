@@ -101,6 +101,7 @@ internal fun ViewerDetailPanel(
     expanded: Boolean,
     isMutating: Boolean,
     isForwarding: Boolean,
+    isSavingToAlbum: Boolean = false,
     isCopyingImage: Boolean = false,
     isImageCopied: Boolean = false,
     isRecognizing: Boolean,
@@ -109,6 +110,7 @@ internal fun ViewerDetailPanel(
     onSetExpanded: (Boolean) -> Unit,
     onForwardShare: () -> Unit,
     onCopyImage: () -> Unit = {},
+    onSaveToAlbum: () -> Unit = {},
     onCopyPublicLink: () -> Unit,
     onRecognizeText: () -> Unit,
     onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
@@ -301,7 +303,7 @@ internal fun ViewerDetailPanel(
                     )
                 } else {
                     ActionButton(
-                        label = if (isForwarding) "准备中…" else "转发原图",
+                        label = if (isForwarding) "准备中…" else "转发图片",
                         enabled = !isForwarding,
                         onClick = onForwardShare,
                         modifier = Modifier.weight(1f),
@@ -323,6 +325,12 @@ internal fun ViewerDetailPanel(
                         modifier = alignGlyph,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        IconAction(
+                            icon = ShizukuIcons.Download,
+                            label = if (isSavingToAlbum) "正在存原图" else "原图存到相册",
+                            enabled = !isSavingToAlbum,
+                            onClick = onSaveToAlbum,
+                        )
                         if (media.visibility == "public") {
                             IconAction(
                                 icon = ShizukuIcons.Link,

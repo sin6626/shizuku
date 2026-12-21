@@ -57,7 +57,7 @@ class MediaViewerScreenshotTest {
         composeRule.onNodeWithText("№ 009").assertIsDisplayed()
         composeRule.onNodeWithText("粉色背景的花瓶").assertIsDisplayed()
         composeRule.onNodeWithText("公开").assertIsSelected()
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage()
@@ -67,7 +67,7 @@ class MediaViewerScreenshotTest {
     @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
     fun viewerNarrow360() {
         show("flowers")
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制图片", useUnmergedTree = true)
         composeRule.onNodeWithContentDescription("复制公开链接").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("详细").assertIsDisplayed()
@@ -77,7 +77,7 @@ class MediaViewerScreenshotTest {
     @Test
     fun viewerCopyingImage() {
         show("flowers", copyImageStatus = CopyImageStatus.Copying("flowers"))
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("复制中…", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }
@@ -85,7 +85,7 @@ class MediaViewerScreenshotTest {
     @Test
     fun viewerCopiedImage() {
         show("flowers", copyImageStatus = CopyImageStatus.Copied("flowers"))
-        composeRule.assertTextWhole("转发原图", useUnmergedTree = true)
+        composeRule.assertTextWhole("转发图片", useUnmergedTree = true)
         composeRule.assertTextWhole("已复制", useUnmergedTree = true)
         composeRule.onRoot().captureRoboImage()
     }
