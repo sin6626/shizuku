@@ -6,7 +6,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { MediaLightbox } from '../components/MediaLightbox';
-import { newerRecord } from '../lib/admin-helpers';
+import { newerRecord, viewerAfterTrash } from '../lib/admin-helpers';
 import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { dispatchLibraryMutated } from '../lib/library-events';
 import { useLightboxFeed } from '../lib/lightbox-context';
@@ -355,10 +355,11 @@ export function MediaLightboxModalRoute() {
       copyUrl={owned?.originalUrl ?? undefined}
       owner={isAdminContext ? { media: owned ?? listed, onUpdated: handleOwnerUpdated } : undefined}
       onTrash={(picture) => {
-        // Move on first, to the next picture or else the one before; with none left, back to the library
-        const next = items[activeIndex + 1] ? activeIndex + 1 : items[activeIndex - 1] ? activeIndex - 1 : -1;
-        if (next >= 0) {
-          handleSelectIndex(next);
+        // Move on first, with the picture out of the list: the next one takes its place, else the one before; with
+        // none left, back to the library. Taken back from the trash, it is in the library again, not in this viewer.
+        const after = routeState ? viewerAfterTrash(routeState, picture.id) : null;
+        if (after?.triggerMediaId) {
+          navigate(`/m/${encodeURIComponent(after.triggerMediaId)}`, { replace: true, state: after });
         } else {
           handleClose();
         }

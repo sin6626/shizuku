@@ -125,3 +125,29 @@ export function newerRecord(had: AdminMediaDTO | null | undefined, got: AdminMed
   const later = had && had.updatedAt > got.updatedAt ? had : got;
   return { ...later, originalUrl: later.originalUrl ?? had?.originalUrl ?? got.originalUrl };
 }
+
+/**
+ * The library viewer once a picture has gone to the trash: that picture out of its list, its strip and its count, and
+ * the picture that takes its place on show (the one after it, or the one before when it was the last). Null when it
+ * was the only one, and the viewer closes.
+ */
+export function viewerAfterTrash(state: LightboxRouteState, trashedId: string): LightboxRouteState | null {
+  const before = state.items ?? [];
+  const at = before.findIndex((entry) => entry.id === trashedId);
+  // The library hands over one list as both (libraryViewerState); it stays one list
+  const owned = state.owned?.filter((entry) => entry.id !== trashedId);
+  const left = owned ?? before.filter((entry) => entry.id !== trashedId);
+  const next = left[Math.min(Math.max(at, 0), left.length - 1)];
+  if (!next) {
+    return null;
+  }
+  return {
+    ...state,
+    items: left,
+    owned,
+    total: Math.max(left.length, state.total - (at >= 0 ? 1 : 0)),
+    initialIndex: left.indexOf(next),
+    originRect: undefined,
+    triggerMediaId: next.id,
+  };
+}

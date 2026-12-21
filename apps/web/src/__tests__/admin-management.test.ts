@@ -15,6 +15,7 @@ import {
   parseTagInput,
   shownByCollections,
   trashDaysLeft,
+  viewerAfterTrash,
 } from '../lib/admin-helpers';
 import { apiClient } from '../lib/api';
 
@@ -219,5 +220,46 @@ describe("The owner's record in the library viewer", () => {
     const thenSaved = newerRecord(newerRecord(undefined, fetched), saved);
     expect(thenSaved.title).toBe('new');
     expect(thenSaved.originalUrl).toBe('http://x/original.png');
+  });
+});
+
+describe('The library viewer after a picture goes to the trash', () => {
+  const opened = (count: number, at: number) => {
+    const items = Array.from({ length: count }, (_, i) => libraryPicture(`m${i}`));
+    return libraryViewerState({
+      items,
+      total: count,
+      opened: items[at]!,
+      originRect: { left: 0, top: 0, width: 10, height: 10 },
+      backgroundLocation: { pathname: '/library' } as Location,
+    });
+  };
+
+  it('shows the next picture in its place, one fewer in the list, the strip and the count', () => {
+    const after = viewerAfterTrash(opened(18, 1), 'm1')!;
+    expect(after.items).toHaveLength(17);
+    expect(after.items!.some((entry) => entry.id === 'm1')).toBe(false);
+    expect(after.total).toBe(17);
+    expect(after.triggerMediaId).toBe('m2');
+    // Second of 17 now, and the one before it is the first, never the picture just trashed
+    expect(after.initialIndex).toBe(1);
+    expect(after.items![after.initialIndex! - 1]!.id).toBe('m0');
+    // Still one list for the pictures and the owner's records
+    expect(after.owned).toBe(after.items);
+    expect(after.originRect).toBeUndefined();
+  });
+
+  it('falls back to the one before when the last goes, and closes when the only one goes', () => {
+    const after = viewerAfterTrash(opened(3, 2), 'm2')!;
+    expect(after.triggerMediaId).toBe('m1');
+    expect(after.initialIndex).toBe(1);
+    expect(after.total).toBe(2);
+    expect(viewerAfterTrash(opened(1, 0), 'm0')).toBeNull();
+  });
+
+  it('keeps the count of a longer library, and counts down only for a picture it knew', () => {
+    const state = { ...opened(48, 0), total: 60 };
+    expect(viewerAfterTrash(state, 'm0')!.total).toBe(59);
+    expect(viewerAfterTrash(state, 'gone')!.total).toBe(60);
   });
 });
