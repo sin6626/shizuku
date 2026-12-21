@@ -30,6 +30,7 @@ import { useCopyImage } from '../lib/use-copy-image';
 import { useViewport } from '../lib/use-viewport';
 import { REST, useWallGestures, type Direction, type Lens } from '../lib/use-wall-gestures';
 import { useViewMode } from '../lib/view-mode';
+import { PUBLIC_IMAGE_CORS } from '../lib/public-image';
 import { BrandMark } from './BrandMark';
 import { dropNumber } from './DropNo';
 import { Icon } from './Icon';
@@ -130,9 +131,11 @@ interface PlateProps {
   readonly zoom: number;
   /** How far the picture on show is pulled down; the ones around it fade as it goes. */
   readonly pull: number;
+  /** Public pictures load as CORS requests (lib/public-image.ts); the library's do not. */
+  readonly crossOrigin: typeof PUBLIC_IMAGE_CORS | undefined;
 }
 
-function Plate({ item, rect, side, zoom, pull }: PlateProps) {
+function Plate({ item, rect, side, zoom, pull, crossOrigin }: PlateProps) {
   const onShow = side === 0;
   const look = lookOf(side);
   const displayRef = useRef<HTMLImageElement>(null);
@@ -159,12 +162,13 @@ function Plate({ item, rect, side, zoom, pull }: PlateProps) {
         backgroundImage: thumbhashUrl ? `url("${thumbhashUrl}")` : undefined,
       }}
     >
-      <img src={item.thumbUrl} alt="" draggable={false} />
+      <img src={item.thumbUrl} alt="" draggable={false} crossOrigin={crossOrigin} />
       {/* The next still is fetched ahead, so it is sharp when its turn comes. GIFs are too heavy for that. */}
       {(onShow || (Math.abs(side) === 1 && item.mediaType === 'image')) && (
         <img
           ref={displayRef}
           src={item.displayUrl}
+          crossOrigin={crossOrigin}
           alt={onShow ? (item.title ?? '') : ''}
           data-testid={onShow ? 'lightbox-display-image' : undefined}
           draggable={false}
@@ -178,7 +182,7 @@ function Plate({ item, rect, side, zoom, pull }: PlateProps) {
           some colour back. Each has its own opacity, so a turn never fights the mouse. */}
       <span className="sz-lift">
         <span className="sz-shade sz-cyan">
-          <img src={item.thumbUrl} alt="" draggable={false} className="sz-mono" />
+          <img src={item.thumbUrl} alt="" draggable={false} crossOrigin={crossOrigin} className="sz-mono" />
         </span>
       </span>
     </div>
@@ -218,10 +222,11 @@ export function MediaLightbox({
         kind: copyFailed ? 'error' : 'done',
         message: copyImage.notice,
         thumbUrl: media.thumbUrl,
+        thumbCrossOrigin: isPublic ? PUBLIC_IMAGE_CORS : undefined,
         duration: copyFailed ? 5000 : 1800,
       });
     }
-  }, [copyFailed, copyImage.notice, media.thumbUrl]);
+  }, [copyFailed, copyImage.notice, isPublic, media.thumbUrl]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport(rootRef);
@@ -756,7 +761,15 @@ export function MediaLightbox({
           }}
         >
           {plates.map(({ item, side, rect }) => (
-            <Plate key={item.id} item={item} side={side} rect={rect} zoom={lens.zoom} pull={pull} />
+            <Plate
+              key={item.id}
+              item={item}
+              side={side}
+              rect={rect}
+              zoom={lens.zoom}
+              pull={pull}
+              crossOrigin={isPublic ? PUBLIC_IMAGE_CORS : undefined}
+            />
           ))}
         </div>
       </div>

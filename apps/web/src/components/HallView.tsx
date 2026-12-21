@@ -60,10 +60,12 @@ function HallWork({
           className="sz-hit"
         />
       </MediaPrint>
-      {/* Only when the floor cannot reflect it (water.css): the same thumbnail, flipped from the horizon down */}
+      {/* Only when the floor cannot reflect it (water.css): the same thumbnail, flipped from the horizon down. Its host
+          refused this thumbnail a CORS answer, so unlike every other public picture (lib/public-image.ts) it is loaded
+          without asking for one: crossOrigin is left out on purpose. */}
       {mirror && (
         <div className="sz-work-mirror" aria-hidden="true">
-          <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} />
+          <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} crossOrigin={undefined} />
         </div>
       )}
       {/* The label under a work, as a gallery hangs it: its number and name, then the day it was kept and its size */}

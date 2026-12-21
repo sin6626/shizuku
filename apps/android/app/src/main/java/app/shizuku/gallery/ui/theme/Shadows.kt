@@ -1,9 +1,9 @@
 package app.shizuku.gallery.ui.theme
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -112,17 +112,17 @@ private class SoftShadowNode(
         val alpha = opacity(palette.isDark).coerceIn(0f, 1f)
         val edge = inset.toPx()
         if (alpha > 0f && size.minDimension > edge * 2) {
-            val paint = Paint().apply {
-                color = if (useSurface) palette.surface else palette.wall
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = (if (useSurface) palette.surface else palette.wall).toArgb()
+                setShadowLayer(
+                    blur.toPx(),
+                    0f,
+                    dropped.toPx(),
+                    palette.shadow.copy(alpha = alpha).toArgb(),
+                )
             }
-            paint.asFrameworkPaint().setShadowLayer(
-                blur.toPx(),
-                0f,
-                dropped.toPx(),
-                palette.shadow.copy(alpha = alpha).toArgb(),
-            )
             drawIntoCanvas {
-                it.drawRoundRect(
+                it.nativeCanvas.drawRoundRect(
                     edge,
                     edge,
                     size.width - edge,

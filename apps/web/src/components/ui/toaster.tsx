@@ -33,6 +33,8 @@ export interface NotifyOptions {
   readonly message: string;
   /** The picture it is about. */
   readonly thumbUrl?: string;
+  /** How that picture is loaded: a public one as a CORS request, so it comes from the cache (lib/public-image.ts). */
+  readonly thumbCrossOrigin?: 'anonymous';
   /** 0..1, drawn as water rising along the bottom edge. */
   readonly progress?: number;
   /** One thing that can still be done about it. */
@@ -48,6 +50,7 @@ export function notify({
   kind = 'plain',
   message,
   thumbUrl,
+  thumbCrossOrigin,
   progress,
   action,
   duration,
@@ -56,7 +59,7 @@ export function notify({
     (toastId) => (
       <div role="status" data-testid="toast" data-kind={kind} className="sz-toast">
         {thumbUrl ? (
-          <img src={thumbUrl} alt="" />
+          <img src={thumbUrl} alt="" crossOrigin={thumbCrossOrigin} />
         ) : kind !== 'plain' ? (
           <span className="sz-toast-icon">
             <Icon icon={KIND_ICON[kind]} />

@@ -7,6 +7,7 @@ import {
   markMediaUrlDecoded,
 } from '../lib/loaded-media';
 import { developSlot } from '../lib/arrival-sweep';
+import { PUBLIC_IMAGE_CORS } from '../lib/public-image';
 import { decodeThumbHashDataUrl } from '../lib/thumbhash';
 
 export interface PrintMedia {
@@ -53,6 +54,7 @@ export function MediaPrint({
   children,
 }: MediaPrintProps) {
   const isLibrary = mode === 'library';
+  const crossOrigin = isLibrary ? undefined : PUBLIC_IMAGE_CORS;
   const targetSrc = item.thumbUrl;
   const colorRef = useRef<HTMLImageElement>(null);
   const printRef = useRef<HTMLDivElement>(null);
@@ -228,11 +230,12 @@ export function MediaPrint({
       data-keep-mono={keepMono ? 'true' : undefined}
     >
       {monoSrc && (keepMono || stage !== 'done') && (
-        <img src={monoSrc} alt="" aria-hidden="true" draggable={false} className="sz-mono" />
+        <img src={monoSrc} alt="" aria-hidden="true" draggable={false} crossOrigin={crossOrigin} className="sz-mono" />
       )}
       <img
         ref={colorRef}
         src={effectiveSrc}
+        crossOrigin={crossOrigin}
         srcSet={useResponsiveSrcSet ? `${item.thumbUrl} 640w, ${item.displayUrl} 1920w` : undefined}
         sizes={useResponsiveSrcSet ? `${Math.round(renderedWidth * 1.15)}px` : undefined}
         alt={item.title ?? ''}
@@ -256,6 +259,7 @@ export function MediaPrint({
           aria-hidden="true"
           draggable={false}
           data-testid="gif-animated-layer"
+          crossOrigin={crossOrigin}
           decoding="async"
           onLoad={() => setGifReady(true)}
           style={{ opacity: gifReady ? 1 : 0 }}
