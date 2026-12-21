@@ -313,7 +313,8 @@ export function MediaLightbox({
   }, [isModal]);
 
   // The page behind is out of reach while the viewer is open, so Tab and a screen reader stay in here. It is given
-  // back before its picture takes the keyboard again.
+  // back before its picture takes the keyboard again. The toasts are not the page: one offers to undo what was just
+  // done in here (ui/toaster.tsx), so they stay reachable.
   const behindRef = useRef<HTMLElement[]>([]);
   const reachBehind = () => {
     for (const el of behindRef.current.splice(0)) {
@@ -326,7 +327,8 @@ export function MediaLightbox({
       return;
     }
     behindRef.current = [...root.parentElement.children].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && el !== root && !el.inert,
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement && el !== root && !el.inert && !el.hasAttribute('data-toaster'),
     );
     for (const el of behindRef.current) {
       el.inert = true;

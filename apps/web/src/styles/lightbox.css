@@ -162,6 +162,14 @@
   visibility: hidden;
 }
 
+/* A toast while the owner works in the viewer (moved to the trash, not saved) hangs at the top right of the light
+   table, under its bar, never over the sheet's title (SHEET_WIDTH, then the toasts' own 24px from the edge) */
+@media (min-width: 860px) {
+  body:has(.sz-lightbox[data-variant="library"]) [data-sonner-toaster] {
+    --offset-right: calc(384px + 24px) !important;
+  }
+}
+
 .sz-lightbox[data-variant="library"][data-zoomed="false"] .sz-near[data-side="0"] {
   cursor: zoom-in;
 }

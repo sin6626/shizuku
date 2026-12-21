@@ -7,20 +7,23 @@ import { Icon } from '../Icon';
 /**
  * Lives once at the root. Toasts stack in the top right corner, under the top bar, so they never
  * cover the batch bar, a dialog's buttons or a token shown once; on a phone they hang from the top.
- * They can be swiped away and pause under the pointer.
+ * They can be swiped away and pause under the pointer. `data-toaster` marks them as reachable over
+ * the viewer, which makes the rest of the page behind it inert: an undo offered there must work.
  */
 export function Toaster() {
   const phone = useMedia(PHONE_QUERY);
   return (
-    <SonnerToaster
-      position={phone ? 'top-center' : 'top-right'}
-      offset={{ top: 72, right: 24 }}
-      mobileOffset={{ top: 68, left: 8, right: 8 }}
-      gap={10}
-      visibleToasts={3}
-      toastOptions={{ unstyled: true }}
-      style={{ '--width': '380px' } as React.CSSProperties}
-    />
+    <div data-toaster>
+      <SonnerToaster
+        position={phone ? 'top-center' : 'top-right'}
+        offset={{ top: 72, right: 24 }}
+        mobileOffset={{ top: 68, left: 8, right: 8 }}
+        gap={10}
+        visibleToasts={3}
+        toastOptions={{ unstyled: true }}
+        style={{ '--width': '380px' } as React.CSSProperties}
+      />
+    </div>
   );
 }
 
