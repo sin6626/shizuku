@@ -42,6 +42,9 @@ export interface MediaPrintProps {
 
 type Stage = 'waiting' | 'developing' | 'done';
 
+/** Longer than any colour's return in the library (`--motion-develop` 180ms, the step back 220ms). */
+const MONO_LINGER_MS = 600;
+
 /** One picture: blue and white while it loads, then it develops into colour. */
 export function MediaPrint({
   item,
@@ -92,6 +95,23 @@ export function MediaPrint({
   });
 
   const [gifReady, setGifReady] = useState(false);
+  // Leaving the blue and white (choosing ends, a picture comes back from the trash), the colour fades back in over
+  // it. The blue and white stays underneath until the colour is whole, or the tile shows its bare backing meanwhile.
+  const [keptMono, setKeptMono] = useState(keepMono);
+  const [monoLingers, setMonoLingers] = useState(false);
+  if (keptMono !== keepMono) {
+    setKeptMono(keepMono);
+    setMonoLingers(keptMono);
+  }
+  const holdsMono = keepMono || monoLingers;
+  useEffect(() => {
+    if (!monoLingers) {
+      return;
+    }
+    // A colour already whole, or one under reduced motion, has no transition to wait for
+    const timer = window.setTimeout(() => setMonoLingers(false), MONO_LINGER_MS);
+    return () => window.clearTimeout(timer);
+  }, [monoLingers]);
   const placeholder = useMemo(
     () => (stage === 'done' && !keepMono ? null : decodeThumbHashDataUrl(item.thumbhash)),
     [item.thumbhash, keepMono, stage],
@@ -229,9 +249,9 @@ export function MediaPrint({
       data-stage={stage}
       data-mode={isLibrary ? 'library' : undefined}
       data-instant={isLibrary && instant ? 'true' : undefined}
-      data-keep-mono={keepMono ? 'true' : undefined}
+      data-keep-mono={holdsMono ? 'true' : undefined}
     >
-      {monoSrc && (keepMono || stage !== 'done') && (
+      {monoSrc && (holdsMono || stage !== 'done') && (
         <img src={monoSrc} alt="" aria-hidden="true" draggable={false} crossOrigin={crossOrigin} className="sz-mono" />
       )}
       <img
@@ -250,7 +270,12 @@ export function MediaPrint({
           }
           developWhenDue();
         }}
-        onTransitionEnd={(event) => event.propertyName === 'opacity' && setStage('done')}
+        onTransitionEnd={(event) => {
+          if (event.propertyName === 'opacity') {
+            setStage('done');
+            setMonoLingers(false);
+          }
+        }}
         data-developed={stage !== 'waiting'}
         className="sz-color"
       />
