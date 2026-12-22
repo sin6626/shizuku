@@ -1,5 +1,6 @@
 package app.shizuku.gallery.ui
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,11 +18,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +47,9 @@ class DockNewCollectionTest {
 
     private var state by mutableStateOf(SampleWall.state)
     private var keyboardHides = 0
+    private val asked = mutableListOf<String>()
+    private var created: ((AdminCollectionDto) -> Unit)? = null
+    private var opened: AdminCollectionDto? = null
     private val keyboard = object : SoftwareKeyboardController {
         override fun show() = Unit
 
@@ -57,6 +67,11 @@ class DockNewCollectionTest {
                         state = state,
                         onOpenSearch = { state = state.copy(searchActive = true) },
                         onCloseSearch = { state = state.copy(searchActive = false, searchQuery = "") },
+                        onCreateCollection = { name, onCreated ->
+                            asked += name
+                            created = onCreated
+                        },
+                        onOpenCollection = { opened = it },
                     )
                 }
             }
@@ -98,6 +113,65 @@ class DockNewCollectionTest {
         pressBack()
         composeRule.onNodeWithContentDescription("合集名").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("新建合集").assertExists()
+    }
+
+    private fun writeName(name: String) {
+        openContents()
+        composeRule.onNodeWithContentDescription("新建合集").performClick()
+        composeRule.onNodeWithContentDescription("合集名").performTextInput(name)
+        composeRule.onNodeWithContentDescription("建好").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun aNewCollectionPutsTheContentsAwayAndOpensIt() {
+        show(oneCollection)
+        writeName("海边")
+        assertEquals(listOf("海边"), asked)
+        val before = keyboardHides
+        val made = SampleWall.collections.first().copy(id = "new", slug = "new", name = "海边")
+        composeRule.runOnIdle { created!!.invoke(made) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("回收站").assertDoesNotExist()
+        assertEquals(made, opened)
+        assertTrue("The keyboard leaves with the sheet", keyboardHides > before)
+    }
+
+    @Test
+    fun aNameThatCouldNotBeSavedStaysToBeSentAgainButNotTwiceAtOnce() {
+        show(oneCollection)
+        writeName("海边")
+        composeRule.runOnIdle { state = state.copy(isMutating = true) }
+        composeRule.onNodeWithContentDescription("建好").performClick()
+        assertEquals("One is still on its way", listOf("海边"), asked)
+
+        composeRule.runOnIdle { state = state.copy(isMutating = false) }
+        composeRule.onNodeWithContentDescription("建好").performClick()
+        assertEquals(listOf("海边", "海边"), asked)
+        composeRule.onNodeWithText("回收站").assertIsDisplayed()
+    }
+
+    @Test
+    fun theLineToWriteOnStaysAboveTheKeyboard() {
+        show(oneCollection)
+        openContents()
+        composeRule.onNodeWithContentDescription("新建合集").performClick()
+        val keyboardHeight = with(composeRule.density) { 400.dp.roundToPx() }
+        composeRule.runOnUiThread {
+            val content = composeRule.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            ViewCompat.dispatchApplyWindowInsets(
+                content,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build(),
+            )
+        }
+        composeRule.waitForIdle()
+        val screen = composeRule.onRoot().fetchSemanticsNode().size.height
+        val line = composeRule.onNodeWithContentDescription("合集名").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("The keyboard covers it: ${line.bottom} of $screen", line.bottom <= screen - keyboardHeight)
+        composeRule.onRoot().captureRoboImage()
     }
 
     @Test

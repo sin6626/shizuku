@@ -11,9 +11,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -218,7 +220,7 @@ internal fun GalleryWall(
                     Colophon(
                         state = state,
                         onBackToTop = {
-                            scope.launch { if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0) }
+                            scope.launch { if (reducedMotion) gridState.scrollToItem(0) else gridState.glideToTop() }
                         },
                     )
                 }
@@ -226,6 +228,27 @@ internal fun GalleryWall(
         }
     }
 }
+
+/**
+ * Back to the top in one glide, however long the wall; for the foot of it, where its last item is on screen. Not `animateScrollToItem`: that guesses the way left from the
+ * number of columns, and with [GRID_COLUMNS] of them every wall looks one row away, so it stops and starts at each row.
+ * A long wall is cut short to its first screens before the glide; nothing is drawn in between.
+ */
+internal suspend fun LazyGridState.glideToTop() {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return
+    val belowTheScreen = last.offset.y + last.size.height + info.afterContentPadding - info.viewportEndOffset
+    scrollToItem(0)
+    var distance = scrollBy(info.viewportSize.height * GLIDE_SCREENS)
+    // A short wall has no more than that: start from where it stood, not from its very end.
+    if (!canScrollForward) distance += scrollBy(-belowTheScreen.coerceAtLeast(0).toFloat())
+    animateScrollBy(-distance, tween(GLIDE_MS, easing = ShizukuTokens.ContinuityEasing))
+    // Rounding on the way can leave a pixel.
+    scrollToItem(0)
+}
+
+private const val GLIDE_SCREENS = 2f
+private const val GLIDE_MS = 600
 
 /** Where a picture hangs in the grid: how many fine columns it spans, how tall its row is, and its row's ends. */
 internal data class WallPlace(val span: Int, val height: Float, val first: Boolean, val last: Boolean)

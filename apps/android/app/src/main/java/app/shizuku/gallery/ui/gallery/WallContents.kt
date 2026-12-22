@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +51,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,7 +105,7 @@ internal fun WallContents(
     onShowAll: () -> Unit,
     onOpenCollection: (AdminCollectionDto) -> Unit,
     onRetryCollections: () -> Unit,
-    onCreateCollection: (String) -> Unit,
+    onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPublicWall: () -> Unit,
@@ -160,6 +164,8 @@ internal fun WallContents(
 
     val colors = ShizukuTheme.colors
     val go: (() -> Unit) -> () -> Unit = { action -> { onDismiss(); action() } }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -171,6 +177,9 @@ internal fun WallContents(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                // Over the keyboard while a collection is being named, and still under the status bar.
+                .statusBarsPadding()
+                .imePadding()
                 .fillMaxWidth()
                 .nestedScroll(pullDown)
                 .graphicsLayer {
@@ -239,7 +248,19 @@ internal fun WallContents(
                             TextAction(label = "合集没加载出来，重试", onClick = onRetryCollections)
 
                         state.collections.isNotEmpty() || !state.collectionsLoading ->
-                            NewCollectionChip(onCreate = onCreateCollection, compact = state.collections.isNotEmpty())
+                            NewCollectionChip(
+                                onCreate = { name ->
+                                    onCreateCollection(name) { created ->
+                                        keyboard?.hide()
+                                        focusManager.clearFocus(force = true)
+                                        onDismiss()
+                                        onOpenCollection(created)
+                                    }
+                                },
+                                compact = state.collections.isNotEmpty(),
+                                keepsName = true,
+                                busy = state.isMutating,
+                            )
                     }
                 }
                 state.collections.forEach { collection ->

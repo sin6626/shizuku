@@ -72,7 +72,7 @@ fun GalleryHomeScreen(
     onBatchSetVisibility: (MediaVisibility) -> Unit,
     onBatchTrash: () -> Unit,
     onQuickAddClick: () -> Unit,
-    onCreateCollection: (String) -> Unit,
+    onCreateCollection: (name: String, onCreated: (AdminCollectionDto) -> Unit) -> Unit,
     pasteBannerVisible: Boolean,
     onPasteFromBanner: () -> Unit,
     onDismissPasteBanner: () -> Unit,

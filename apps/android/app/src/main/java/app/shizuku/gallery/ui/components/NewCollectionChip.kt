@@ -54,6 +54,8 @@ private const val MAX_NAME_LENGTH = 120
  * Stands at the end of a row of [NameChip]s. One tap turns it into the line to write the name on.
  * [compact] is the quiet form for a row that already has names in it: only the plus, at full touch size.
  * [writingWidth] lets a scrolling row give the name line all of its width, so no scrap of a neighbour stays beside it.
+ * With [keepsName] the written name stays until whoever holds the chip takes it away, so a failed try can be sent
+ * again; [busy] holds a second try back while the first is on its way.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,6 +64,8 @@ fun NewCollectionChip(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     writingWidth: Dp = 168.dp,
+    keepsName: Boolean = false,
+    busy: Boolean = false,
 ) {
     val colors = ShizukuTheme.colors
     var name by rememberSaveable { mutableStateOf<String?>(null) }
@@ -117,8 +121,10 @@ fun NewCollectionChip(
         }
     }
     val submit = {
-        name = null
-        if (writing.isNotBlank()) {
+        if (writing.isBlank()) {
+            name = null
+        } else if (!busy) {
+            if (!keepsName) name = null
             onCreate(writing.trim())
         }
     }

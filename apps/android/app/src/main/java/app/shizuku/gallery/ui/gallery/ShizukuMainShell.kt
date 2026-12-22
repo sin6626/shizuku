@@ -484,7 +484,7 @@ fun ShizukuMainContent(
                             }
                         },
                         onQuickAddClick = onQuickAddClick,
-                        onCreateCollection = { name -> onCreateCollection(name, onOpenCollection) },
+                        onCreateCollection = onCreateCollection,
                         pasteBannerVisible = clipboardBannerVisible && wallUncovered,
                         onPasteFromBanner = onPasteFromBanner,
                         onDismissPasteBanner = onDismissPasteBanner,
