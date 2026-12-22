@@ -42,7 +42,7 @@ class UpdateBannerUiTest {
     val composeRule = createComposeRule()
 
     private var state by mutableStateOf(SampleWall.state)
-    private val v015 = UpdateState(UpdateStep.AVAILABLE, LatestRelease("v0.1.5"), showsRow = true)
+    private val v015 = UpdateState(UpdateStep.AVAILABLE, LatestRelease("0.1.5", apkUrl = "", sha256 = ""), showsRow = true)
     private var update by mutableStateOf(v015)
     private var pasteBanner by mutableStateOf(false)
     private val calls = mutableListOf<String>()

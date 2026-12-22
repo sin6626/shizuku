@@ -74,18 +74,18 @@ class UpdateCheckTest {
         nextStart.checkQuietly()!!.join()
         assertEquals(UpdateState(UpdateStep.AVAILABLE, v015, showsRow = false), nextStart.state.value)
 
-        val later = reminder(store, latest = { v015.copy(tagName = "v0.1.6") })
+        val later = reminder(store, latest = { v015.copy(version = "0.1.6") })
         later.checkQuietly()!!.join()
         assertTrue(later.state.value.showsRow)
     }
 
     @Test
     fun olderOrEqualReleaseIsCurrentAndClearsTheOldDownload() = runTest {
-        for (tag in listOf("v0.1.4", "v0.1.3")) {
+        for (version in listOf("0.1.4", "0.1.3")) {
             calls.clear()
-            val reminder = reminder(latest = { v015.copy(tagName = tag) }, installed = "0.1.4-debug")
+            val reminder = reminder(latest = { v015.copy(version = version) }, installed = "0.1.4-debug")
             reminder.checkQuietly()!!.join()
-            assertEquals(tag, UpdateState(UpdateStep.CURRENT), reminder.state.value)
+            assertEquals(version, UpdateState(UpdateStep.CURRENT), reminder.state.value)
             assertEquals(listOf("clear"), calls)
         }
     }
@@ -95,7 +95,7 @@ class UpdateCheckTest {
         val failures = listOf<suspend () -> LatestRelease>(
             { throw IOException("offline") },
             { throw IllegalArgumentException("unreadable body") },
-            { v015.copy(tagName = "latest") },
+            { v015.copy(version = "latest") },
         )
         for (fetch in failures) {
             problems.clear()
@@ -153,14 +153,11 @@ class UpdateCheckTest {
     }
 
     @Test
-    fun theDownloadIsCheckedAgainstGitHubsDigestAndNotFetchedTwice() = runTest {
+    fun theDownloadIsCheckedAgainstItsChecksumAndNotFetchedTwice() = runTest {
         withServer { server ->
             val bytes = ByteArray(200_000) { (it % 251).toByte() }
             val hex = Sha256Hasher.compute(bytes.inputStream()).sha256Hex
-            val release = LatestRelease(
-                "v0.1.5",
-                listOf(ReleaseAsset("shizuku.apk", server.url("/a.apk").toString(), bytes.size.toLong(), "sha256:$hex")),
-            )
+            val release = LatestRelease("0.1.5", server.url("/a.apk").toString(), hex)
             val dir = File(tempFolder.newFolder(), "updates")
             server.enqueue(MockResponse().setBody(Buffer().write(bytes, 0, 90_000)))
             server.enqueue(MockResponse().setResponseCode(404))
@@ -182,10 +179,7 @@ class UpdateCheckTest {
         }
     }
 
-    private val v015 = LatestRelease(
-        "v0.1.5",
-        listOf(ReleaseAsset("shizuku-android-0.1.5-signed.apk", "$DOWNLOADS/v0.1.5/shizuku.apk", 5, "sha256:00")),
-    )
+    private val v015 = LatestRelease("0.1.5", "$RELEASES_URL/download/v0.1.5/shizuku.apk", "00")
     private val calls = mutableListOf<String>()
     private val problems = mutableListOf<String>()
 
@@ -205,39 +199,46 @@ class UpdateCheckTest {
         onProblem = { problems += it },
     )
 
-    private fun releaseJson(apkUrl: String) =
-        """{"tag_name":"v0.1.5","name":"x","assets":[
-            {"name":"SHA256SUMS.txt","browser_download_url":"$DOWNLOADS/v0.1.5/SHA256SUMS.txt","size":99,"digest":"sha256:01"},
-            {"name":"shizuku-android-0.1.5-signed.apk","browser_download_url":"$apkUrl","size":5,"digest":"sha256:02"}]}"""
-
     @Test
-    fun fetchSendsGitHubHeadersAndFindsTheApk() = runTest {
+    fun theNewestReleaseIsReadFromItsChecksumFileNotTheRateLimitedApi() = runTest {
         withServer { server ->
-            server.enqueue(MockResponse().setBody(releaseJson("$DOWNLOADS/v0.1.5/shizuku.apk")))
-            val release = fetchLatestRelease(OkHttpClient(), server.url("/latest").toString())
-            assertEquals("0.1.5", release.version)
-            assertEquals("$DOWNLOADS/v0.1.5/shizuku.apk", release.apk?.url)
+            val sha = "0123456789abcdef".repeat(4)
+            server.enqueue(MockResponse().setBody("$sha  shizuku-android-0.1.10-signed.apk\n"))
+            val releases = server.url("/releases").toString()
+            assertEquals(
+                LatestRelease("0.1.10", "$releases/download/v0.1.10/shizuku-android-0.1.10-signed.apk", sha),
+                fetchLatestRelease(OkHttpClient(), releases),
+            )
             val recorded = server.takeRequest()
-            assertEquals("application/vnd.github+json", recorded.getHeader("Accept"))
+            assertEquals("/releases/latest/download/SHA256SUMS.txt", recorded.path)
             assertEquals("Shizuku-Android", recorded.getHeader("User-Agent"))
         }
+        assertTrue(RELEASES_URL, RELEASES_URL.startsWith("https://github.com/"))
     }
 
     @Test
-    fun fetchRejectsUnreadableBodyAndRaisesIOExceptionOnHttpError() = runTest {
+    fun fetchRejectsUnreadableBodyAndTellsARefusalFromAnythingElse() = runTest {
         withServer { server ->
-            server.enqueue(MockResponse().setBody("""{"message":"Not Found"}"""))
-            server.enqueue(MockResponse().setBody("""{"tag_name":"v0.1.5","assets":[]}"""))
-            server.enqueue(MockResponse().setBody(releaseJson("https://evil.example/x.apk")))
-            server.enqueue(MockResponse().setResponseCode(503))
-            val url = server.url("/latest").toString()
+            server.enqueue(MockResponse().setBody("<html>sign in to this wifi</html>"))
+            server.enqueue(MockResponse().setBody("${"0".repeat(64)}  ../../evil.apk"))
+            server.enqueue(MockResponse().setResponseCode(403))
+            val url = server.url("/releases").toString()
 
-            repeat(3) {
+            repeat(2) {
                 val err = runCatching { fetchLatestRelease(OkHttpClient(), url) }.exceptionOrNull()
                 assertTrue("unreadable release must be rejected, got $err", err is IllegalArgumentException)
             }
             val err = runCatching { fetchLatestRelease(OkHttpClient(), url) }.exceptionOrNull()
-            assertTrue("HTTP 503 must be an IOException, got $err", err is IOException)
+            assertEquals(403, (err as? GitHubRefusedException)?.code)
+        }
+    }
+
+    @Test
+    fun aRefusalIsNotCalledAMissingConnection() = runTest {
+        for ((failure, words) in listOf(GitHubRefusedException(403) to "拒绝", IOException("offline") to "连不上")) {
+            problems.clear()
+            reminder(latest = { throw failure }).proceed()!!.join()
+            assertTrue("$problems", problems.single().contains(words))
         }
     }
 
@@ -257,9 +258,5 @@ class UpdateCheckTest {
         return ShizukuConfigStore(
             PreferenceDataStoreFactory.create(scope = storeScope.backgroundScope, produceFile = { file }),
         )
-    }
-
-    private companion object {
-        const val DOWNLOADS = "https://github.com/sin6626/shizuku/releases/download"
     }
 }

@@ -120,6 +120,9 @@ describe('Android Release workflow, CI verification, and R8 configuration', () =
     // Size summary + SHA256SUMS.txt + artifact upload
     const packageStep = buildSteps.find((s) => s.id === 'package');
     expect(packageStep?.run).toContain('SHA256SUMS.txt');
+    // The app reads the newest version from this line (UpdateCheck.kt CHECKSUM_LINE): two spaces, this file name.
+    expect(packageStep?.run).toContain("printf '%s  %s\\n' \"${sha256}\" \"${apk_filename}\"");
+    expect(packageStep?.run).toContain('apk_filename="shizuku-android-${VERSION_NAME}-${SIGNING_MODE}.apk"');
     expect(packageStep?.run).toContain('GITHUB_STEP_SUMMARY');
     expect(packageStep?.run).toContain('RELEASE_NOTES.md');
 

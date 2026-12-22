@@ -7,7 +7,6 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import app.shizuku.gallery.core.config.ShizukuConfigStore
 import app.shizuku.gallery.core.network.Sha256Hasher
-import app.shizuku.gallery.core.network.ShizukuJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,34 +17,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
 
-const val LATEST_RELEASE_URL = "https://api.github.com/repos/sin6626/shizuku/releases/latest"
+const val RELEASES_URL = "https://github.com/sin6626/shizuku/releases"
 
-@Serializable
+/** The newest release, as its checksum file names it. */
 data class LatestRelease(
-    @SerialName("tag_name") val tagName: String,
-    val assets: List<ReleaseAsset> = emptyList(),
+    val version: String,
+    val apkUrl: String,
+    val sha256: String,
 ) {
-    val version: String get() = tagName.removePrefix("v")
-
-    /** The one file a phone installs; the release also carries its checksums. */
-    val apk: ReleaseAsset? get() = assets.firstOrNull { it.name.endsWith(".apk") }
+    val tagName: String get() = "v$version"
 }
 
-@Serializable
-data class ReleaseAsset(
-    val name: String,
-    @SerialName("browser_download_url") val url: String,
-    val size: Long,
-    /** `sha256:<hex>`, worked out by GitHub when the file was uploaded. */
-    val digest: String,
-)
+/** GitHub was reached and said no, which is not the same news as not reaching it. */
+class GitHubRefusedException(val code: Int) : IOException("GitHub 返回 HTTP $code")
+
+/** `<sha256>  shizuku-android-<version>-signed.apk`, as `android-release.yml` writes it. */
+private val CHECKSUM_LINE = Regex("""([0-9a-f]{64})  (shizuku-android-(\d+(?:\.\d+)*)-signed\.apk)""")
 
 private val VERSION_PATTERN = Regex("""\d+(\.\d+)*""")
 
@@ -65,27 +57,30 @@ fun isNewerRelease(tag: String, installedVersion: String): Boolean {
     return false
 }
 
-/** Network or HTTP trouble throws [IOException]; a body we cannot read throws [IllegalArgumentException]. */
-suspend fun fetchLatestRelease(httpClient: OkHttpClient, url: String = LATEST_RELEASE_URL): LatestRelease {
+/**
+ * Reads the newest release from its checksum file, an ordinary download. Not from GitHub's API: that allows 60 looks an
+ * hour per address, and everybody behind one VPN exit shares them.
+ *
+ * Network or HTTP trouble throws [IOException]; a body we cannot read throws [IllegalArgumentException].
+ */
+suspend fun fetchLatestRelease(httpClient: OkHttpClient, releasesUrl: String = RELEASES_URL): LatestRelease {
     val request = Request.Builder()
-        .url(url)
-        .header("Accept", "application/vnd.github+json")
+        .url("$releasesUrl/latest/download/SHA256SUMS.txt")
         .header("User-Agent", "Shizuku-Android")
         .build()
     val body = withContext(Dispatchers.IO) {
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("GitHub releases/latest 返回 HTTP ${response.code}")
+            if (!response.isSuccessful) throw GitHubRefusedException(response.code)
             response.body?.string().orEmpty()
         }
     }
-    val release = ShizukuJson.decodeFromString(LatestRelease.serializer(), body)
-    val apk = requireNotNull(release.apk) { "发布 ${release.tagName} 里没有安装包" }
-    require(apk.url.startsWith("https://github.com/")) { "安装包地址不是 GitHub: '${apk.url}'" }
-    return release
+    val line = requireNotNull(CHECKSUM_LINE.matchEntire(body.trim())) { "校验文件读不懂: '${body.take(200)}'" }
+    val (sha256, file, version) = line.destructured
+    return LatestRelease(version = version, apkUrl = "$releasesUrl/download/v$version/$file", sha256 = sha256)
 }
 
 /**
- * Downloads the release's APK into [dir] and checks it against GitHub's own SHA-256, so a cut-off or altered file
+ * Downloads the release's APK into [dir] and checks it against its published SHA-256, so a cut-off or altered file
  * never reaches the installer. One already there and whole is used as it is.
  */
 suspend fun downloadReleaseApk(
@@ -94,16 +89,16 @@ suspend fun downloadReleaseApk(
     dir: File,
     onPercent: (Int) -> Unit,
 ): File = withContext(Dispatchers.IO) {
-    val apk = requireNotNull(release.apk) { "发布 ${release.tagName} 里没有安装包" }
-    val expected = apk.digest.removePrefix("sha256:")
     val file = File(dir, "shizuku-${release.version}.apk")
-    if (file.length() > 0 && file.sha256() == expected) return@withContext file
+    if (file.length() > 0 && file.sha256() == release.sha256) return@withContext file
 
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("建不了更新文件夹")
-    val request = Request.Builder().url(apk.url).header("User-Agent", "Shizuku-Android").build()
+    val request = Request.Builder().url(release.apkUrl).header("User-Agent", "Shizuku-Android").build()
     httpClient.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) throw IOException("下载安装包返回 HTTP ${response.code}")
-        val source = response.body?.byteStream() ?: throw IOException("下载安装包没有内容")
+        if (!response.isSuccessful) throw GitHubRefusedException(response.code)
+        val body = response.body ?: throw IOException("下载安装包没有内容")
+        val source = body.byteStream()
+        val size = body.contentLength()
         file.outputStream().use { sink ->
             val buffer = ByteArray(64 * 1024)
             var written = 0L
@@ -113,11 +108,11 @@ suspend fun downloadReleaseApk(
                 if (read < 0) break
                 sink.write(buffer, 0, read)
                 written += read
-                if (apk.size > 0) onPercent((written * 100 / apk.size).toInt().coerceIn(0, 100))
+                if (size > 0) onPercent((written * 100 / size).toInt().coerceIn(0, 100))
             }
         }
     }
-    if (file.length() == 0L || file.sha256() != expected) {
+    if (file.length() == 0L || file.sha256() != release.sha256) {
         file.delete()
         throw IOException("安装包不完整，校验没通过")
     }
@@ -222,7 +217,7 @@ class UpdateReminder(
                 }
             } catch (err: IOException) {
                 Log.w(TAG, "检查新版本时网络失败", err)
-                if (asked) onProblem("连不上 GitHub，没查到新版本")
+                if (asked) onProblem(reason(err))
                 UpdateState()
             } catch (err: IllegalArgumentException) {
                 // Includes kotlinx SerializationException and an unreadable tag: GitHub answered something we cannot read.
@@ -245,7 +240,7 @@ class UpdateReminder(
             } catch (err: IOException) {
                 Log.w(TAG, "下载新版本失败", err)
                 _state.update { it.copy(step = UpdateStep.AVAILABLE) }
-                onProblem("新版本没下载成，再点一次重试")
+                onProblem("没下载成：${reason(err)}")
             } catch (err: ActivityNotFoundException) {
                 Log.e(TAG, "打不开系统安装器", err)
                 onProblem("打不开系统安装器")
@@ -258,6 +253,11 @@ class UpdateReminder(
         val shown = _state.value.takeIf { it.showsRow }?.release ?: return null
         _state.update { it.copy(showsRow = false) }
         return scope.launch { configStore.setDismissedReleaseTag(shown.tagName) }
+    }
+
+    private fun reason(err: IOException): String = when (err) {
+        is GitHubRefusedException -> "GitHub 拒绝了（${err.code}），过会儿再试"
+        else -> "连不上 GitHub，看看网络或 VPN"
     }
 
     private companion object {
