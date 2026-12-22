@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,12 +28,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.IconAction
+import app.shizuku.gallery.ui.theme.LocalGlassPress
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.followsFinger
 import app.shizuku.gallery.ui.theme.glass
 import app.shizuku.gallery.ui.theme.glassFade
-import app.shizuku.gallery.ui.theme.pressesGlass
 import app.shizuku.gallery.ui.theme.rememberGlassPress
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -119,54 +121,56 @@ private fun DockBanner(
         label = "dockBanner",
     ) {
         val press = rememberGlassPress()
-        Row(
-            modifier = glassFade(fade, if (reducedMotion) fade else tween(motion / 2, easing = ease))
-                .padding(bottom = ShizukuTokens.Space8)
-                .fillMaxWidth()
-                .height(BannerHeight)
-                .pressesGlass(press)
-                .glass(RoundedRectangle(DockCorner), press = press)
-                .padding(start = ShizukuTokens.Space4),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        CompositionLocalProvider(LocalGlassPress provides press) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(ShizukuTokens.TouchTarget)
-                    .clip(Capsule())
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space12),
+                modifier = glassFade(fade, if (reducedMotion) fade else tween(motion / 2, easing = ease))
+                    .padding(bottom = ShizukuTokens.Space8)
+                    .fillMaxWidth()
+                    .height(BannerHeight)
+                    .followsFinger(press)
+                    .glass(RoundedRectangle(DockCorner), press = press)
+                    .padding(start = ShizukuTokens.Space4),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.inkSecondary,
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = action,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accentInk,
-                    maxLines = 1,
-                )
-            }
-            // Same column as the blue drop below it.
-            Box(modifier = Modifier.width(DockRowHeight), contentAlignment = Alignment.Center) {
-                IconAction(
-                    icon = ShizukuIcons.Close,
-                    label = closeLabel,
-                    tint = colors.inkTertiary,
-                    onClick = onDismiss,
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(ShizukuTokens.TouchTarget)
+                        .clip(Capsule())
+                        .clickable(role = Role.Button, onClick = onAction)
+                        .padding(start = ShizukuTokens.Space12, end = ShizukuTokens.Space12),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colors.inkSecondary,
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = action,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accentInk,
+                        maxLines = 1,
+                    )
+                }
+                // Same column as the blue drop below it.
+                Box(modifier = Modifier.width(DockRowHeight), contentAlignment = Alignment.Center) {
+                    IconAction(
+                        icon = ShizukuIcons.Close,
+                        label = closeLabel,
+                        tint = colors.inkTertiary,
+                        onClick = onDismiss,
+                    )
+                }
             }
         }
     }

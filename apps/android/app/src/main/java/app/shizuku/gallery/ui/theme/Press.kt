@@ -3,8 +3,6 @@ package app.shizuku.gallery.ui.theme
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -15,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -29,8 +28,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.components.rememberReducedMotion
@@ -79,22 +80,39 @@ private fun give(): Dp = if (rememberReducedMotion()) 0.dp else 5.dp
 private class PressNode(
     private val interactions: InteractionSource,
     private val look: PressFeedback,
-) : Modifier.Node(), DrawModifierNode {
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private lateinit var motion: PressMotion
     private var focused by mutableStateOf(false)
+
+    /** The glass this control lies on, while it is being held down through it. */
+    private var held: GlassPress? = null
 
     override fun onAttach() {
         motion = PressMotion(coroutineScope)
         coroutineScope.launch {
             interactions.interactions.collect { interaction ->
                 when (interaction) {
-                    is PressInteraction.Press -> motion.press()
-                    is PressInteraction.Release, is PressInteraction.Cancel -> motion.release()
+                    is PressInteraction.Press -> {
+                        motion.press()
+                        held = currentValueOf(LocalGlassPress)?.also { it.press() }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        motion.release()
+                        letGo()
+                    }
                     is FocusInteraction.Focus -> focused = true
                     is FocusInteraction.Unfocus -> focused = false
                 }
             }
         }
+    }
+
+    /** A control can be taken away under the finger (search takes the dock over): the glass must not stay down. */
+    override fun onDetach() = letGo()
+
+    private fun letGo() {
+        held?.release()
+        held = null
     }
 
     override fun ContentDrawScope.draw() {
@@ -153,7 +171,8 @@ internal class PressMotion(private val scope: CoroutineScope) {
 
 /**
  * A finger on a drop of glass: the whole drop swells a little and lights up under it, whichever of its controls was
- * touched. [Modifier.pressesGlass] on what holds the controls feels it; the glass itself shows it.
+ * touched. The controls tell it through [LocalGlassPress], since only they know a real press: Compose lets a control
+ * that is off swallow the touch like any other. [Modifier.followsFinger] on what holds them says where the finger is.
  */
 @Stable
 class GlassPress internal constructor(scope: CoroutineScope, private val still: Boolean) {
@@ -168,14 +187,11 @@ class GlassPress internal constructor(scope: CoroutineScope, private val still: 
 
     val scale: Float get() = if (still) 1f else 1f + SWELL * motion.amount
 
-    internal fun press(position: Offset) {
+    internal fun moveTo(position: Offset) {
         at = position
-        motion.press()
     }
 
-    internal fun move(position: Offset) {
-        at = position
-    }
+    internal fun press() = motion.press()
 
     internal fun release() = motion.release()
 
@@ -184,6 +200,9 @@ class GlassPress internal constructor(scope: CoroutineScope, private val still: 
     }
 }
 
+/** Provided around the controls that lie on one piece of glass. */
+val LocalGlassPress = staticCompositionLocalOf<GlassPress?> { null }
+
 @Composable
 fun rememberGlassPress(): GlassPress {
     val scope = rememberCoroutineScope()
@@ -191,19 +210,11 @@ fun rememberGlassPress(): GlassPress {
     return remember(scope, still) { GlassPress(scope, still) }
 }
 
-/** Only answers a touch one of the controls inside took: bare glass and controls that are off stay quiet. */
-fun Modifier.pressesGlass(press: GlassPress): Modifier = pointerInput(press) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-        if (!down.isConsumed) return@awaitEachGesture
-        press.press(down.position)
-        try {
-            do {
-                val event = awaitPointerEvent(PointerEventPass.Final)
-                event.changes.firstOrNull { it.id == down.id && it.pressed }?.let { press.move(it.position) }
-            } while (event.changes.any { it.pressed })
-        } finally {
-            press.release()
+/** Watches without taking anything from the controls inside. */
+fun Modifier.followsFinger(press: GlassPress): Modifier = pointerInput(press) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed }?.let { press.moveTo(it.position) }
         }
     }
 }

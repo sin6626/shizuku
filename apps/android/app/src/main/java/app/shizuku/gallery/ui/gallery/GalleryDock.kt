@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,13 +59,14 @@ import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.theme.GlassTint
+import app.shizuku.gallery.ui.theme.LocalGlassPress
 import app.shizuku.gallery.ui.theme.ShizukuDataFont
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.followsFinger
 import app.shizuku.gallery.ui.theme.glass
 import app.shizuku.gallery.ui.theme.glassFade
-import app.shizuku.gallery.ui.theme.pressesGlass
 import app.shizuku.gallery.ui.theme.rememberGlassPress
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -143,60 +145,62 @@ internal fun GalleryDock(
         }
         Row(verticalAlignment = Alignment.Bottom) {
             val press = rememberGlassPress()
-            Box(modifier = Modifier.weight(1f).pressesGlass(press)) {
-                // The glass is a plate under the words, not a modifier of the content that changes: the crossfade's
-                // layers and the clip AnimatedContent adds while it changes size would otherwise wrap the glass, and
-                // for that whole change it lost its bend and turned milky white.
-                Box(modifier = Modifier.matchParentSize().glass(RoundedRectangle(DockCorner), press = press))
-                AnimatedContent(
-                    targetState = mode,
-                    // Swells with its plate, so the words stay where they lie on the glass.
-                    modifier = Modifier.fillMaxWidth().graphicsLayer {
-                        scaleX = press.scale
-                        scaleY = press.scale
-                    },
-                    transitionSpec = {
-                        fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
-                            fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
-                            SizeTransform { _, _ -> tween(motion, easing = ShizukuTokens.ContinuityEasing) }
-                    },
-                    contentAlignment = Alignment.BottomCenter,
-                    label = "dock",
-                ) { shown ->
-                    when (shown) {
-                        DockMode.PLACE -> Row(
-                            modifier = Modifier.height(DockRowHeight).padding(start = 4.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                Place(state = state, onClick = onOpenContents)
+            CompositionLocalProvider(LocalGlassPress provides press) {
+                Box(modifier = Modifier.weight(1f).followsFinger(press)) {
+                    // The glass is a plate under the words, not a modifier of the content that changes: the crossfade's
+                    // layers and the clip AnimatedContent adds while it changes size would otherwise wrap the glass, and
+                    // for that whole change it lost its bend and turned milky white.
+                    Box(modifier = Modifier.matchParentSize().glass(RoundedRectangle(DockCorner), press = press))
+                    AnimatedContent(
+                        targetState = mode,
+                        // Swells with its plate, so the words stay where they lie on the glass.
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                            scaleX = press.scale
+                            scaleY = press.scale
+                        },
+                        transitionSpec = {
+                            fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
+                                fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
+                                SizeTransform { _, _ -> tween(motion, easing = ShizukuTokens.ContinuityEasing) }
+                        },
+                        contentAlignment = Alignment.BottomCenter,
+                        label = "dock",
+                    ) { shown ->
+                        when (shown) {
+                            DockMode.PLACE -> Row(
+                                modifier = Modifier.height(DockRowHeight).padding(start = 4.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    Place(state = state, onClick = onOpenContents)
+                                }
+                                IconAction(icon = ShizukuIcons.Search, label = "搜索", tint = ShizukuTheme.colors.ink, onClick = onOpenSearch)
+                                // Both ways in, one tap each: what was just copied here, and the photo picker in the drop.
+                                IconAction(
+                                    icon = ShizukuIcons.ClipboardPaste,
+                                    label = "粘贴图片",
+                                    tint = ShizukuTheme.colors.ink,
+                                    onClick = onPasteManually,
+                                )
                             }
-                            IconAction(icon = ShizukuIcons.Search, label = "搜索", tint = ShizukuTheme.colors.ink, onClick = onOpenSearch)
-                            // Both ways in, one tap each: what was just copied here, and the photo picker in the drop.
-                            IconAction(
-                                icon = ShizukuIcons.ClipboardPaste,
-                                label = "粘贴图片",
-                                tint = ShizukuTheme.colors.ink,
-                                onClick = onPasteManually,
+
+                            DockMode.SEARCH -> SearchRow(
+                                query = state.searchQuery,
+                                onQueryChange = onSearchQueryChange,
+                                onClose = onCloseSearch,
                             )
-                        }
 
-                        DockMode.SEARCH -> SearchRow(
-                            query = state.searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            onClose = onCloseSearch,
-                        )
-
-                        // Choosing: the capsule stretches over the blue drop into the batch bar.
-                        DockMode.SELECTION -> Row(
-                            modifier = Modifier.height(BatchBarHeight).padding(horizontal = ShizukuTokens.Space4),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
-                            BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
-                            BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
-                            BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
-                            BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
+                            // Choosing: the capsule stretches over the blue drop into the batch bar.
+                            DockMode.SELECTION -> Row(
+                                modifier = Modifier.height(BatchBarHeight).padding(horizontal = ShizukuTokens.Space4),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val enabled = !state.isMutating && state.selectedMediaIds.isNotEmpty()
+                                BatchAction("归集", ShizukuIcons.FolderPlus, enabled, onBatchCollect)
+                                BatchAction("公开", ShizukuIcons.Eye, enabled, { onBatchSetVisibility(MediaVisibility.PUBLIC) })
+                                BatchAction("仅自己可见", ShizukuIcons.Lock, enabled, { onBatchSetVisibility(MediaVisibility.PRIVATE) })
+                                BatchAction("删除", ShizukuIcons.Trash, enabled, onBatchTrash, ShizukuTheme.colors.danger)
+                            }
                         }
                     }
                 }
@@ -213,16 +217,18 @@ internal fun GalleryDock(
                 Row(modifier = glassFade(tween(motion / 2), tween(motion / 2))) {
                     Spacer(modifier = Modifier.size(DockDropGap))
                     val dropPress = rememberGlassPress()
-                    Box(
-                        modifier = Modifier
-                            .size(DockRowHeight)
-                            .pressesGlass(dropPress)
-                            .glass(Capsule(), GlassTint.Blue, dropPress)
-                            .clip(Capsule())
-                            .clickable(role = Role.Button, onClick = onQuickAddClick),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(imageVector = ShizukuIcons.Plus, contentDescription = "收图", tint = ShizukuTheme.colors.onAccent)
+                    CompositionLocalProvider(LocalGlassPress provides dropPress) {
+                        Box(
+                            modifier = Modifier
+                                .size(DockRowHeight)
+                                .followsFinger(dropPress)
+                                .glass(Capsule(), GlassTint.Blue, dropPress)
+                                .clip(Capsule())
+                                .clickable(role = Role.Button, onClick = onQuickAddClick),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(imageVector = ShizukuIcons.Plus, contentDescription = "收图", tint = ShizukuTheme.colors.onAccent)
+                        }
                     }
                 }
             }

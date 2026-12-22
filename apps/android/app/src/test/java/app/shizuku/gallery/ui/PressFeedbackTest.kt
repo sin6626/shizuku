@@ -6,6 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -20,9 +24,10 @@ import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.GlassPress
+import app.shizuku.gallery.ui.theme.LocalGlassPress
 import app.shizuku.gallery.ui.theme.PressFeedback
 import app.shizuku.gallery.ui.theme.ShizukuTheme
-import app.shizuku.gallery.ui.theme.pressesGlass
+import app.shizuku.gallery.ui.theme.followsFinger
 import app.shizuku.gallery.ui.theme.rememberGlassPress
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -54,13 +59,16 @@ class PressFeedbackTest {
     fun theWholeDropAnswersAControlInsideItFollowsTheFingerAndLetsGo() {
         lateinit var press: GlassPress
         var taps = 0
+        var shown by mutableStateOf(true)
         composeRule.setContent {
             ShizukuTheme {
                 press = rememberGlassPress()
-                Row(modifier = Modifier.testTag("drop").pressesGlass(press)) {
-                    Box(Modifier.size(48.dp))
-                    Box(Modifier.size(48.dp).clickable { taps++ })
-                    Box(Modifier.size(48.dp).clickable(enabled = false) { taps++ })
+                CompositionLocalProvider(LocalGlassPress provides press) {
+                    Row(modifier = Modifier.testTag("drop").followsFinger(press)) {
+                        Box(Modifier.size(48.dp))
+                        if (shown) Box(Modifier.size(48.dp).clickable { taps++ })
+                        Box(Modifier.size(48.dp).clickable(enabled = false) { taps++ })
+                    }
                 }
             }
         }
@@ -87,6 +95,13 @@ class PressFeedbackTest {
         composeRule.waitForIdle()
         assertEquals(0f, press.amount, 0.001f)
         assertEquals(1, taps)
+
+        drop.performTouchInput { down(spot(1)) }
+        composeRule.waitForIdle()
+        assertEquals(1f, press.amount, 0.001f)
+        composeRule.runOnIdle { shown = false }
+        composeRule.waitForIdle()
+        assertEquals("A control taken away while held lets the glass go", 0f, press.amount, 0.001f)
     }
 
     @Test

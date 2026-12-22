@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,13 +46,14 @@ import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.ui.gallery.ratio
 import app.shizuku.gallery.ui.gallery.thumbRequest
+import app.shizuku.gallery.ui.theme.LocalGlassPress
 import app.shizuku.gallery.ui.theme.ShizukuDataFont
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
+import app.shizuku.gallery.ui.theme.followsFinger
 import app.shizuku.gallery.ui.theme.glass
-import app.shizuku.gallery.ui.theme.pressesGlass
 import app.shizuku.gallery.ui.theme.rememberGlassPress
 import coil3.compose.AsyncImage
 import com.kyant.shapes.Capsule
@@ -75,16 +77,18 @@ internal fun ViewerChrome(
         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
     ) {
         val backPress = rememberGlassPress()
-        Box(
-            modifier = Modifier
-                .size(GlassHeight)
-                .pressesGlass(backPress)
-                .glass(Capsule(), press = backPress)
-                .clip(Capsule())
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(imageVector = ShizukuIcons.ArrowLeft, contentDescription = "返回", tint = colors.ink)
+        CompositionLocalProvider(LocalGlassPress provides backPress) {
+            Box(
+                modifier = Modifier
+                    .size(GlassHeight)
+                    .followsFinger(backPress)
+                    .glass(Capsule(), press = backPress)
+                    .clip(Capsule())
+                    .clickable(role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(imageVector = ShizukuIcons.ArrowLeft, contentDescription = "返回", tint = colors.ink)
+            }
         }
         Box(
             modifier = Modifier
@@ -97,17 +101,19 @@ internal fun ViewerChrome(
         }
         Spacer(modifier = Modifier.weight(1f))
         val switchPress = rememberGlassPress()
-        Row(
-            modifier = Modifier
-                .height(GlassHeight)
-                .pressesGlass(switchPress)
-                .glass(Capsule(), press = switchPress)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Word("私密", chosen = !isPublic, enabled = visibilityEnabled, onClick = onToggleVisibility)
-            Text(text = "·", fontSize = 15.sp, color = colors.inkTertiary)
-            Word("公开", chosen = isPublic, enabled = visibilityEnabled, onClick = onToggleVisibility)
+        CompositionLocalProvider(LocalGlassPress provides switchPress) {
+            Row(
+                modifier = Modifier
+                    .height(GlassHeight)
+                    .followsFinger(switchPress)
+                    .glass(Capsule(), press = switchPress)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Word("私密", chosen = !isPublic, enabled = visibilityEnabled, onClick = onToggleVisibility)
+                Text(text = "·", fontSize = 15.sp, color = colors.inkTertiary)
+                Word("公开", chosen = isPublic, enabled = visibilityEnabled, onClick = onToggleVisibility)
+            }
         }
     }
 }
