@@ -18,11 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
@@ -61,29 +57,25 @@ internal fun ClipboardPasteBanner(
 )
 
 /**
- * The same row when a newer release is out. The whole row downloads except the cross. Once [version] goes
- * null the row still reads the last one while it closes.
+ * The same row when a newer release is out. The whole row moves the update on (download, then
+ * install) except the cross; while it downloads, the word at its end is how far it got.
  */
 @Composable
 internal fun UpdateBanner(
-    version: String?,
+    update: UpdateState,
     visible: Boolean,
     reducedMotion: Boolean,
-    onDownload: () -> Unit,
+    onProceed: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var lastVersion by remember { mutableStateOf(version) }
-    SideEffect {
-        if (version != null) lastVersion = version
-    }
     DockBanner(
-        visible = visible && version != null,
+        visible = visible,
         reducedMotion = reducedMotion,
         icon = ShizukuIcons.Info,
-        text = "有新版本 ${version ?: lastVersion}",
-        action = "下载",
+        text = "有新版本 ${update.release?.version.orEmpty()}",
+        action = update.action,
         closeLabel = "关闭更新提示",
-        onAction = onDownload,
+        onAction = onProceed,
         onDismiss = onDismiss,
     )
 }

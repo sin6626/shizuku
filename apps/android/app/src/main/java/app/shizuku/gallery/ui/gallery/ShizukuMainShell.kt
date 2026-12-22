@@ -65,6 +65,7 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
 import app.shizuku.gallery.core.network.ShizukuApiClient
 import app.shizuku.gallery.core.share.needsStoragePermission
+import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.ChoiceSheet
 import app.shizuku.gallery.ui.components.TextAction
 import app.shizuku.gallery.ui.components.rememberReducedMotion
@@ -97,7 +98,7 @@ fun ShizukuMainShell(
     val clipboardBannerVisible by controller.clipboard.bannerVisible.collectAsState()
     val clipboardIngestState by controller.clipboard.ingestSheetState.collectAsState()
     val copyImageStatus by controller.viewerExport.copyImageStatus.collectAsState()
-    val updateRelease by controller.update.release.collectAsState()
+    val update by controller.update.state.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20),
@@ -225,8 +226,8 @@ fun ShizukuMainShell(
         onIngestNoteChange = controller.clipboard::updateIngestNote,
         onSubmitIngest = controller.clipboard::submitIngest,
         onDismissIngest = controller.clipboard::dismissIngestSheet,
-        updateVersion = updateRelease?.tagName?.removePrefix("v"),
-        onDownloadUpdate = { updateRelease?.let { openReleasePage(context, it.htmlUrl, controller) } },
+        update = update,
+        onProceedUpdate = { controller.update.proceed() },
         onDismissUpdate = { controller.update.dismiss() },
     )
 }
@@ -310,8 +311,8 @@ fun ShizukuMainContent(
     onIngestNoteChange: (String) -> Unit = {},
     onSubmitIngest: () -> Unit = {},
     onDismissIngest: () -> Unit = {},
-    updateVersion: String? = null,
-    onDownloadUpdate: () -> Unit = {},
+    update: UpdateState = UpdateState(),
+    onProceedUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -488,8 +489,8 @@ fun ShizukuMainContent(
                         onPasteFromBanner = onPasteFromBanner,
                         onDismissPasteBanner = onDismissPasteBanner,
                         onPasteManually = onPasteManually,
-                        updateVersion = updateVersion.takeIf { wallUncovered },
-                        onDownloadUpdate = onDownloadUpdate,
+                        update = update.copy(showsRow = update.showsRow && wallUncovered),
+                        onProceedUpdate = onProceedUpdate,
                         onDismissUpdate = onDismissUpdate,
                     )
                 }
@@ -551,6 +552,8 @@ fun ShizukuMainContent(
                 onClearForwardCache = onClearForwardCache,
                 onOpenQueueSheet = onOpenQueueSheet,
                 onOpenTrash = onOpenTrash,
+                update = update,
+                onProceedUpdate = onProceedUpdate,
                 modifier = Modifier.graphicsLayer {
                     if (!reducedMotion && settingsBackProgress > 0f) {
                         translationX = size.width * settingsBackProgress * 0.28f
@@ -712,16 +715,6 @@ private fun copyPublicMediaLink(
 private fun openPublicWall(context: Context, serverBaseUrl: String, controller: GalleryController) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${ServerUrlNormalizer.normalize(serverBaseUrl)}/")))
-    } catch (_: ActivityNotFoundException) {
-        controller.showMessage("没有能打开网页的应用", isError = true)
-    }
-}
-
-/** Remembers the tag only once the page really opened, so a phone without a browser keeps the row. */
-private fun openReleasePage(context: Context, url: String, controller: GalleryController) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        controller.update.dismiss()
     } catch (_: ActivityNotFoundException) {
         controller.showMessage("没有能打开网页的应用", isError = true)
     }

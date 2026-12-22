@@ -15,8 +15,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import app.shizuku.gallery.BuildConfig
 import app.shizuku.gallery.core.config.ThemeMode
+import app.shizuku.gallery.core.update.LatestRelease
+import app.shizuku.gallery.core.update.UpdateState
+import app.shizuku.gallery.core.update.UpdateStep
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -37,7 +42,8 @@ class UpdateBannerUiTest {
     val composeRule = createComposeRule()
 
     private var state by mutableStateOf(SampleWall.state)
-    private var version by mutableStateOf<String?>("0.1.5")
+    private val v015 = UpdateState(UpdateStep.AVAILABLE, LatestRelease("v0.1.5"), showsRow = true)
+    private var update by mutableStateOf(v015)
     private var pasteBanner by mutableStateOf(false)
     private val calls = mutableListOf<String>()
 
@@ -48,14 +54,11 @@ class UpdateBannerUiTest {
                     state = state,
                     clipboardBannerVisible = pasteBanner,
                     onDismissPasteBanner = { pasteBanner = false },
-                    updateVersion = version,
-                    onDownloadUpdate = {
-                        calls += "download"
-                        version = null
-                    },
+                    update = update,
+                    onProceedUpdate = { calls += "proceed" },
                     onDismissUpdate = {
                         calls += "dismiss"
-                        version = null
+                        update = update.copy(showsRow = false)
                     },
                 )
             }
@@ -89,12 +92,12 @@ class UpdateBannerUiTest {
 
     @Test
     fun theRowGrowsOutOfTheTopOfTheDockAndNothingInTheDockMoves() {
-        version = null
+        update = UpdateState()
         show()
         banner().assertDoesNotExist()
         val before = dockControls.map { control(it).bounds() } + place().bounds()
 
-        set { version = "0.1.5" }
+        set { update = v015 }
         assertEquals(before, dockControls.map { control(it).bounds() } + place().bounds())
         val row = banner().assertIsDisplayed().assertHeightIsAtLeast(48.dp).bounds()
         val close = control("关闭更新提示").assertWholeAndInReach().bounds()
@@ -105,16 +108,40 @@ class UpdateBannerUiTest {
     }
 
     @Test
-    fun theRowDownloadsAnywhereButItsCrossWhichOnlyLetsItGo() {
+    fun theRowMovesTheUpdateOnAnywhereButItsCrossWhichOnlyLetsItGo() {
         show()
         banner().performClick()
-        assertEquals(listOf("download"), calls)
-        banner().assertDoesNotExist()
+        assertEquals(listOf("proceed"), calls)
 
-        set { version = "0.1.5" }
+        set { update = v015.copy(step = UpdateStep.DOWNLOADING, percent = 42) }
+        banner().assertIsDisplayed()
+        composeRule.onNodeWithText("42%").assertIsDisplayed()
+        set { update = v015.copy(step = UpdateStep.READY) }
+        composeRule.onNodeWithText("安装").assertIsDisplayed()
+
         control("关闭更新提示").performClick()
-        assertEquals(listOf("download", "dismiss"), calls)
+        assertEquals(listOf("proceed", "dismiss"), calls)
         banner().assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
+    fun settingsLooksForAnUpdateAndOffersOneClosedInTheDock() {
+        state = SampleWall.state.copy(showSettings = true)
+        update = UpdateState()
+        show()
+        composeRule.onNodeWithText("检查更新").performScrollTo().performClick()
+        assertEquals(listOf("proceed"), calls)
+
+        set { update = UpdateState(UpdateStep.CURRENT) }
+        composeRule.onNodeWithText("已是最新").assertIsDisplayed()
+        set { update = v015.copy(showsRow = false) }
+        val versions = "${BuildConfig.VERSION_NAME} → 0.1.5"
+        composeRule.onNodeWithText(versions).assertIsDisplayed()
+        composeRule.assertTextWhole(versions, useUnmergedTree = true)
+        composeRule.onNodeWithText("下载").performClick()
+        assertEquals(listOf("proceed", "proceed"), calls)
+        composeRule.onRoot().captureRoboImage()
     }
 
     @Test

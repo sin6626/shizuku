@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.shizuku.gallery.core.ingest.MediaVisibility
+import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.IconAction
 import app.shizuku.gallery.ui.theme.GlassTint
 import app.shizuku.gallery.ui.theme.ShizukuDataFont
@@ -95,8 +96,8 @@ internal fun GalleryDock(
     onPasteFromBanner: () -> Unit,
     onDismissPasteBanner: () -> Unit,
     onPasteManually: () -> Unit,
-    updateVersion: String?,
-    onDownloadUpdate: () -> Unit,
+    update: UpdateState,
+    onProceedUpdate: () -> Unit,
     onDismissUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -130,10 +131,10 @@ internal fun GalleryDock(
             )
             // A copied picture is the thing at hand: the release waits until its row is gone.
             UpdateBanner(
-                version = updateVersion,
-                visible = !pasteBannerVisible,
+                update = update,
+                visible = update.showsRow && !pasteBannerVisible,
                 reducedMotion = reducedMotion,
-                onDownload = onDownloadUpdate,
+                onProceed = onProceedUpdate,
                 onDismiss = onDismissUpdate,
             )
         }

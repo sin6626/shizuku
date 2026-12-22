@@ -49,6 +49,7 @@ import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.ocr.ocrReasonText
 import app.shizuku.gallery.core.queue.PendingUploadEntity
 import app.shizuku.gallery.core.queue.UploadQueueStatus
+import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.ActionButton
 import app.shizuku.gallery.ui.components.BlankPrint
 import app.shizuku.gallery.ui.components.IconAction
@@ -83,6 +84,8 @@ fun ShizukuSettingsScreen(
     modifier: Modifier = Modifier,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
+    update: UpdateState = UpdateState(),
+    onProceedUpdate: () -> Unit = {},
 ) {
     val colors = ShizukuTheme.colors
     var serverUrl by rememberSaveable(config.serverBaseUrl) { mutableStateOf(config.serverBaseUrl) }
@@ -196,7 +199,17 @@ fun ShizukuSettingsScreen(
                         modifier = Modifier.offset(x = ShizukuTokens.Space12),
                     )
                 }
-                SettingRow(label = "版本", value = BuildConfig.VERSION_NAME)
+                SettingRow(
+                    label = "版本",
+                    value = listOfNotNull(BuildConfig.VERSION_NAME, update.release?.version).joinToString(" → "),
+                ) {
+                    TextAction(
+                        label = update.action,
+                        enabled = !update.busy,
+                        onClick = onProceedUpdate,
+                        modifier = Modifier.offset(x = ShizukuTokens.Space12),
+                    )
+                }
             }
         }
     }

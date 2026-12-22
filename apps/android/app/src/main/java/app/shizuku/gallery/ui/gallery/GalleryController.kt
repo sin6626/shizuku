@@ -31,9 +31,9 @@ import app.shizuku.gallery.core.share.PreparedForwardMedia
 import app.shizuku.gallery.core.share.ShareIntentParser
 import app.shizuku.gallery.core.share.StagedIngestStorage
 import app.shizuku.gallery.core.share.saveToAlbum
-import app.shizuku.gallery.core.update.LatestRelease
+import app.shizuku.gallery.core.update.ReleaseSource
 import app.shizuku.gallery.core.update.UpdateReminder
-import app.shizuku.gallery.core.update.fetchLatestRelease
+import app.shizuku.gallery.core.update.gitHubReleases
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,8 +74,8 @@ class GalleryController(
     clipboardGateway: ClipboardGateway = NoOpClipboardGateway,
     selfPackageName: String = ShareIntentParser.DEFAULT_SELF_PACKAGE_NAME,
     scopeOverride: CoroutineScope? = null,
-    /** Null skips the release check, as in tests. */
-    private val fetchLatest: (suspend () -> LatestRelease)? = null,
+    /** Null never looks for a new version, as in tests. */
+    releases: ReleaseSource? = null,
     private val searchDebounceMs: Long = DEFAULT_SEARCH_DEBOUNCE_MS,
     buildExportContentUri: (PreparedForwardMedia) -> Uri = { prepared -> Uri.fromFile(prepared.file) },
     /** Writes a picture's display print, as the app holds it for this server, into a file to copy. */
@@ -137,7 +137,7 @@ class GalleryController(
         putInAlbum = putInAlbum,
     )
 
-    val update = UpdateReminder(configStore, scope)
+    val update = UpdateReminder(configStore, scope, releases, BuildConfig.VERSION_NAME) { showMessage(it, isError = true) }
 
     private var started = false
     private var fetchJob: Job? = null
@@ -152,7 +152,7 @@ class GalleryController(
             return
         }
         started = true
-        fetchLatest?.let { fetch -> scope.launch { update.check(fetch, BuildConfig.VERSION_NAME) } }
+        update.checkQuietly()
         scope.launch {
             configStore.themeModeFlow.collect { mode ->
                 _state.update { it.copy(themeMode = mode) }
@@ -965,7 +965,7 @@ class GalleryController(
                     contentResolver = container.appContext.contentResolver,
                     clipboardGateway = container.clipboardGateway,
                     selfPackageName = container.appContext.packageName,
-                    fetchLatest = { fetchLatestRelease(container.apiClient.httpClient) },
+                    releases = gitHubReleases(container.appContext, container.apiClient.httpClient),
                     buildExportContentUri = { prepared ->
                         container.forwardShareManager.buildContentUri(container.appContext, prepared)
                     },

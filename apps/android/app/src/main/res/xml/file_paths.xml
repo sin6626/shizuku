@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Strictly expose ONLY ephemeral forward-share cache files; never expose private DBs or filesDir -->
+    <!-- Strictly expose ONLY ephemeral forward-share files and the downloaded update; never expose private DBs or filesDir -->
     <cache-path
         name="shared_forward"
         path="shared_forward/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

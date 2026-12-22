@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.core.ingest.MediaVisibility
 import app.shizuku.gallery.core.network.AdminCollectionDto
 import app.shizuku.gallery.core.network.AdminMediaDto
+import app.shizuku.gallery.core.update.UpdateState
 import app.shizuku.gallery.ui.components.bottomSafeInsets
 import app.shizuku.gallery.ui.components.bottomSafePadding
 import app.shizuku.gallery.ui.theme.LocalPrintsBackdrop
@@ -76,8 +77,8 @@ fun GalleryHomeScreen(
     onPasteFromBanner: () -> Unit,
     onDismissPasteBanner: () -> Unit,
     onPasteManually: () -> Unit,
-    updateVersion: String?,
-    onDownloadUpdate: () -> Unit,
+    update: UpdateState,
+    onProceedUpdate: () -> Unit,
     onDismissUpdate: () -> Unit,
 ) {
     // Reset scroll once the target wall's data is actually shown, avoiding a visible jump on stale items.
@@ -196,8 +197,8 @@ fun GalleryHomeScreen(
                     onPasteFromBanner = onPasteFromBanner,
                     onDismissPasteBanner = onDismissPasteBanner,
                     onPasteManually = onPasteManually,
-                    updateVersion = updateVersion,
-                    onDownloadUpdate = onDownloadUpdate,
+                    update = update,
+                    onProceedUpdate = onProceedUpdate,
                     onDismissUpdate = onDismissUpdate,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
