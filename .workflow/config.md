@@ -17,8 +17,9 @@
 
 ## Models（按本项目确认）
 
+- **Model Policy**: `auto-latest`
 - **Main Agent**: `antigravity/gemini-4-neon-xhigh`
-- **UI Agent** (`--keep-open`): `claude/claude-opus-5-5` (`--effort xhigh`)
+- **UI Agent** (`--keep-open`): `claude/claude-opus-5-6` (`--effort xhigh`)
 - **Reviewer Agent**: `antigravity/gemini-4-carbon-high`
 - **Sweep Agent** (fresh each run): `antigravity/gemini-4-neon-xhigh`
 - **Advisor Agent** (fresh each run): `claude/claude-fable-5-2` (`--effort high`)
