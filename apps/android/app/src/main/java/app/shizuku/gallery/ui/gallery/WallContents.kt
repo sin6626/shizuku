@@ -258,6 +258,7 @@ internal fun WallContents(
                                     }
                                 },
                                 compact = state.collections.isNotEmpty(),
+                                anchor = Alignment.CenterEnd,
                                 keepsName = true,
                                 busy = state.isMutating,
                             )

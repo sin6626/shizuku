@@ -95,7 +95,7 @@ Kotlin + Jetpack Compose 写的原生客户端，支持 Android 9 及以上。�
 - 看图时一键复制图片，或把原图转发到聊天，都不会写进系统相册。
 - 有新版本时在 App 里提醒。
 
-签名并经 R8 压缩的 APK 约 6.1 MB，在 [Releases](https://github.com/sin6626/shizuku/releases) 下载（最新 v0.1.10）。
+签名并经 R8 压缩的 APK 约 6.1 MB，在 [Releases](https://github.com/sin6626/shizuku/releases) 下载（最新 v0.1.11）。
 
 ## 用 Docker 自托管
 

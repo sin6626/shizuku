@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -24,6 +26,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import app.shizuku.gallery.core.network.AdminCollectionDto
+import app.shizuku.gallery.ui.components.NEW_COLLECTION_TEST_TAG
 import app.shizuku.gallery.ui.gallery.GalleryUiState
 import app.shizuku.gallery.ui.gallery.ShizukuMainContent
 import app.shizuku.gallery.ui.theme.ShizukuTheme
@@ -113,6 +116,37 @@ class DockNewCollectionTest {
         pressBack()
         composeRule.onNodeWithContentDescription("合集名").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("新建合集").assertExists()
+    }
+
+    @Test
+    fun thePlusGrowsIntoTheLineAndBackInsteadOfBeingSwappedForIt() {
+        show(oneCollection)
+        openContents()
+        fun chip() = composeRule.onNodeWithTag(NEW_COLLECTION_TEST_TAG).fetchSemanticsNode().boundsInRoot
+        val resting = chip()
+
+        fun frames(act: () -> Unit): List<Rect> {
+            composeRule.mainClock.autoAdvance = false
+            act()
+            val seen = List(40) {
+                composeRule.mainClock.advanceTimeByFrame()
+                chip()
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            return seen
+        }
+
+        val opening = frames { composeRule.onNodeWithContentDescription("新建合集").performClick() }
+        val open = chip()
+        assertTrue("$resting -> $open", open.width > resting.width * 2)
+        assertTrue("It jumped open", opening.map { it.width }.distinct().count { it > resting.width && it < open.width } >= 5)
+        opening.zipWithNext { a, b -> assertTrue("It shrank on the way", b.width >= a.width - 1f) }
+        opening.forEach { assertEquals("Its right side stays put", resting.right, it.right, 1f) }
+
+        val closing = frames { composeRule.onNodeWithContentDescription("不建了").performClick() }
+        assertTrue("It jumped shut", closing.map { it.width }.distinct().count { it > resting.width && it < open.width } >= 5)
+        assertEquals(resting, chip())
     }
 
     private fun writeName(name: String) {

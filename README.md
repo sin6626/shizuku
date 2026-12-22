@@ -95,7 +95,7 @@ A native client in Kotlin and Jetpack Compose, for Android 9 and later. It is th
 - Copy a picture from the viewer, or forward the original to a chat, without writing it to the photo gallery.
 - The app tells you when a newer release is out.
 
-The signed, R8-minified APK is about 6.1 MB. Download it from [Releases](https://github.com/sin6626/shizuku/releases) (latest: v0.1.10).
+The signed, R8-minified APK is about 6.1 MB. Download it from [Releases](https://github.com/sin6626/shizuku/releases) (latest: v0.1.11).
 
 ## Self-host with Docker
 
