@@ -1,6 +1,7 @@
 package app.shizuku.gallery.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -165,7 +166,9 @@ fun ShizukuTheme(
             colorScheme = colorScheme,
             typography = typography,
             shapes = ShizukuShapes,
-            content = content,
-        )
+        ) {
+            // Inside MaterialTheme, which provides its ripple.
+            CompositionLocalProvider(LocalIndication provides pressOnWords(), content = content)
+        }
     }
 }

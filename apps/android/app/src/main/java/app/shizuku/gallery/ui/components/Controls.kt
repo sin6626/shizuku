@@ -5,13 +5,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +67,7 @@ import app.shizuku.gallery.core.config.ThemeMode
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.pressOnSolid
 import kotlin.math.ceil
 
 /** True when system animations are off: motion falls back to a 150ms fade. */
@@ -162,18 +162,9 @@ fun ActionButton(
         else -> Color.Transparent
     }
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 120, easing = ShizukuTokens.ContinuityEasing),
-        label = "press",
-    )
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .indication(interaction, pressOnSolid(ShizukuTokens.ShapeControl))
             .alpha(if (enabled || quietAtNight) 1f else 0.45f)
             .height(52.dp)
             .clip(ShizukuTokens.ShapeControl)
@@ -187,7 +178,7 @@ fun ActionButton(
             )
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -392,13 +383,21 @@ fun NameChip(
     } else {
         Modifier
     }
+    val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .indication(interaction, pressOnSolid(ShizukuTokens.ShapeControl))
             .heightIn(min = ShizukuTokens.TouchTarget)
             .clip(ShizukuTokens.ShapeControl)
             .background(if (selected) colors.chipSelected else colors.chip)
             .then(borderMod)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+            .toggleable(
+                value = selected,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Checkbox,
+                onValueChange = { onClick() },
+            )
             .padding(start = if (selected) ShizukuTokens.Space8 else ShizukuTokens.Space16, end = ShizukuTokens.Space16),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),

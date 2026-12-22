@@ -32,6 +32,8 @@ import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.glass
 import app.shizuku.gallery.ui.theme.glassFade
+import app.shizuku.gallery.ui.theme.pressesGlass
+import app.shizuku.gallery.ui.theme.rememberGlassPress
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
@@ -116,12 +118,14 @@ private fun DockBanner(
         },
         label = "dockBanner",
     ) {
+        val press = rememberGlassPress()
         Row(
             modifier = glassFade(fade, if (reducedMotion) fade else tween(motion / 2, easing = ease))
                 .padding(bottom = ShizukuTokens.Space8)
                 .fillMaxWidth()
                 .height(BannerHeight)
-                .glass(RoundedRectangle(DockCorner))
+                .pressesGlass(press)
+                .glass(RoundedRectangle(DockCorner), press = press)
                 .padding(start = ShizukuTokens.Space4),
             verticalAlignment = Alignment.CenterVertically,
         ) {

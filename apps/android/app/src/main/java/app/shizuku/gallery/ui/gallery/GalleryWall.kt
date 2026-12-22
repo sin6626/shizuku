@@ -14,6 +14,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -74,6 +76,7 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
+import app.shizuku.gallery.ui.theme.pressOnPrint
 import coil3.compose.AsyncImage
 import coil3.decode.DataSource
 import kotlinx.coroutines.launch
@@ -310,6 +313,7 @@ private fun WallPrint(
 
     val notched = marked && !(selectionMode && selected)
 
+    val interaction = remember { MutableInteractionSource() }
     with(sharedTransitionScope) {
         val shared = rememberSharedContentState(key = sharedMediaElementKey(media.id))
         Box(
@@ -331,9 +335,12 @@ private fun WallPrint(
                     }
                 }
                 .fillMaxSize()
+                .indication(interaction, pressOnPrint())
                 .clip(if (notched) ShapeNotchedPrint else ShizukuTokens.ShapePrint)
                 .background(colors.ice)
                 .combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
                     role = Role.Button,
                     onLongClickLabel = "多选",
                     onLongClick = onLongClick,
@@ -429,12 +436,14 @@ private fun UploadPrint(
     modifier: Modifier = Modifier,
 ) {
     val colors = ShizukuTheme.colors
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .indication(interaction, pressOnPrint())
             .clip(ShapeNotchedPrint)
             .background(colors.ice)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
     ) {
         RisingPicture(
             model = upload.localUri,

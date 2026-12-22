@@ -3,6 +3,8 @@ package app.shizuku.gallery.ui.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
+import app.shizuku.gallery.ui.theme.pressOnPrint
 import coil3.compose.AsyncImage
 
 /** Pictures thrown away have lost their colour; the ones picked to be saved get it back. */
@@ -196,13 +199,21 @@ private fun ThrownPrint(
 ) {
     val colors = ShizukuTheme.colors
     val context = LocalContext.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
+            .indication(interaction, pressOnPrint())
             .clip(ShizukuTokens.ShapePrint)
             .background(colors.ice)
-            .toggleable(value = picked, role = Role.Checkbox, onValueChange = { onPick() })
+            .toggleable(
+                value = picked,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Checkbox,
+                onValueChange = { onPick() },
+            )
             .semantics { contentDescription = media.title ?: "图片" },
     ) {
         val look = Modifier

@@ -68,6 +68,7 @@ import app.shizuku.gallery.ui.share.formatByteSize
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.pressOnRow
 
 @Composable
 fun ShizukuSettingsScreen(
@@ -263,7 +264,19 @@ private fun SettingRow(
     val colors = ShizukuTheme.colors
     Row(
         modifier = Modifier
-            .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .then(
+                if (onClick == null) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = null,
+                        // Out past the words on both sides, or they would stand right on its edge.
+                        indication = pressOnRow(ShizukuTokens.ShapeControl, bleed = ShizukuTokens.Space12),
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
+            )
             .fillMaxWidth()
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -51,6 +51,8 @@ import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
 import app.shizuku.gallery.ui.theme.glass
+import app.shizuku.gallery.ui.theme.pressesGlass
+import app.shizuku.gallery.ui.theme.rememberGlassPress
 import coil3.compose.AsyncImage
 import com.kyant.shapes.Capsule
 
@@ -72,10 +74,12 @@ internal fun ViewerChrome(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space8),
     ) {
+        val backPress = rememberGlassPress()
         Box(
             modifier = Modifier
                 .size(GlassHeight)
-                .glass(Capsule())
+                .pressesGlass(backPress)
+                .glass(Capsule(), press = backPress)
                 .clip(Capsule())
                 .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
@@ -92,10 +96,12 @@ internal fun ViewerChrome(
             Text(text = number, fontFamily = ShizukuDataFont, fontSize = 14.sp, color = colors.ink)
         }
         Spacer(modifier = Modifier.weight(1f))
+        val switchPress = rememberGlassPress()
         Row(
             modifier = Modifier
                 .height(GlassHeight)
-                .glass(Capsule())
+                .pressesGlass(switchPress)
+                .glass(Capsule(), press = switchPress)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

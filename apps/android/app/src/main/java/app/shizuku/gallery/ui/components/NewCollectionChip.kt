@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
+import app.shizuku.gallery.ui.theme.pressOnSolid
 
 /** Same limit as the server's collection name. */
 private const val MAX_NAME_LENGTH = 120
@@ -63,7 +66,9 @@ fun NewCollectionChip(
     val colors = ShizukuTheme.colors
     var name by rememberSaveable { mutableStateOf<String?>(null) }
     val writing = name
+    val interaction = remember { MutableInteractionSource() }
     val shape = modifier
+        .indication(interaction, pressOnSolid(ShizukuTokens.ShapeControl))
         .height(ShizukuTokens.TouchTarget)
         .clip(ShizukuTokens.ShapeControl)
 
@@ -81,7 +86,7 @@ fun NewCollectionChip(
         Row(
             modifier = shape
                 .background(colors.chip)
-                .clickable(role = Role.Button, onClick = { name = "" })
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = { name = "" })
                 .padding(start = ShizukuTokens.Space8, end = ShizukuTokens.Space16),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ShizukuTokens.Space4),

@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -63,6 +64,8 @@ import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.glass
 import app.shizuku.gallery.ui.theme.glassFade
+import app.shizuku.gallery.ui.theme.pressesGlass
+import app.shizuku.gallery.ui.theme.rememberGlassPress
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
@@ -139,14 +142,19 @@ internal fun GalleryDock(
             )
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Box(modifier = Modifier.weight(1f)) {
+            val press = rememberGlassPress()
+            Box(modifier = Modifier.weight(1f).pressesGlass(press)) {
                 // The glass is a plate under the words, not a modifier of the content that changes: the crossfade's
                 // layers and the clip AnimatedContent adds while it changes size would otherwise wrap the glass, and
                 // for that whole change it lost its bend and turned milky white.
-                Box(modifier = Modifier.matchParentSize().glass(RoundedRectangle(DockCorner)))
+                Box(modifier = Modifier.matchParentSize().glass(RoundedRectangle(DockCorner), press = press))
                 AnimatedContent(
                     targetState = mode,
-                    modifier = Modifier.fillMaxWidth(),
+                    // Swells with its plate, so the words stay where they lie on the glass.
+                    modifier = Modifier.fillMaxWidth().graphicsLayer {
+                        scaleX = press.scale
+                        scaleY = press.scale
+                    },
                     transitionSpec = {
                         fadeIn(tween(motion, easing = ShizukuTokens.ContinuityEasing)) togetherWith
                             fadeOut(tween(motion / 2, easing = ShizukuTokens.ContinuityEasing)) using
@@ -204,10 +212,12 @@ internal fun GalleryDock(
             ) {
                 Row(modifier = glassFade(tween(motion / 2), tween(motion / 2))) {
                     Spacer(modifier = Modifier.size(DockDropGap))
+                    val dropPress = rememberGlassPress()
                     Box(
                         modifier = Modifier
                             .size(DockRowHeight)
-                            .glass(Capsule(), GlassTint.Blue)
+                            .pressesGlass(dropPress)
+                            .glass(Capsule(), GlassTint.Blue, dropPress)
                             .clip(Capsule())
                             .clickable(role = Role.Button, onClick = onQuickAddClick),
                         contentAlignment = Alignment.Center,

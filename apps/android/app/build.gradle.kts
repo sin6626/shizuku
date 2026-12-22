@@ -23,7 +23,7 @@ val resolvedVersionName =
         ?.trim()
         ?.removePrefix("v")
         ?.takeIf { it.isNotEmpty() }
-        ?: "0.1.6"
+        ?: "0.1.8"
 
 val resolvedVersionCode =
     providers.gradleProperty("shizukuVersionCode").orNull

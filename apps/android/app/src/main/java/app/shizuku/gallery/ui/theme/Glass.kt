@@ -9,8 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.DpOffset
@@ -30,6 +33,9 @@ val LocalPrintsBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 enum class GlassTint { Clear, Blue }
 
+/** How far the light reaches from the finger. */
+private val PressGlow = 72.dp
+
 /**
  * Robolectric's Skia is older than Android 13's and cannot compile Backdrop's AGSL (the lens, the angled rim), so
  * screenshot tests draw the glass with its blur and a plain rim, without the bend.
@@ -40,10 +46,10 @@ private val SHADERS = Build.FINGERPRINT != "robolectric"
  * A drop of liquid glass lying on the prints (Backdrop): what is under its rim bends in towards the middle, with a
  * touch of blur, more colour and a bright edge. Only for the few controls that float over pictures; anything that
  * carries reading stays solid paper. Android 12 has the blur without the bend, and Android 11 and below a surface
- * that is nearly solid, so the words on it still read.
+ * that is nearly solid, so the words on it still read. With a [press] it swells and lights up under the finger.
  */
 @Composable
-fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
+fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear, press: GlassPress? = null): Modifier {
     val colors = ShizukuTheme.colors
     val backdrop = LocalPrintsBackdrop.current ?: emptyBackdrop()
     val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -57,11 +63,20 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
             else -> if (colors.isDark) 0.55f else 0.5f
         },
     )
+    val glow = if (tint == GlassTint.Clear && !colors.isDark) 0.5f else 0.24f
     val shadow = Shadow(
         radius = 22.dp,
         offset = DpOffset(0.dp, 8.dp),
         color = colors.shadow.copy(alpha = if (colors.isDark) 0.5f else 0.22f),
     )
+    val swell: (GraphicsLayerScope.() -> Unit)? = if (press == null) {
+        null
+    } else {
+        {
+            scaleX = press.scale
+            scaleY = press.scale
+        }
+    }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
@@ -72,7 +87,22 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear): Modifier {
         },
         highlight = { if (SHADERS) Highlight.Default else Highlight.Default.copy(style = HighlightStyle.Plain()) },
         shadow = { shadow },
-        onDrawSurface = { drawRect(surface) },
+        // The library's own scale, not a layer around the glass: it keeps what shows through where it really is.
+        layerBlock = swell,
+        onDrawSurface = {
+            drawRect(surface)
+            val lit = press?.amount?.coerceIn(0f, 1f) ?: 0f
+            if (press != null && lit > 0f) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = glow * lit), Color.Transparent),
+                        center = press.at,
+                        radius = PressGlow.toPx(),
+                    ),
+                    blendMode = BlendMode.Plus,
+                )
+            }
+        },
     )
 }
 

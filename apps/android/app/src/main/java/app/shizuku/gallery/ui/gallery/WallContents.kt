@@ -69,6 +69,7 @@ import app.shizuku.gallery.ui.theme.ShizukuIcons
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.ShizukuTokens
 import app.shizuku.gallery.ui.theme.cyanotype
+import app.shizuku.gallery.ui.theme.pressOnRow
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -287,7 +288,7 @@ private fun Entry(
             .fillMaxWidth()
             .height(ShizukuTokens.TouchTarget)
             .semantics { selected = current }
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = pressOnRow(), role = Role.Button, onClick = onClick)
             .drawBehind {
                 // The one on show: a 2dp cobalt rule on the left edge.
                 if (current) {
