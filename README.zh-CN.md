@@ -91,15 +91,42 @@ https://github.com/user-attachments/assets/8df736d7-264a-498d-8e74-c58b8eada312
 
 ## Android 客户端
 
-Kotlin + Jetpack Compose 写的原生客户端，支持 Android 9 及以上。收图主要靠它：
+Kotlin + Jetpack Compose 写的原生客户端，支持 Android 9 及以上。它打开的是同一座私库，收图也主要靠它。
+
+https://github.com/user-attachments/assets/9372e399-677f-471d-8212-78f8c1d4993a
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/showcase/android-dark.webp" />
+  <img src="./assets/showcase/android-light.webp" alt="三张手机画面。左：图墙，名画挂满整面墙，底部的玻璃底栏折射着下面的《神奈川冲浪里》。中：目录，四个合集和各自的张数。右：《神奈川冲浪里》立在看片台上，四角有裁切标记，下面是胶片条和标题。" />
+</picture>
+
+### 墙
+
+首页只有一面墙，没有标签栏，也没有日期标题。图一行一行挂满，每行差不多一样高，一张也不裁；两根手指捏一捏，可以把行调高或调矮。顶栏虚化着从它下面经过的图，里面有一根细线，看到哪里就满到哪里。
+
+底部的底栏是液态玻璃，实时折射、虚化、提亮压在它下面的画。Android 12 只有虚化，没有折射；更早的系统换成接近实底的底栏，保证字看得清。点底栏上的地名，目录就从玻璃里长出来：每个合集和张数、回收站、设置，以及通往公开图墙的出口。往下一拉就收回去。
+
+### 看片台
+
+点一张图，它离开墙面，从底栏下面穿过去，立在看片台上，四角是裁切标记。下面一条胶片是当前这一列，只有台上这张是彩色的，其余都是蓝白。把文字往上拉，可以写标题、标签、备注，选合集；画幅跟着一起缩小，是同一个动作。
+
+- **复制图片**：把屏幕上这张放进剪贴板。
+- **转发图片**：把屏幕上这张交给聊天或别的 App。
+- **存到相册**：取回原图，存进系统相册。只有这一项会写相册。
+
+### 收图
 
 - 在任何 App 里分享到 Shizuku，半屏面板接住图就收起，上传在后台继续。
-- 刚复制的图片可以直接粘贴收进来。
-- 用 ML Kit 在手机上离线识别图里的中英文，识别出的字可以搜。
-- 看图时一键复制图片，或把原图转发到聊天，都不会写进系统相册。
-- 有新版本时在 App 里提醒。
+- 刚复制了图片，打开 App，底栏会问要不要收进来；旁边也有粘贴按钮。
+- 从系统照片选择器里一次选多张。
 
-签名并经 R8 压缩的 APK 约 4.7 MB，在 [Releases](https://github.com/sin6626/shizuku/releases) 下载（最新 v0.1.6）。
+图里的中英文用 ML Kit 在手机上离线识别（模型第一次由 Google Play 服务下载），认出的字和标题、标签、备注一起进搜索。
+
+### 更新
+
+打开 App 时会查一次有没有新版本。点一下就下载 APK，用 GitHub 公布的 SHA-256 核对，再交给系统安装。
+
+签名并经 R8 压缩的 APK 约 6 MB，前往 [Releases](https://github.com/sin6626/shizuku/releases/latest) 下载最新版本。
 
 ## 用 Docker 自托管
 
@@ -148,7 +175,7 @@ packages/shared   Web 与服务端共用的 Zod Schema、公开与私密 DTO
 
 ## 致谢
 
-截图里的画作来自大都会艺术博物馆开放获取（CC0）：奥迪隆·雷东、透纳、葛饰北斋、安娜·阿特金斯、梵高、歌川广重、塞尚。霞鹜文楷屏幕版、Instrument Serif、Xanh Mono 和 EB Garamond 均以 SIL Open Font License 授权。
+截图和演示片里的画作来自大都会艺术博物馆开放获取（CC0）：奥迪隆·雷东、透纳、葛饰北斋、安娜·阿特金斯、梵高、歌川广重、塞尚、马奈、克里姆特、亨利·卢梭、图卢兹-罗特列克。霞鹜文楷屏幕版、Instrument Serif、Xanh Mono 和 EB Garamond 均以 SIL Open Font License 授权。
 
 ## 许可证
 

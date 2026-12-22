@@ -91,15 +91,42 @@ The sign-in page is a title page facing a light table. You can sign in with GitH
 
 ## Android
 
-A native client in Kotlin and Jetpack Compose, for Android 9 and later. It is the quickest way to collect pictures:
+A native client in Kotlin and Jetpack Compose, for Android 9 and later. It holds the same private library, and it is the quickest way to collect pictures.
+
+https://github.com/user-attachments/assets/9372e399-677f-471d-8212-78f8c1d4993a
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/showcase/android-dark.webp" />
+  <img src="./assets/showcase/android-light.webp" alt="Three phone screens. Left: the wall, paintings hung edge to edge with a glass dock bending The Great Wave underneath it. Middle: the table of contents, with four collections and their counts. Right: The Great Wave on the light table inside crop marks, over a film strip and its title." />
+</picture>
+
+### The wall
+
+There is only the wall: no tabs and no day headings. Pictures hang in rows of about the same height, every one whole, and two fingers make the rows taller or shorter. The bar at the top blurs what passes under it, and a thin line in it fills as you go down.
+
+The dock at the bottom is liquid glass. It bends, blurs and brightens the pictures lying under it, live. Android 12 gets the blur without the bend; older versions get a nearly solid bar, so its words stay readable. Tap the place name on the dock and the table of contents grows out of the glass: every collection with its count, the trash, settings, and the way out to the public wall. Pull it down to close it.
+
+### The light table
+
+Tap a picture and it leaves the wall, passes under the dock, and stands on a light table inside eight crop marks. A film strip of the current list runs below it; every frame is blue and white except the one on the table. Pull up the words to write a title, tags or a note, or to choose collections, and the picture shrinks above them in the same motion.
+
+- **Copy** puts the picture on screen on the clipboard.
+- **Forward** hands the picture on screen to a chat or any other app.
+- **Save to album** fetches the original and keeps it in the photo gallery. Only this one writes there.
+
+### Taking pictures in
 
 - Share a picture to Shizuku from any app. A half sheet takes it and closes, and the upload carries on in the background.
-- Paste an image you just copied.
-- Text in pictures is recognised on the device with ML Kit (Chinese and Latin), so it becomes searchable.
-- Copy a picture from the viewer, or forward the original to a chat, without writing it to the photo gallery.
-- The app tells you when a newer release is out.
+- Copy an image, open the app, and the dock offers to take it in. There is a paste button too.
+- Pick several at once from the system photo picker.
 
-The signed, R8-minified APK is about 4.7 MB. Download it from [Releases](https://github.com/sin6626/shizuku/releases) (latest: v0.1.6).
+Text in pictures is recognised on the phone, offline, with ML Kit (Chinese and Latin; the model comes once through Google Play services). The words go into search along with titles, tags and notes.
+
+### Updates
+
+The app looks for a newer release when you open it. One tap downloads the APK, checks it against the SHA-256 GitHub publishes, and hands it to Android's installer.
+
+The signed, R8-minified APK is about 6 MB. Download the latest build from [Releases](https://github.com/sin6626/shizuku/releases/latest).
 
 ## Self-host with Docker
 
@@ -148,7 +175,7 @@ Uploads go from the browser or the phone straight into the private bucket throug
 
 ## Credits
 
-The paintings in the screenshots are CC0 works from The Metropolitan Museum of Art Open Access collection, by Odilon Redon, J. M. W. Turner, Katsushika Hokusai, Anna Atkins, Vincent van Gogh, Utagawa Hiroshige and Paul Cézanne. LXGW WenKai Screen, Instrument Serif, Xanh Mono and EB Garamond are licensed under the SIL Open Font License.
+The paintings in the screenshots and films are CC0 works from The Metropolitan Museum of Art Open Access collection, by Odilon Redon, J. M. W. Turner, Katsushika Hokusai, Anna Atkins, Vincent van Gogh, Utagawa Hiroshige, Paul Cézanne, Édouard Manet, Gustav Klimt, Henri Rousseau and Henri de Toulouse-Lautrec. LXGW WenKai Screen, Instrument Serif, Xanh Mono and EB Garamond are licensed under the SIL Open Font License.
 
 ## License
 
