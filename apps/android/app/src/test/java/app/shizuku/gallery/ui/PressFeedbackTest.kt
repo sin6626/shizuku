@@ -1,5 +1,6 @@
 package app.shizuku.gallery.ui
 
+import android.graphics.Color
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,7 +31,9 @@ import app.shizuku.gallery.ui.theme.PressFeedback
 import app.shizuku.gallery.ui.theme.ShizukuTheme
 import app.shizuku.gallery.ui.theme.followsFinger
 import app.shizuku.gallery.ui.theme.rememberGlassPress
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.fetchImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 /** No Material ripple anywhere, and a glass capsule answers as one drop to whichever of its controls is touched. */
 @RunWith(RobolectricTestRunner::class)
@@ -110,8 +115,25 @@ class PressFeedbackTest {
     @Test
     fun pressedDockAtNight() = capturePressed(SampleWall.state, "搜索", ThemeMode.DARK)
 
+    /** Over bare white wall too, where light that is only added cancels out against the white behind the glass. */
     @Test
-    fun pressedBlueDrop() = capturePressed(SampleWall.state, "收图")
+    fun theBlueDropLightsUpUnderTheFinger() {
+        show(SampleWall.state, ThemeMode.LIGHT)
+        val drop = composeRule.onNodeWithContentDescription("收图")
+        val resting = redAboveTheCross(drop)
+        drop.performTouchInput { down(center) }
+        captureHeld()
+        val held = redAboveTheCross(drop)
+        assertTrue("Pressed glass stays as dark as at rest: $resting -> $held", held - resting >= 15)
+    }
+
+    private fun redAboveTheCross(drop: SemanticsNodeInteraction): Int {
+        System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
+        val screen = composeRule.onRoot().fetchSemanticsNode().fetchImage(RoborazziOptions.RecordOptions())!!
+        val middle = drop.fetchSemanticsNode().boundsInRoot.center
+        val up = with(composeRule.density) { 14.dp.toPx() }
+        return Color.red(screen.getPixel(middle.x.roundToInt(), (middle.y - up).roundToInt()))
+    }
 
     @Test
     fun pressedSettingsRow() {

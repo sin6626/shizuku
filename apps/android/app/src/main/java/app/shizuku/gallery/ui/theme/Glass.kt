@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -63,7 +62,7 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear, press: Glass
             else -> if (colors.isDark) 0.55f else 0.5f
         },
     )
-    val glow = if (tint == GlassTint.Clear && !colors.isDark) 0.5f else 0.24f
+    val glow = if (tint == GlassTint.Clear && !colors.isDark) 0.5f else 0.28f
     val shadow = Shadow(
         radius = 22.dp,
         offset = DpOffset(0.dp, 8.dp),
@@ -92,6 +91,8 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear, press: Glass
         onDrawSurface = {
             drawRect(surface)
             val lit = press?.amount?.coerceIn(0f, 1f) ?: 0f
+            // Laid over, not added: bare wall is see-through to the backdrop, and light added there only thickens the
+            // glass until white wall behind it and white light cancel out.
             if (press != null && lit > 0f) {
                 drawRect(
                     brush = Brush.radialGradient(
@@ -99,7 +100,6 @@ fun Modifier.glass(shape: Shape, tint: GlassTint = GlassTint.Clear, press: Glass
                         center = press.at,
                         radius = PressGlow.toPx(),
                     ),
-                    blendMode = BlendMode.Plus,
                 )
             }
         },
