@@ -19,11 +19,7 @@ import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { markAdminUnauthenticated } from '../lib/auth-store';
 import { invalidateLibraryCache } from '../lib/library-cache';
 import { subscribeLibraryMutated } from '../lib/library-events';
-import {
-  applyCachedCollectionsUpdate,
-  applyCachedCountsUpdate,
-  libraryMetaCache,
-} from '../lib/library-meta-cache';
+import { libraryMetaCache } from '../lib/library-meta-cache';
 import {
   LibraryWorkspaceContext,
   type LibraryUploadScope,
@@ -71,17 +67,25 @@ export function LibraryLayout() {
   const [counts, setCountsState] = useState<MediaCountsResponse | null>(
     () => libraryMetaCache.counts,
   );
+  const collectionsRef = useRef<AdminCollectionDTO[]>(collections);
+  const countsRef = useRef<MediaCountsResponse | null>(counts);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaReloadTick, setMetaReloadTick] = useState(0);
   const [mutationVersion, setMutationVersion] = useState(0);
   const [createColOpen, setCreateColOpen] = useState(false);
 
   const setCollections: Dispatch<SetStateAction<AdminCollectionDTO[]>> = useCallback((action) => {
-    setCollectionsState((prev) => applyCachedCollectionsUpdate(prev, action));
+    const next = typeof action === 'function' ? action(collectionsRef.current) : action;
+    collectionsRef.current = next;
+    libraryMetaCache.collections = next;
+    setCollectionsState(next);
   }, []);
 
   const setCounts: Dispatch<SetStateAction<MediaCountsResponse | null>> = useCallback((action) => {
-    setCountsState((prev) => applyCachedCountsUpdate(prev, action));
+    const next = typeof action === 'function' ? action(countsRef.current) : action;
+    countsRef.current = next;
+    libraryMetaCache.counts = next;
+    setCountsState(next);
   }, []);
 
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
@@ -162,6 +166,8 @@ export function LibraryLayout() {
     ])
       .then(([colsRes, tagsRes, countsRes]) => {
         if (!controller.signal.aborted) {
+          collectionsRef.current = colsRes.items;
+          countsRef.current = countsRes;
           libraryMetaCache.collections = colsRes.items;
           libraryMetaCache.tags = tagsRes.items;
           libraryMetaCache.counts = countsRes;

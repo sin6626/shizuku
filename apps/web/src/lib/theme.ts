@@ -130,13 +130,16 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener(CHANGE_EVENT, onChange);
 }
 
+const serverThemePreference = (): ThemePreference => 'system';
+const serverTheme = (): Theme => 'light';
+
 /** The saved choice and what it shows right now, kept in step with the system and other tabs. */
 export function useTheme(): {
   readonly preference: ThemePreference;
   readonly theme: Theme;
   readonly setPreference: (next: ThemePreference) => void;
 } {
-  const preference = useSyncExternalStore(subscribe, readThemePreference, () => 'system' as const);
-  const theme = useSyncExternalStore(subscribe, currentTheme, () => 'light' as const);
+  const preference = useSyncExternalStore(subscribe, readThemePreference, serverThemePreference);
+  const theme = useSyncExternalStore(subscribe, currentTheme, serverTheme);
   return { preference, theme, setPreference: setThemePreference };
 }

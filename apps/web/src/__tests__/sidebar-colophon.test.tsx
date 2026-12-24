@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AdminCollectionDTO, MediaCountsResponse } from '@shizuku/shared';
+import { StrictMode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LibraryShell } from '../components/LibraryShell';
 import { TooltipProvider } from '../components/ui/tooltip';
@@ -12,12 +13,11 @@ import {
   markAdminUnauthenticated,
   resetAdminAuthStoreForTest,
 } from '../lib/auth-store';
+import { clearLibraryMetaCache, libraryMetaCache } from '../lib/library-meta-cache';
 import {
-  applyCachedCollectionsUpdate,
-  applyCachedCountsUpdate,
-  clearLibraryMetaCache,
-  libraryMetaCache,
-} from '../lib/library-meta-cache';
+  useLibraryWorkspace,
+  type LibraryWorkspaceContextValue,
+} from '../lib/library-workspace-context';
 import { LibraryLayout } from '../routes/LibraryLayout';
 
 const SAMPLE_COLLECTION: AdminCollectionDTO = {
@@ -51,17 +51,24 @@ function renderShell(counts: MediaCountsResponse | null | undefined): string {
   );
 }
 
-function renderLayoutFirstFrame(): string {
+function renderLayoutFirstFrame(onWorkspace?: (ctx: LibraryWorkspaceContextValue) => void): string {
+  function Probe() {
+    onWorkspace?.(useLibraryWorkspace());
+    return <div data-testid="child" />;
+  }
+
   return renderToStaticMarkup(
-    <TooltipProvider>
-      <MemoryRouter initialEntries={['/library']}>
-        <Routes>
-          <Route path="/library" element={<LibraryLayout />}>
-            <Route index element={<div data-testid="child" />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </TooltipProvider>,
+    <StrictMode>
+      <TooltipProvider>
+        <MemoryRouter initialEntries={['/library']}>
+          <Routes>
+            <Route path="/library" element={<LibraryLayout />}>
+              <Route index element={<Probe />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </TooltipProvider>
+    </StrictMode>,
   );
 }
 
@@ -106,7 +113,7 @@ describe('library sidebar footer colophon slot (zero vertical jump)', () => {
 });
 
 describe('libraryMetaCache SWR continuity and logout hygiene', () => {
-  it('hydrates LibraryLayout on first frame across remounts, syncs mutations, and clears on markAdminUnauthenticated', () => {
+  it('hydrates LibraryLayout on first frame, syncs consecutive workspace mutations outside React updaters, and clears on logout', () => {
     markAdminAuthenticated();
 
     // Cold mount: cache is empty, colophon slot stays mounted with data-empty
@@ -119,24 +126,43 @@ describe('libraryMetaCache SWR continuity and logout hygiene', () => {
     libraryMetaCache.tags = [{ id: 't1', name: 'sky', mediaCount: 4 }];
     libraryMetaCache.counts = { all: 40, unorganized: 3, trash: 1 };
 
-    const warmHtml = renderLayoutFirstFrame();
+    let workspace: LibraryWorkspaceContextValue | null = null;
+    const warmHtml = renderLayoutFirstFrame((ctx) => {
+      workspace = ctx;
+    });
     expect(warmHtml).toContain('晴空手帖');
     expect(warmHtml).toContain('040');
     expect(warmHtml).toContain('№ 001 — 040');
     expect(warmHtml).not.toMatch(/<p class="sz-side-colophon"[^>]*data-empty/);
+    expect(workspace).not.toBeNull();
 
-    // Optimistic mutation updates stay reflected in module cache
-    const nextCounts = applyCachedCountsUpdate(libraryMetaCache.counts, (prev) =>
+    // Drive real workspace.setCounts with consecutive functional updaters (must run exactly once each and chain via ref)
+    const countUpdater = vi.fn((prev: MediaCountsResponse | null) =>
       prev ? { ...prev, all: prev.all - 1, trash: prev.trash + 1 } : prev,
     );
-    expect(nextCounts).toEqual({ all: 39, unorganized: 3, trash: 2 });
-    expect(libraryMetaCache.counts).toEqual({ all: 39, unorganized: 3, trash: 2 });
+    workspace!.setCounts(countUpdater);
+    workspace!.setCounts(countUpdater);
+    expect(countUpdater).toHaveBeenCalledTimes(2);
+    expect(libraryMetaCache.counts).toEqual({ all: 38, unorganized: 3, trash: 3 });
 
-    const nextCols = applyCachedCollectionsUpdate(libraryMetaCache.collections, (prev) =>
+    // Drive real workspace.setCollections with consecutive functional updaters (rename + decrement count)
+    const colUpdater1 = vi.fn((prev: AdminCollectionDTO[]) =>
       prev.map((col) => ({ ...col, name: '雨后晴空', mediaCount: col.mediaCount - 1 })),
     );
-    expect(nextCols[0]?.name).toBe('雨后晴空');
-    expect(libraryMetaCache.collections?.[0]?.mediaCount).toBe(11);
+    const colUpdater2 = vi.fn((prev: AdminCollectionDTO[]) =>
+      prev.map((col) => ({ ...col, mediaCount: col.mediaCount - 1 })),
+    );
+    workspace!.setCollections(colUpdater1);
+    workspace!.setCollections(colUpdater2);
+    expect(colUpdater1).toHaveBeenCalledTimes(1);
+    expect(colUpdater2).toHaveBeenCalledTimes(1);
+    expect(libraryMetaCache.collections?.[0]).toMatchObject({ name: '雨后晴空', mediaCount: 10 });
+
+    // Remounting LibraryLayout immediately renders the mutated cache on the first frame
+    const remountHtml = renderLayoutFirstFrame();
+    expect(remountHtml).toContain('雨后晴空');
+    expect(remountHtml).toContain('038');
+    expect(remountHtml).toContain('№ 001 — 038');
 
     // Signing out or hitting 401 wipes the module cache completely
     markAdminUnauthenticated();
