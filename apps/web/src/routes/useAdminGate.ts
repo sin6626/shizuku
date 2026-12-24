@@ -16,7 +16,11 @@ export interface AdminGateState {
 
 export function useAdminGate(): AdminGateState {
   const navigate = useNavigate();
-  const auth = useSyncExternalStore(subscribeAdminAuth, getAdminAuthSnapshot);
+  const auth = useSyncExternalStore(
+    subscribeAdminAuth,
+    getAdminAuthSnapshot,
+    getAdminAuthSnapshot,
+  );
 
   const retry = useCallback(() => {
     void ensureAdminAuth(() => apiClient.auth.me(), { force: true });

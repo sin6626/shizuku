@@ -136,7 +136,7 @@ export function useTheme(): {
   readonly theme: Theme;
   readonly setPreference: (next: ThemePreference) => void;
 } {
-  const preference = useSyncExternalStore(subscribe, readThemePreference);
-  const theme = useSyncExternalStore(subscribe, currentTheme);
+  const preference = useSyncExternalStore(subscribe, readThemePreference, () => 'system' as const);
+  const theme = useSyncExternalStore(subscribe, currentTheme, () => 'light' as const);
   return { preference, theme, setPreference: setThemePreference };
 }

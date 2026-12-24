@@ -380,6 +380,7 @@ export function LibraryShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const group = useId();
   const showToolbar = hasToolbar ?? Boolean(toolbar);
+  const hasRange = Boolean(counts && counts.all > 0);
 
   const sidebar = (inSheet: boolean) => (
     <LayoutGroup id={`${group}-${inSheet ? 'sheet' : 'side'}`}>
@@ -491,11 +492,17 @@ export function LibraryShell({
           <ThemeMenu />
         </div>
       </nav>
-      {counts && counts.all > 0 && (
-        <p className="sz-side-colophon">
+      <p
+        className="sz-side-colophon"
+        data-empty={hasRange ? undefined : ''}
+        aria-hidden={hasRange ? undefined : true}
+      >
+        {hasRange && counts ? (
           <DropNo n={counts.all} from={1} said={`私库里共 ${counts.all} 张`} />
-        </p>
-      )}
+        ) : (
+          '\u00A0'
+        )}
+      </p>
     </LayoutGroup>
   );
 

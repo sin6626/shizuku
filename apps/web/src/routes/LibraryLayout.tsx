@@ -1,5 +1,13 @@
 import type { AdminCollectionDTO, MediaCountsResponse, TagSummary } from '@shizuku/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { CreateCollectionModal } from '../components/CreateCollectionModal';
@@ -11,6 +19,11 @@ import { ApiClientError, apiClient, formatApiErrorMessage } from '../lib/api';
 import { markAdminUnauthenticated } from '../lib/auth-store';
 import { invalidateLibraryCache } from '../lib/library-cache';
 import { subscribeLibraryMutated } from '../lib/library-events';
+import {
+  applyCachedCollectionsUpdate,
+  applyCachedCountsUpdate,
+  libraryMetaCache,
+} from '../lib/library-meta-cache';
 import {
   LibraryWorkspaceContext,
   type LibraryUploadScope,
@@ -51,13 +64,25 @@ export function LibraryLayout() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
 
-  const [collections, setCollections] = useState<AdminCollectionDTO[]>([]);
-  const [tags, setTags] = useState<TagSummary[]>([]);
-  const [counts, setCounts] = useState<MediaCountsResponse | null>(null);
+  const [collections, setCollectionsState] = useState<AdminCollectionDTO[]>(
+    () => libraryMetaCache.collections ?? [],
+  );
+  const [tags, setTags] = useState<TagSummary[]>(() => libraryMetaCache.tags ?? []);
+  const [counts, setCountsState] = useState<MediaCountsResponse | null>(
+    () => libraryMetaCache.counts,
+  );
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaReloadTick, setMetaReloadTick] = useState(0);
   const [mutationVersion, setMutationVersion] = useState(0);
   const [createColOpen, setCreateColOpen] = useState(false);
+
+  const setCollections: Dispatch<SetStateAction<AdminCollectionDTO[]>> = useCallback((action) => {
+    setCollectionsState((prev) => applyCachedCollectionsUpdate(prev, action));
+  }, []);
+
+  const setCounts: Dispatch<SetStateAction<MediaCountsResponse | null>> = useCallback((action) => {
+    setCountsState((prev) => applyCachedCountsUpdate(prev, action));
+  }, []);
 
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   // Guessed from the address so the top bar is right from the first frame, before the page says
@@ -137,9 +162,12 @@ export function LibraryLayout() {
     ])
       .then(([colsRes, tagsRes, countsRes]) => {
         if (!controller.signal.aborted) {
-          setCollections(colsRes.items);
+          libraryMetaCache.collections = colsRes.items;
+          libraryMetaCache.tags = tagsRes.items;
+          libraryMetaCache.counts = countsRes;
+          setCollectionsState(colsRes.items);
           setTags(tagsRes.items);
-          setCounts(countsRes);
+          setCountsState(countsRes);
         }
       })
       .catch((err: unknown) => {
@@ -184,6 +212,8 @@ export function LibraryLayout() {
       notifyMutation,
       refreshMeta,
       rowHeight,
+      setCollections,
+      setCounts,
       setRowHeight,
       setUploadScope,
       tags,

@@ -1,5 +1,6 @@
 import { formatApiErrorMessage } from './api-error';
 import { clearLibraryCache } from './library-cache';
+import { clearLibraryMetaCache } from './library-meta-cache';
 import { clearSettingsCache } from './settings-cache';
 
 export type AdminAuthStatus =
@@ -48,6 +49,7 @@ export function markAdminAuthenticated(): void {
 export function markAdminUnauthenticated(): void {
   inFlightCheck = null;
   clearLibraryCache();
+  clearLibraryMetaCache();
   clearSettingsCache();
   emit({ status: 'unauthenticated', errorMessage: null });
 }

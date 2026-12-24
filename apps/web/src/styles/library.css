@@ -210,15 +210,23 @@
   color: var(--color-text-tertiary);
 }
 
-/* The column signs off like the wall does: the run of everything kept in here */
+/* The column signs off like the wall does: always held open so arriving counts never lift the links above */
 .sz-side-colophon {
   flex: none;
+  min-height: 29px;
   margin: 10px 0 0 2px;
   padding-top: 10px;
   border-top: 1px solid var(--color-line);
   color: var(--color-text-tertiary);
   font-size: 12px;
   line-height: 18px;
+  transition: opacity 160ms var(--motion-curve);
+}
+
+.sz-side-colophon[data-empty] {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* The same sidebar inside the phone sheet: finger-sized rows, no column of its own */
@@ -358,6 +366,10 @@
 @media (prefers-reduced-motion: reduce) {
   .sz-top-progress[data-on="true"] {
     animation: none;
+  }
+
+  .sz-side-colophon {
+    transition: none;
   }
 }
 
