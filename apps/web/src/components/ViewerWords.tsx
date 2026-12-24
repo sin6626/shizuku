@@ -19,7 +19,7 @@ const LEAVE_TO: Keyframe = { opacity: 0, transform: 'translateY(-4px)', filter: 
 export type WordsMotionPhase = 'hidden' | 'entering' | 'shown' | 'leaving';
 
 export interface WordsAnimatable {
-  animate(keyframes: Keyframe[], options?: KeyframeAnimationOptions): Animation;
+  animate?: (keyframes: Keyframe[], options?: KeyframeAnimationOptions) => Animation;
 }
 
 export interface WordsSyncParams {
@@ -44,6 +44,9 @@ export interface WordsMotionController {
 
 /** Snapshot a line's live visual state before cancelling in-flight animations, so interruptions never jump. */
 function readLineFrame(line: Element): Keyframe {
+  if (typeof getComputedStyle !== 'function') {
+    return REST_FRAME;
+  }
   const cs = getComputedStyle(line);
   const opacity = cs.opacity === '' ? 1 : Number(cs.opacity);
   return {
@@ -53,12 +56,17 @@ function readLineFrame(line: Element): Keyframe {
   };
 }
 
+function hasAnimate(line: WordsAnimatable): line is Required<WordsAnimatable> {
+  return typeof line.animate === 'function';
+}
+
 /**
  * Coordinates the staggered WAAPI entrance and smooth exit of `ViewerWords` lines without exit flashes:
  * - Cancels in-flight entrance animations before starting exit (snapshotting each line's live frame first)
  *   so mid-entrance closes fade monotonically from where each line stands rather than popping in.
  * - Never cancels `fill: 'forwards'` exit animations inside `finished.then()` before React commits
  *   `data-shown="false"`; instead releases them in `releaseHidden()` after `visibility: hidden` lands on the DOM.
+ * - Degrades cleanly to synchronous show/hide whenever `Element.prototype.animate` is unavailable.
  */
 export function createWordsMotionController(initialOpen = false): WordsMotionController {
   let phase: WordsMotionPhase = initialOpen ? 'shown' : 'hidden';
@@ -66,7 +74,9 @@ export function createWordsMotionController(initialOpen = false): WordsMotionCon
 
   const cancelAll = () => {
     for (const animation of active) {
-      animation.cancel();
+      if (typeof animation.cancel === 'function') {
+        animation.cancel();
+      }
     }
     active = [];
   };
@@ -79,26 +89,34 @@ export function createWordsMotionController(initialOpen = false): WordsMotionCon
       return active;
     },
     sync({ lines, open, turned, reduced, shown, turnDelayMs, readFrame, setShown }) {
+      const noMotion = reduced || lines.some((line) => !hasAnimate(line));
+
       if (open) {
-        if (!turned && phase === 'shown') {
+        if (!turned && phase === 'shown' && shown) {
           return () => undefined;
         }
         const interruptedLeave = phase === 'leaving' && !turned;
         const fromFrames = interruptedLeave ? lines.map(readFrame) : null;
+        const resumingVisible = Boolean(
+          fromFrames?.some((frame) => Number(frame.opacity ?? 0) > 0.001),
+        );
         cancelAll();
         setShown(true);
-        if (reduced) {
+        if (noMotion || lines.length === 0) {
           phase = 'shown';
           return () => undefined;
         }
         phase = 'entering';
         const entering = lines.map((line, k) =>
-          line.animate([fromFrames?.[k] ?? ENTER_FROM, REST_FRAME], {
-            delay: interruptedLeave ? 0 : (turned ? turnDelayMs : 0) + k * LINE_STEP_MS,
-            duration: interruptedLeave ? LEAVE_MS : ENTER_MS,
-            easing: MOTION_CURVE_CSS,
-            fill: 'backwards',
-          }),
+          (line as Required<WordsAnimatable>).animate(
+            [resumingVisible ? (fromFrames?.[k] ?? ENTER_FROM) : ENTER_FROM, REST_FRAME],
+            {
+              delay: resumingVisible ? 0 : (turned ? turnDelayMs : 0) + k * LINE_STEP_MS,
+              duration: resumingVisible ? LEAVE_MS : ENTER_MS,
+              easing: MOTION_CURVE_CSS,
+              fill: 'backwards',
+            },
+          ),
         );
         active = entering;
         let live = true;
@@ -116,20 +134,21 @@ export function createWordsMotionController(initialOpen = false): WordsMotionCon
         };
       }
 
-      if (reduced || !shown || turned) {
+      if (noMotion || !shown || turned || lines.length === 0) {
+        phase = 'hidden';
         if (shown) {
-          // Keep current animations holding opacity until `data-shown="false"` commits and `releaseHidden` runs.
+          // Keep any active animations holding opacity until `data-shown="false"` commits and `releaseHidden` runs.
           setShown(false);
         } else {
-          phase = 'hidden';
           cancelAll();
         }
         return () => undefined;
       }
 
       const fromFrames = lines.map(readFrame);
-      if (fromFrames.length > 0 && fromFrames.every((frame) => Number(frame.opacity ?? 1) <= 0.001)) {
+      if (fromFrames.every((frame) => Number(frame.opacity ?? 1) <= 0.001)) {
         // Every line is still completely transparent (e.g. closed during a turn's entrance delay): hide before paint.
+        phase = 'hidden';
         setShown(false);
         return () => undefined;
       }
@@ -137,7 +156,7 @@ export function createWordsMotionController(initialOpen = false): WordsMotionCon
       cancelAll();
       phase = 'leaving';
       const leaving = lines.map((line, k) =>
-        line.animate([fromFrames[k] ?? REST_FRAME, LEAVE_TO], {
+        (line as Required<WordsAnimatable>).animate([fromFrames[k] ?? REST_FRAME, LEAVE_TO], {
           duration: LEAVE_MS,
           easing: 'ease-in',
           fill: 'forwards',
@@ -148,6 +167,7 @@ export function createWordsMotionController(initialOpen = false): WordsMotionCon
       void Promise.all(leaving.map((a) => a.finished)).then(
         () => {
           if (live) {
+            phase = 'hidden';
             setShown(false);
           }
         },
@@ -205,12 +225,20 @@ export function ViewerWords({
   shownRef.current = shown;
   const lastIdRef = useRef(media.id);
   const controllerRef = useRef<WordsMotionController | null>(null);
-  if (controllerRef.current === null) {
-    controllerRef.current = createWordsMotionController(open);
-  }
   const sourceUrl = sanitizeExternalUrl(media.sourceUrl);
 
-  useLayoutEffect(() => () => controllerRef.current?.dispose(), []);
+  useLayoutEffect(() => {
+    const controller = createWordsMotionController(open);
+    controllerRef.current = controller;
+    return () => {
+      controller.dispose();
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
+    };
+    // Mount/unmount lifecycle only (rebuilt cleanly on React StrictMode simulated remount).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useLayoutEffect(() => {
     controllerRef.current?.releaseHidden(open, shown);
