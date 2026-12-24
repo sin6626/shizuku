@@ -183,6 +183,83 @@ export function MediaDetailPage() {
   );
 }
 
+export type ModalLightboxFetchKind = 'none' | 'public' | 'admin';
+
+export function resolveModalLightboxFetchKind(
+  isAdminContext: boolean,
+  hasItemFromList: boolean,
+): ModalLightboxFetchKind {
+  if (isAdminContext) {
+    return 'admin';
+  }
+  return hasItemFromList ? 'none' : 'public';
+}
+
+export interface ModalLightboxFetchCallbacks {
+  readonly onPublicMedia: (media: PublicMediaDTO) => void;
+  readonly onAdminMedia: (media: AdminMediaDTO) => void;
+  readonly onNotFound: () => void;
+  readonly onError: (message: string) => void;
+}
+
+/**
+ * Loads lightbox metadata for the modal route:
+ * - `'none'`: public modal already has the full `PublicMediaDTO` from the wall/collection feed (0 requests).
+ * - `'public'`: public modal fallback when the ID is missing from the feed (1 public request, never probes auth/admin).
+ * - `'admin'`: library modal fetches the owner's full record (with `originalUrl`).
+ */
+export function runModalLightboxFetch(
+  kind: ModalLightboxFetchKind,
+  id: string,
+  callbacks: ModalLightboxFetchCallbacks,
+): () => void {
+  if (kind === 'none') {
+    return () => {};
+  }
+
+  const controller = new AbortController();
+
+  const run = async () => {
+    if (kind === 'admin') {
+      try {
+        const { media } = await apiClient.library.mediaDetail(id, controller.signal);
+        if (!controller.signal.aborted) {
+          callbacks.onAdminMedia(media);
+        }
+      } catch (err: unknown) {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (err instanceof ApiClientError && err.status === 404) {
+          callbacks.onNotFound();
+          return;
+        }
+        callbacks.onError(formatApiErrorMessage(err, '备注加载失败，请重试'));
+      }
+      return;
+    }
+
+    try {
+      const res = await apiClient.public.mediaDetail(id, controller.signal);
+      if (!controller.signal.aborted) {
+        callbacks.onPublicMedia(res.media);
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (err instanceof ApiClientError && err.status === 404) {
+        callbacks.onNotFound();
+        return;
+      }
+      callbacks.onError(formatApiErrorMessage(err, '图片信息加载失败，请重试'));
+    }
+  };
+
+  void run();
+  return () => controller.abort();
+}
+
 /**
  * Continuity FLIP modal `/m/:id` overlay mounted above a live background gallery (`/` or `/c/:slug` or `/library`).
  */
@@ -213,73 +290,27 @@ export function MediaLightboxModalRoute() {
   const [notFound, setNotFound] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const owned = ownedById[id] ?? null;
+  const owned = isAdminContext ? (ownedById[id] ?? null) : null;
   // The library's list already holds the owner's record, all but the original's address: the sheet starts from it
-  const listed = routeState?.owned?.find((entry) => entry.id === id) ?? null;
-  const activeMedia = owned
-    ? projectAdminMediaForLightbox(owned)
+  const listed = isAdminContext ? (routeState?.owned?.find((entry) => entry.id === id) ?? null) : null;
+  const activeMedia = isAdminContext
+    ? (owned ? projectAdminMediaForLightbox(owned) : itemFromList)
     : (itemFromList ?? (fetchedMedia?.id === id ? fetchedMedia : null));
 
+  const fetchKind = resolveModalLightboxFetchKind(isAdminContext, itemFromList !== null);
+
   useEffect(() => {
-    const controller = new AbortController();
     setMetaError(null);
     setNotFound(false);
 
-    const loadAdminData = async () => {
-      try {
-        const { media } = await apiClient.library.mediaDetail(id, controller.signal);
-        if (!controller.signal.aborted) {
-          setOwnedById((prev) => ({ ...prev, [media.id]: newerRecord(prev[media.id], media) }));
-        }
-      } catch (err: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (err instanceof ApiClientError && err.status === 404) {
-          setNotFound(true);
-          return;
-        }
-        setMetaError(formatApiErrorMessage(err, '备注加载失败，请重试'));
-      }
-    };
-
-    const loadPublicAndOptionalAdmin = async () => {
-      try {
-        const res = await apiClient.public.mediaDetail(id, controller.signal);
-        if (controller.signal.aborted) {
-          return;
-        }
-        setFetchedMedia(res.media);
-
-        // Check if current browser also holds a valid admin session to surface admin controls
-        try {
-          const auth = await apiClient.auth.me(controller.signal);
-          if (!controller.signal.aborted && auth.authenticated) {
-            await loadAdminData();
-          }
-        } catch (authErr: unknown) {
-          void authErr;
-        }
-      } catch (err: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        if (err instanceof ApiClientError && err.status === 404) {
-          setNotFound(true);
-          return;
-        }
-        setMetaError(formatApiErrorMessage(err, '图片信息加载失败，请重试'));
-      }
-    };
-
-    if (isAdminContext) {
-      void loadAdminData();
-    } else {
-      void loadPublicAndOptionalAdmin();
-    }
-
-    return () => controller.abort();
-  }, [id, isAdminContext, reloadTick]);
+    return runModalLightboxFetch(fetchKind, id, {
+      onPublicMedia: setFetchedMedia,
+      onAdminMedia: (media) =>
+        setOwnedById((prev) => ({ ...prev, [media.id]: newerRecord(prev[media.id], media) })),
+      onNotFound: () => setNotFound(true),
+      onError: setMetaError,
+    });
+  }, [fetchKind, id, reloadTick]);
 
   const handleSelectIndex = useCallback(
     (nextIndex: number) => {
@@ -352,7 +383,7 @@ export function MediaLightboxModalRoute() {
       onClose={handleClose}
       metaError={metaError}
       onRetryMeta={() => setReloadTick((prev) => prev + 1)}
-      copyUrl={owned?.originalUrl ?? undefined}
+      copyUrl={isAdminContext ? (owned?.originalUrl ?? undefined) : undefined}
       owner={isAdminContext ? { media: owned ?? listed, onUpdated: handleOwnerUpdated } : undefined}
       onTrash={(picture) => {
         // Move on first, with the picture out of the list: the next one takes its place, else the one before; with

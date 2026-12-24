@@ -3,7 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LibrarySheet } from '../components/LibrarySheet';
-import { imgAfter, inMemory, Plate } from '../components/ViewerPlate';
+import {
+  imgAfter,
+  inMemory,
+  needsImgReload,
+  Plate,
+  preloadViewerImage,
+  type PreloadResult,
+  type ShownImg,
+} from '../components/ViewerPlate';
 
 const RECORD: AdminMediaDTO = {
   id: 'm51',
@@ -186,5 +194,225 @@ describe('a picture in the viewer', () => {
     stubImages(new Set([`plain ${PICTURE.displayUrl}`]));
     expect(inMemory(PICTURE.displayUrl, undefined)).toBe(true);
     expect(inMemory(PICTURE.displayUrl, 'anonymous')).toBe(false);
+  });
+});
+
+interface ControlledImage {
+  crossOrigin: string | null;
+  decoding: string;
+  src: string;
+  complete: boolean;
+  naturalWidth: number;
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  decode: () => Promise<void>;
+  triggerLoad: () => void;
+  triggerError: () => void;
+  resolveDecode: () => void;
+}
+
+function stubControlledImages(options: { readonly syncCompleteUrls?: ReadonlySet<string> } = {}) {
+  const instances: ControlledImage[] = [];
+  vi.stubGlobal(
+    'Image',
+    class {
+      crossOrigin: string | null = null;
+      decoding = '';
+      complete = false;
+      naturalWidth = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private _src = '';
+      private _resolveDecode: () => void = () => {};
+      private _decodePromise: Promise<void>;
+
+      constructor() {
+        this._decodePromise = new Promise<void>((resolve) => {
+          this._resolveDecode = resolve;
+        });
+        instances.push(this as unknown as ControlledImage);
+      }
+
+      get src(): string {
+        return this._src;
+      }
+
+      set src(value: string) {
+        this._src = value;
+        if (options.syncCompleteUrls?.has(value)) {
+          this.complete = true;
+          this.naturalWidth = 1920;
+        }
+      }
+
+      decode(): Promise<void> {
+        return this._decodePromise;
+      }
+
+      triggerLoad(): void {
+        this.complete = true;
+        this.naturalWidth = 1920;
+        this.onload?.();
+      }
+
+      triggerError(): void {
+        this.onerror?.();
+      }
+
+      resolveDecode(): void {
+        this._resolveDecode();
+      }
+    },
+  );
+  return instances;
+}
+
+describe('ViewerPlate zero-flash src swap guard', () => {
+  it('detects real src or requested-CORS changes without looping after a CORS-to-plain fallback', () => {
+    const fellBack: ShownImg = {
+      src: 'https://media.example.test/a.webp',
+      requestedCors: 'anonymous',
+      cors: undefined,
+      state: 'loaded',
+    };
+    expect(needsImgReload(fellBack, 'https://media.example.test/a.webp', 'anonymous')).toBe(false);
+    expect(needsImgReload(fellBack, 'https://media.example.test/b.webp', 'anonymous')).toBe(true);
+    expect(needsImgReload(fellBack, 'https://media.example.test/a.webp', undefined)).toBe(true);
+  });
+
+  it('keeps the committed image visible until off-screen load and decode both finish', async () => {
+    const probes = stubControlledImages();
+    const committed: PreloadResult[] = [];
+    const onFailed = vi.fn();
+
+    const cancel = preloadViewerImage(
+      'https://private.example.test/m51-bucket2.webp',
+      undefined,
+      (res) => committed.push(res),
+      onFailed,
+    );
+
+    expect(probes).toHaveLength(1);
+    expect(probes[0]!.crossOrigin).toBeNull();
+    expect(committed).toHaveLength(0);
+
+    // Load fires, but decode has not resolved yet -> still keeps previous frame visible
+    probes[0]!.triggerLoad();
+    await Promise.resolve();
+    expect(committed).toHaveLength(0);
+
+    // Once decode finishes, swaps atomically to the new src
+    probes[0]!.resolveDecode();
+    await vi.waitFor(() => expect(committed).toHaveLength(1));
+    expect(committed[0]).toEqual({
+      src: 'https://private.example.test/m51-bucket2.webp',
+      cors: undefined,
+    });
+    expect(onFailed).not.toHaveBeenCalled();
+    cancel();
+  });
+
+  it('ignores stale in-flight preloads when src changes again before completion', async () => {
+    const probes = stubControlledImages();
+    const committed: PreloadResult[] = [];
+
+    const cancelFirst = preloadViewerImage(
+      'https://private.example.test/v2.webp',
+      'anonymous',
+      (res) => committed.push(res),
+    );
+    expect(probes).toHaveLength(1);
+
+    // First image finishes network load and awaits decode, then a newer src cancels it
+    probes[0]!.triggerLoad();
+    cancelFirst();
+
+    const cancelSecond = preloadViewerImage(
+      'https://private.example.test/v3.webp',
+      'anonymous',
+      (res) => committed.push(res),
+    );
+    expect(probes).toHaveLength(2);
+
+    // Stale first decode resolves late -> must be completely ignored
+    probes[0]!.resolveDecode();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(committed).toHaveLength(0);
+
+    // Newer preload completes -> commits v3
+    probes[1]!.triggerLoad();
+    probes[1]!.resolveDecode();
+    await vi.waitFor(() => expect(committed).toHaveLength(1));
+    expect(committed[0]).toEqual({
+      src: 'https://private.example.test/v3.webp',
+      cors: 'anonymous',
+    });
+    cancelSecond();
+  });
+
+  it('falls back once to non-CORS when a preloaded CORS attempt errors, and preserves the prior frame on double failure', async () => {
+    const probes = stubControlledImages();
+    const committed: PreloadResult[] = [];
+    const onFailed = vi.fn();
+
+    const cancel = preloadViewerImage(
+      'https://media.example.test/cors-refused.webp',
+      'anonymous',
+      (res) => committed.push(res),
+      onFailed,
+    );
+    expect(probes).toHaveLength(1);
+    expect(probes[0]!.crossOrigin).toBe('anonymous');
+
+    // CORS attempt fails -> automatically retries once without CORS
+    probes[0]!.triggerError();
+    expect(probes).toHaveLength(2);
+    expect(probes[1]!.crossOrigin).toBeNull();
+    expect(committed).toHaveLength(0);
+    expect(onFailed).not.toHaveBeenCalled();
+
+    // Plain fallback succeeds -> commits with cors: undefined
+    probes[1]!.triggerLoad();
+    probes[1]!.resolveDecode();
+    await vi.waitFor(() => expect(committed).toHaveLength(1));
+    expect(committed[0]).toEqual({
+      src: 'https://media.example.test/cors-refused.webp',
+      cors: undefined,
+    });
+    cancel();
+
+    // Double failure: CORS fails then plain fails -> reports failure, never commits a broken src
+    const probes2 = stubControlledImages();
+    const committed2: PreloadResult[] = [];
+    const onFailed2 = vi.fn();
+    preloadViewerImage(
+      'https://media.example.test/broken.webp',
+      'anonymous',
+      (res) => committed2.push(res),
+      onFailed2,
+    );
+    probes2[0]!.triggerError();
+    expect(probes2).toHaveLength(2);
+    probes2[1]!.triggerError();
+    expect(committed2).toHaveLength(0);
+    expect(onFailed2).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits synchronously-complete cached probes once without double-firing when onload also runs', async () => {
+    const url = 'https://media.example.test/cached.webp';
+    const probes = stubControlledImages({ syncCompleteUrls: new Set([url]) });
+    const committed: PreloadResult[] = [];
+
+    const cancel = preloadViewerImage(url, 'anonymous', (res) => committed.push(res));
+    expect(probes).toHaveLength(1);
+    // Simulate browser firing onload even after complete was already true
+    probes[0]!.triggerLoad();
+    probes[0]!.resolveDecode();
+
+    await vi.waitFor(() => expect(committed).toHaveLength(1));
+    await Promise.resolve();
+    expect(committed).toHaveLength(1);
+    cancel();
   });
 });

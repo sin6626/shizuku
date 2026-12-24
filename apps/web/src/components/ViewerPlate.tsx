@@ -1,5 +1,5 @@
 import type { PublicMediaDTO } from '@shizuku/shared';
-import { useLayoutEffect, useMemo, useRef, useState, type ImgHTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ImgHTMLAttributes } from 'react';
 
 import type { RectBox, Side } from '../lib/lightbox-math';
 import type { PUBLIC_IMAGE_CORS } from '../lib/public-image';
@@ -49,45 +49,191 @@ export function imgAfter(load: ImgLoad, event: 'load' | 'error'): ImgLoad {
   return load.cors ? { cors: undefined, state: 'loading' } : { ...load, state: 'failed' };
 }
 
+/** What the rendered `<img>` is currently committed to showing. */
+export interface ShownImg {
+  readonly src: string | undefined;
+  /** The `crossOrigin` prop `src` was requested for (before any CORS-to-plain fallback). */
+  readonly requestedCors: Cors;
+  readonly cors: Cors;
+  readonly state: 'loading' | 'loaded' | 'failed';
+}
+
+export interface PreloadResult {
+  readonly src: string;
+  readonly cors: Cors;
+}
+
+/** Whether a prop change on `Img` targets a different `src` or requested `crossOrigin` mode. */
+export function needsImgReload(
+  shown: ShownImg,
+  src: string | undefined,
+  crossOrigin: Cors,
+): boolean {
+  return shown.src !== src || shown.requestedCors !== crossOrigin;
+}
+
+/**
+ * Preloads `src` off-screen with the same CORS-then-plain fallback as `imgAfter`, awaiting `decode()` before
+ * committing so a visible `<img>` can swap directly to an already-decoded replacement with zero blank frame.
+ */
+export function preloadViewerImage(
+  src: string,
+  requestedCors: Cors,
+  onReady: (result: PreloadResult) => void,
+  onFailed?: () => void,
+): () => void {
+  let cancelled = false;
+  let activeProbe: HTMLImageElement | null = null;
+
+  const detach = (probe: HTMLImageElement | null) => {
+    if (!probe) {
+      return;
+    }
+    probe.onload = null;
+    probe.onerror = null;
+  };
+
+  const attempt = (cors: Cors) => {
+    if (cancelled) {
+      return;
+    }
+    const probe = new Image();
+    activeProbe = probe;
+    let settled = false;
+
+    const finishLoad = () => {
+      if (settled || cancelled) {
+        return;
+      }
+      settled = true;
+      detach(probe);
+      const decoded =
+        typeof probe.decode === 'function'
+          ? probe.decode().catch(() => undefined)
+          : Promise.resolve();
+      void decoded.then(() => {
+        if (!cancelled) {
+          onReady({ src, cors });
+        }
+      });
+    };
+
+    const finishError = () => {
+      if (settled || cancelled) {
+        return;
+      }
+      settled = true;
+      detach(probe);
+      const next = imgAfter({ cors, state: 'loading' }, 'error');
+      if (next.state === 'loading') {
+        attempt(next.cors);
+      } else {
+        onFailed?.();
+      }
+    };
+
+    if (cors) {
+      probe.crossOrigin = cors;
+    }
+    probe.decoding = 'async';
+    probe.onload = finishLoad;
+    probe.onerror = finishError;
+    probe.src = src;
+    if (probe.complete && probe.naturalWidth > 0) {
+      finishLoad();
+    }
+  };
+
+  attempt(requestedCors);
+
+  return () => {
+    cancelled = true;
+    detach(activeProbe);
+    activeProbe = null;
+  };
+}
+
 type ImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'crossOrigin' | 'onLoad' | 'onError'> & {
   readonly crossOrigin: Cors;
   readonly onReady?: () => void;
   readonly onFailed?: () => void;
 };
 
-/** An <img> that never shows the browser's broken-picture mark: hidden until it has loaded, gone once it has failed. */
-function Img({ crossOrigin, onReady, onFailed, style, ...props }: ImgProps) {
+/**
+ * An `<img>` that never shows the browser's broken-picture mark: hidden until it has loaded, gone once it has failed.
+ * Once loaded, a changing `src` preloads off-screen while keeping the previous frame visible so URL refreshes never flash.
+ */
+function Img({ src, crossOrigin, onReady, onFailed, style, ...props }: ImgProps) {
   const ref = useRef<HTMLImageElement>(null);
-  const [load, setLoad] = useState<ImgLoad>({ cors: crossOrigin, state: 'loading' });
+  const callbacksRef = useRef({ onReady, onFailed });
+  callbacksRef.current = { onReady, onFailed };
+
+  const [shown, setShown] = useState<ShownImg>({
+    src,
+    requestedCors: crossOrigin,
+    cors: crossOrigin,
+    state: 'loading',
+  });
+
   const on = (event: 'load' | 'error') => {
-    const next = imgAfter(load, event);
-    setLoad(next);
+    const next = imgAfter({ cors: shown.cors, state: shown.state }, event);
+    if (next.state === shown.state && next.cors === shown.cors) {
+      return;
+    }
+    setShown((prev) =>
+      prev.src === shown.src && prev.cors === shown.cors && prev.state === shown.state
+        ? { ...prev, cors: next.cors, state: next.state }
+        : prev,
+    );
     if (next.state === 'loaded') {
-      onReady?.();
+      callbacksRef.current.onReady?.();
     } else if (next.state === 'failed') {
-      onFailed?.();
+      callbacksRef.current.onFailed?.();
     }
   };
   const loaded = () => on('load');
   const failed = () => on('error');
+
   // Already decoded in this page: shown in the first frame, not a load event later
   useLayoutEffect(() => {
-    if (ref.current?.complete && ref.current.naturalWidth > 0) {
+    if (shown.state === 'loading' && ref.current?.complete && ref.current.naturalWidth > 0) {
       loaded();
     }
-    // Checked once for each way of asking; the load event covers the rest.
+    // Checked once for each committed src/cors pair while loading; the load event covers the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load.cors]);
-  if (load.state === 'failed') {
+  }, [shown.src, shown.cors, shown.state]);
+
+  // Handle incoming `src` / `crossOrigin` changes without hiding an already-visible frame
+  useEffect(() => {
+    if (!needsImgReload(shown, src, crossOrigin)) {
+      return;
+    }
+    if (shown.state !== 'loaded' || !src) {
+      setShown({ src, requestedCors: crossOrigin, cors: crossOrigin, state: 'loading' });
+      return;
+    }
+    return preloadViewerImage(src, crossOrigin, (result) => {
+      setShown({
+        src: result.src,
+        requestedCors: crossOrigin,
+        cors: result.cors,
+        state: 'loaded',
+      });
+      callbacksRef.current.onReady?.();
+    });
+  }, [src, crossOrigin, shown]);
+
+  if (shown.state === 'failed') {
     return null;
   }
   return (
     <img
-      key={load.cors ?? 'plain'}
+      key={shown.cors ?? 'plain'}
       ref={ref}
       {...props}
-      crossOrigin={load.cors}
-      style={{ ...style, visibility: load.state === 'loaded' ? undefined : 'hidden' }}
+      src={shown.src}
+      crossOrigin={shown.cors}
+      style={{ ...style, visibility: shown.state === 'loaded' ? undefined : 'hidden' }}
       onLoad={loaded}
       onError={failed}
     />
